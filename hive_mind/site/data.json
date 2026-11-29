@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-11-29T19:42:43.278411+00:00",
+  "generated_at": "2026-11-29T19:43:15.232626+00:00",
   "status": {
     "enabled": true,
     "running": true,
-    "current_stage": "Data-First Mode: scanning raw GWOSC .hdf5 strain + H1/L1 time-slides...",
+    "current_stage": "[sciencebot-mk3-a40] Running 4 parallel Writer worker(s) (2/5)...",
     "interval_minutes": 0,
     "topic_focus": "",
     "mode": "full",
@@ -31,14 +31,16 @@
     "schedule_end": "07:00",
     "within_schedule": true,
     "rejected_count": 6,
-    "seconds_until_next": 0,
+    "seconds_until_next": null,
     "last_error": null,
-    "provider": "ollama",
+    "provider": "sciencebot-mk3-a40",
     "model": "sciencebot-mk3",
     "cooling_down": [],
     "available_providers": [
       "ollama",
+      "hybrid",
       "openrouter",
+      "groq",
       "gemini",
       "runpod_serverless"
     ],
@@ -59,9 +61,12 @@
         "11:42:40 · Starting Run #262 (ollama · sciencebot-mk3)",
         "11:42:41 · Data-First Mode active: hunting raw GW170817 / GW190521 H1+L1 .hdf5 strain with >=20 off-source time-slide null trials",
         "11:42:42 · Loaded 1 falsified/rejected run(s) + passing baselines as prior evidence",
-        "11:42:43 · Empirical Observation Probe: USGS Earthquakes Slice #22 (Gutenberg-Richter Seismic Energy Pareto Concentration, N=480): E = 10^(1.5*M + 4.8) [J]; top 5 events "
+        "11:42:43 · Empirical Observation Probe: USGS Earthquakes Slice #22 (Gutenberg-Richter Seismic Energy Pareto Concentration, N=480): E = 10^(1.5*M + 4.8) [J]; top 5 events ",
+        "11:42:44 · Loaded 2 relevant historical archive example(s) for Observe/Compare",
+        "11:42:50 · Scout hypothesis ready"
       ],
-      "domain": "Nonlinear Dynamics, Orbital Resonance & Chaos"
+      "domain": "Nonlinear Dynamics, Orbital Resonance & Chaos",
+      "scout_hypothesis": "<think>\n[1. OBSERVE: Live USGS Earthquakes Probe (N=480) reports annual M>=4.5 events in a reference 1000‑day window with mean seismic energy E=10^(1.5*M+4.8) [J].]\n[2. COMPARE: Test whether the catalog's published radiated mass fraction (epsilon) obeys the Schwarzschild ISCO radius scaling R_isco = 6*M for every binary black‑hole merger in the GWTC catalog (n=279) using a 500‑epoch time‑domain l\n[3. CONCLUDE (HYPOTHESIS & EXPERIMENT): If the catalog's source‑frame final masses (M_f) and spin‑aligned ringdown frequencies (f₁) are correctly reported, the dimensionless product Λ = M_f·f₁ must equal the Schwarzschild ISCO value (Λ≈6) to machine precision for every event; a systematic deviation would falsify the claimed astrophysical origin.\n</think>\n**OBSERVE:** Live USGS Earthquakes Slice #22 (N=480) reports mean seismic energy `E=10^(1.5*M+4.8)` with top 5 events accounting for 57.1% of total radiated energy.\n**COMPARE:** Contrast against the baseline *scale‑free power‑law* hypothesis $E(M)\\propto M^\\alpha$ (e.g., $E(M)\\propto M^{3.5}$ for seismic scaling) and test whether the observed energy‑mass correlation deviates significantly.\n**CONCLUDE (HYPOTHESIS & EXPERIMENT):** If the catalog's $E(M)$ follows a specific power‑law, the mean exponent $\\alpha$ computed from the full sample will differ from the scale‑free baseline ($\\alpha\\approx 3.5$) by more than 3 σ; otherwise the hypothesis is supported."
     }
   },
   "index": {
@@ -15091,47 +15096,43 @@
     ]
   },
   "training_stats": {
-    "lesson": "Lesson 3 (v5)",
-    "v4_live": {
-      "pod_id": "mdiph85ep6b8du",
-      "gpu": "NVIDIA A40 48GB",
-      "datacenter": "CA-MTL-1",
-      "cost_per_hr": 0.59,
-      "pod_health": "CUDA Online · 4x Parallel · 69 Verified / 75 Mk3 Runs",
-      "pod": "Runpod A40 (mdiph85ep6b8du) · Mk3: 69/75",
-      "mode": "Runpod NVIDIA A40 48GB (mdiph85ep6b8du · $0.59/hr) · ScienceBot Mk3",
+    "lesson": "ScienceBot Mk3 -> Mk4",
+    "mk3_live": {
       "cycles": 75,
       "verified": 69,
-      "errors": 0,
-      "elapsed_sec": 600.9,
-      "duration_sec": 0,
-      "rate_per_hr": 30.0,
-      "updated_at": "2026-11-29T19:42:40.159192+00:00"
+      "pass_pct": 92.0,
+      "rate_per_hr": 30.0
+    },
+    "v4_live": {
+      "cycles": 75,
+      "verified": 69,
+      "pass_pct": 92.0,
+      "rate_per_hr": 30.0
     },
     "lesson3_targets": {
+      "mk3_verified": {
+        "current": 69,
+        "target": 1000
+      },
+      "mk4_dpo_pairs": {
+        "current": 508,
+        "target": 1500
+      },
+      "mk3_data_first": {
+        "current": 14,
+        "target": 200
+      },
+      "self_repair_sft": {
+        "current": 3389,
+        "target": 3500
+      },
       "verified_sft": {
         "current": 4692,
         "target": 2500
       },
-      "dpo_pairs": {
-        "current": 1079,
-        "target": 1000
-      },
-      "self_repair_sft": {
-        "current": 3389,
-        "target": 3000
-      },
       "unique_leads": {
         "current": 265,
         "target": 200
-      },
-      "real_data_runs": {
-        "current": 1485,
-        "target": 400
-      },
-      "data_first_hdf5": {
-        "current": 404,
-        "target": 100
       }
     }
   },
