@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T19:32:07.553087+00:00",
+  "generated_at": "2026-12-18T19:32:38.484800+00:00",
   "status": {
     "enabled": true,
     "running": true,
@@ -12,7 +12,7 @@
     "calls_per_cycle": 4,
     "arxiv_grounding": true,
     "total_runs": 330,
-    "runs_per_hour": 19.7,
+    "runs_per_hour": 23.3,
     "verified_count": 171,
     "training_examples": 171,
     "training_goal": 1000,
@@ -73,7 +73,8 @@
         "11:31:26 · Section-3 (Parallel Check 3) rejected (python_failed: STDERR: File \"C:\\Users\\Lamont\\AppData\\Local\\Temp\\tmpzdcvknl4) — micro-retry 2/2",
         "11:31:30 · Section-5 (Parallel Check 5) rejected (python_failed: STDERR: Traceback (most recent call last):\n  File \"C:\\Users\\) — micro-retry 1/2",
         "11:31:33 · Section-4 (Parallel Check 4) rejected (python_failed: === Section-1 [Calibrate Constants] ===\nSTDERR: Traceback (m) — micro-retry 2/2",
-        "11:31:54 · Section-5 (Parallel Check 5) rejected (python_failed: STDERR: Traceback (most recent call last):\n  File \"C:\\Users\\) — micro-retry 2/2"
+        "11:31:54 · Section-5 (Parallel Check 5) rejected (python_failed: STDERR: Traceback (most recent call last):\n  File \"C:\\Users\\) — micro-retry 2/2",
+        "11:32:18 · Section-2 (Parallel Check 2) rejected (python_failed: STDERR: Traceback (most recent call last):\n  File \"C:\\Users\\) — micro-retry 1/2"
       ],
       "scout_hypothesis": "HYPOTHESIS: The observed correlation between redshift and effective spin parameter (chi_eff) in GWTC events is stronger than random nulls when controlling for total mass, indicating a physical connection between source properties and cosmological distance.\nSHARED CONSTANTS: gwtc = json.load(open(os.environ['GWTC_CATALOG_PATH']))['events']\n• Section-1 (Calibrate / Primary): Load real GWTC events (282 dicts with keys `mass_1_source`, `mass_2_source`, `final_mass_source`, `chi_eff`, `luminosity_distance`, `redshift`; or `os.environ['GWOSC_STRAIN_MANIFEST']` for `.hdf5` strain)—filter `is not None` and NEVER hardcode prompt summary counts!\n• Section-2 (Parallel Check 2): Split events deterministically into Discovery (even indices) vs Holdout (odd indices) and test correlation/regime boundary + partial residual between `redshift` and `chi_eff` while controlling for `total_mass = mass_1_source + mass_2_source\n• Section-3 (Parallel Check 3): Compute the observed Pearson correlation coefficient (`r_obs`) and p-value (`p_obs`) between `redshift` and `chi_eff`, controlling for `total_mass`.\n• Section-4 (Parallel Check 4): Generate >=200 random nulls by permuting `chi_eff` while keeping `total_mass` fixed, compute the mean absolute residual (`residual_null_mean`) and its standard deviation.\n• Section-5 (Parallel Check 5): Compare `r_obs` against the distribution of residuals from the nulls to determine whether the observed correlation is statistically significant at p < 0.01 (VERDICT=CONFIRMED ONLY if both splits replicate in the same direction)."
     }
