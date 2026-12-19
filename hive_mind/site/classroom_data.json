@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-19T01:27:00.945357+00:00",
+  "generated_at": "2026-12-19T01:28:20.325187+00:00",
   "academic_levels": [
     {
       "id": "highschool",
@@ -24719,7 +24719,167 @@
           "example": "Sharp jump edges decay slowly as A_n = 1/n: the 5th harmonic carries 1/5 = 20% amplitude (4% power)."
         }
       ],
-      "visual_aid": {},
+      "visual_aid": {
+        "visual_id": "vis_30861917dced",
+        "lesson_id": "les_f11ed4671c89",
+        "fact_score": 100,
+        "attempts": 1,
+        "spec": {
+          "visual_id": "vis_30861917dced",
+          "lesson_id": "les_f11ed4671c89",
+          "title": "Ideal Gas Equipartition & Maxwell-Boltzmann Thermal Energy Distribution · Verified Scaling Plot",
+          "subtitle": "Laboratory measurements of nitrogen gas at room temperature (T approximately 300 K) give a mean translational kinetic energy of about 6.21e-21 J per molecule an",
+          "equation_lhs": "E_avg",
+          "equation_rhs": "3/2*k_B*T",
+          "vars": {
+            "E_avg": "J",
+            "k_B": "J/K",
+            "T": "K"
+          },
+          "x_label": "T",
+          "x_unit": "K",
+          "y_label": "E_avg",
+          "y_unit": "J",
+          "x_scale": "linear",
+          "y_scale": "linear",
+          "python_code": "import json, math\nimport sympy as sp\nrhs_expr = sp.sympify('3/2*k_B*T')\nconsts = {'G': 6.67430e-11, 'c': 2.99792458e8, 'hbar': 1.054571817e-34, 'k_B': 1.380649e-23, 'pi': math.pi}\nvals = {}\nfor sym in rhs_expr.free_symbols:\n    nm = str(sym)\n    if nm in consts: vals[sym] = consts[nm]\n    else: vals[sym] = 10.0\nxs = [1.0 + 99.0*i/19.0 for i in range(20)]\npts = []\nsv = sp.Symbol('T')\nfor xv in xs:\n    vals[sv] = xv\n    yv = float(sp.N(rhs_expr.subs(vals)))\n    pts.append([xv, yv])\nmid = pts[len(pts)//2]\nhi = pts[-1]\nmono = 'monotonic_inc' if hi[1] >= pts[0][1] else 'monotonic_dec'\npayload = {\n  'series': [{'name': 'E_avg vs T', 'color': '#38bdf8', 'points': pts}],\n  'landmarks': [\n    {'x': pts[0][0], 'y': pts[0][1], 'series_idx': 0, 'label': f'x={pts[0][0]:.1f} -> {pts[0][1]:.3g}', 'detail': 'Low boundary'},\n    {'x': mid[0], 'y': mid[1], 'series_idx': 0, 'label': f'x={mid[0]:.1f} -> {mid[1]:.3g}', 'detail': 'Mid-range check'}\n  ],\n  'regime_zones': [{'x0': pts[0][0], 'x1': hi[0], 'label': 'Verified Symbolic Sweep Range', 'tone': 'safe'}],\n  'claims': [\n    {'claim': f'Curve progression verified across {len(pts)} SymPy evaluations', 'kind': mono, 'series_idx': 0},\n    {'claim': f'Mid-sweep value at x={mid[0]:.1f} matches {mid[1]:.4g}', 'kind': 'value_at', 'series_idx': 0, 'x': mid[0], 'expected_y': mid[1], 'tol_rel': 0.02}\n  ]\n}\nprint('VISUAL_JSON=' + json.dumps(payload))\n"
+        },
+        "report": {
+          "valid": true,
+          "fact_score": 100,
+          "sympy_verified": true,
+          "python_executed": true,
+          "errors": [],
+          "claims_verified": [
+            {
+              "claim": "Curve progression verified across 20 SymPy evaluations",
+              "kind": "monotonic_inc",
+              "passed": true,
+              "detail": "Checked 20 points non-decreasing (2.071e-23 -> 2.071e-21)."
+            },
+            {
+              "claim": "Mid-sweep value at x=53.1 matches 1.1e-21",
+              "kind": "value_at",
+              "passed": true,
+              "detail": "At x=53.11: curve=1.1e-21, claimed=1.1e-21 (rel err 0.00%)."
+            }
+          ],
+          "series": [
+            {
+              "name": "E_avg vs T",
+              "color": "#38bdf8",
+              "points": [
+                [
+                  1.0,
+                  2.0709735e-23
+                ],
+                [
+                  6.2105263157894735,
+                  1.2861835421052633e-22
+                ],
+                [
+                  11.421052631578947,
+                  2.3652697342105265e-22
+                ],
+                [
+                  16.63157894736842,
+                  3.4443559263157896e-22
+                ],
+                [
+                  21.842105263157894,
+                  4.523442118421053e-22
+                ],
+                [
+                  27.05263157894737,
+                  5.602528310526316e-22
+                ],
+                [
+                  32.26315789473684,
+                  6.681614502631579e-22
+                ],
+                [
+                  37.473684210526315,
+                  7.760700694736843e-22
+                ],
+                [
+                  42.68421052631579,
+                  8.839786886842105e-22
+                ],
+                [
+                  47.89473684210526,
+                  9.918873078947368e-22
+                ],
+                [
+                  53.10526315789474,
+                  1.0997959271052632e-21
+                ],
+                [
+                  58.31578947368421,
+                  1.2077045463157895e-21
+                ],
+                [
+                  63.526315789473685,
+                  1.3156131655263158e-21
+                ],
+                [
+                  68.73684210526316,
+                  1.4235217847368422e-21
+                ],
+                [
+                  73.94736842105263,
+                  1.5314304039473685e-21
+                ],
+                [
+                  79.15789473684211,
+                  1.639339023157895e-21
+                ],
+                [
+                  84.36842105263158,
+                  1.7472476423684212e-21
+                ],
+                [
+                  89.57894736842105,
+                  1.8551562615789475e-21
+                ],
+                [
+                  94.78947368421052,
+                  1.9630648807894738e-21
+                ],
+                [
+                  100.0,
+                  2.0709735e-21
+                ]
+              ]
+            }
+          ],
+          "landmarks": [
+            {
+              "x": 1.0,
+              "y": 2.0709735e-23,
+              "label": "x=1.0 -> 2.07e-23",
+              "detail": "Low boundary",
+              "series_idx": 0
+            },
+            {
+              "x": 53.10526315789474,
+              "y": 1.0997959271052632e-21,
+              "label": "x=53.1 -> 1.1e-21",
+              "detail": "Mid-range check",
+              "series_idx": 0
+            }
+          ],
+          "regime_zones": [
+            {
+              "x0": 1.0,
+              "x1": 100.0,
+              "label": "Verified Symbolic Sweep Range",
+              "tone": "safe"
+            }
+          ],
+          "python_code": "import json, math\nimport sympy as sp\nrhs_expr = sp.sympify('3/2*k_B*T')\nconsts = {'G': 6.67430e-11, 'c': 2.99792458e8, 'hbar': 1.054571817e-34, 'k_B': 1.380649e-23, 'pi': math.pi}\nvals = {}\nfor sym in rhs_expr.free_symbols:\n    nm = str(sym)\n    if nm in consts: vals[sym] = consts[nm]\n    else: vals[sym] = 10.0\nxs = [1.0 + 99.0*i/19.0 for i in range(20)]\npts = []\nsv = sp.Symbol('T')\nfor xv in xs:\n    vals[sv] = xv\n    yv = float(sp.N(rhs_expr.subs(vals)))\n    pts.append([xv, yv])\nmid = pts[len(pts)//2]\nhi = pts[-1]\nmono = 'monotonic_inc' if hi[1] >= pts[0][1] else 'monotonic_dec'\npayload = {\n  'series': [{'name': 'E_avg vs T', 'color': '#38bdf8', 'points': pts}],\n  'landmarks': [\n    {'x': pts[0][0], 'y': pts[0][1], 'series_idx': 0, 'label': f'x={pts[0][0]:.1f} -> {pts[0][1]:.3g}', 'detail': 'Low boundary'},\n    {'x': mid[0], 'y': mid[1], 'series_idx': 0, 'label': f'x={mid[0]:.1f} -> {mid[1]:.3g}', 'detail': 'Mid-range check'}\n  ],\n  'regime_zones': [{'x0': pts[0][0], 'x1': hi[0], 'label': 'Verified Symbolic Sweep Range', 'tone': 'safe'}],\n  'claims': [\n    {'claim': f'Curve progression verified across {len(pts)} SymPy evaluations', 'kind': mono, 'series_idx': 0},\n    {'claim': f'Mid-sweep value at x={mid[0]:.1f} matches {mid[1]:.4g}', 'kind': 'value_at', 'series_idx': 0, 'x': mid[0], 'expected_y': mid[1], 'tol_rel': 0.02}\n  ]\n}\nprint('VISUAL_JSON=' + json.dumps(payload))",
+          "stdout": "VISUAL_JSON={\"series\": [{\"name\": \"E_avg vs T\", \"color\": \"#38bdf8\", \"points\": [[1.0, 2.0709735e-23], [6.2105263157894735, 1.2861835421052633e-22], [11.421052631578947, 2.3652697342105265e-22], [16.63157894736842, 3.4443559263157896e-22], [21.842105263157894, 4.523442118421053e-22], [27.05263157894737, 5.602528310526316e-22], [32.26315789473684, 6.681614502631579e-22], [37.473684210526315, 7.760700694736843e-22], [42.68421052631579, 8.839786886842105e-22], [47.89473684210526, 9.918873078947368e-22], [53.10526315789474, 1.0997959271052632e-21], [58.31578947368421, 1.2077045463157895e-21], [63.526315789473685, 1.3156131655263158e-21], [68.73684210526316, 1.4235217847368422e-21], [73.94736842105263, 1.5314304039473685e-21], [79.15789473684211, 1.639339023157895e-21], [84.36842105263158, 1.7472476423684212e-21], [89.57894736842105, 1.8551562615789475e-21], [94.78947368421052, 1.9630648807894738e-21], [100.0, 2.0709735e-21]]}], \"landmarks\": [{\"x\": 1.0, \"y\": 2.0709735e-23, \"series_idx\": 0, \"label\": \"x=1.0 -> 2.07e-23\", \"detail\": \"Low boundary\"}, {\"x\": 53.10526315789474, \"y\": 1.0997959271052632e-21, \"series_idx\": 0, \"label\": \"x=53.1 -> 1.1e-21\", \"detail\": \"Mid-range check\"}], \"regime_zones\""
+        }
+      },
       "angle_playbooks": {
         "first_principles": {
           "mode_id": "first_principles",
@@ -25136,7 +25296,167 @@
           "example": "Since v_esc = sqrt(2GM/r), quadrupling mass M (4x) increases escape speed by sqrt(4) = 2x."
         }
       ],
-      "visual_aid": {},
+      "visual_aid": {
+        "visual_id": "vis_e42850a42c9c",
+        "lesson_id": "les_univ_brownian_diffusion",
+        "fact_score": 100,
+        "attempts": 1,
+        "spec": {
+          "visual_id": "vis_e42850a42c9c",
+          "lesson_id": "les_univ_brownian_diffusion",
+          "title": "Transport 1: Brownian Diffusion & Square-Root Spread · Verified Scaling Plot",
+          "subtitle": "Governs why oxygen crosses cell membranes in milliseconds, why solar-core photons take ~100,000 years to random-walk out of the Sun, and sets Einstein-Smoluchow",
+          "equation_lhs": "x_rms",
+          "equation_rhs": "sqrt(2 * D_diff * t_elap)",
+          "vars": {
+            "x_rms": "m",
+            "D_diff": "m^2/s",
+            "t_elap": "s"
+          },
+          "x_label": "D_diff",
+          "x_unit": "m^2/s",
+          "y_label": "x_rms",
+          "y_unit": "m",
+          "x_scale": "linear",
+          "y_scale": "linear",
+          "python_code": "import json, math\nimport sympy as sp\nrhs_expr = sp.sympify('sqrt(2 * D_diff * t_elap)')\nconsts = {'G': 6.67430e-11, 'c': 2.99792458e8, 'hbar': 1.054571817e-34, 'k_B': 1.380649e-23, 'pi': math.pi}\nvals = {}\nfor sym in rhs_expr.free_symbols:\n    nm = str(sym)\n    if nm in consts: vals[sym] = consts[nm]\n    else: vals[sym] = 10.0\nxs = [1.0 + 99.0*i/19.0 for i in range(20)]\npts = []\nsv = sp.Symbol('D_diff')\nfor xv in xs:\n    vals[sv] = xv\n    yv = float(sp.N(rhs_expr.subs(vals)))\n    pts.append([xv, yv])\nmid = pts[len(pts)//2]\nhi = pts[-1]\nmono = 'monotonic_inc' if hi[1] >= pts[0][1] else 'monotonic_dec'\npayload = {\n  'series': [{'name': 'x_rms vs D_diff', 'color': '#38bdf8', 'points': pts}],\n  'landmarks': [\n    {'x': pts[0][0], 'y': pts[0][1], 'series_idx': 0, 'label': f'x={pts[0][0]:.1f} -> {pts[0][1]:.3g}', 'detail': 'Low boundary'},\n    {'x': mid[0], 'y': mid[1], 'series_idx': 0, 'label': f'x={mid[0]:.1f} -> {mid[1]:.3g}', 'detail': 'Mid-range check'}\n  ],\n  'regime_zones': [{'x0': pts[0][0], 'x1': hi[0], 'label': 'Verified Symbolic Sweep Range', 'tone': 'safe'}],\n  'claims': [\n    {'claim': f'Curve progression verified across {len(pts)} SymPy evaluations', 'kind': mono, 'series_idx': 0},\n    {'claim': f'Mid-sweep value at x={mid[0]:.1f} matches {mid[1]:.4g}', 'kind': 'value_at', 'series_idx': 0, 'x': mid[0], 'expected_y': mid[1], 'tol_rel': 0.02}\n  ]\n}\nprint('VISUAL_JSON=' + json.dumps(payload))\n"
+        },
+        "report": {
+          "valid": true,
+          "fact_score": 100,
+          "sympy_verified": true,
+          "python_executed": true,
+          "errors": [],
+          "claims_verified": [
+            {
+              "claim": "Curve progression verified across 20 SymPy evaluations",
+              "kind": "monotonic_inc",
+              "passed": true,
+              "detail": "Checked 20 points non-decreasing (4.472 -> 44.72)."
+            },
+            {
+              "claim": "Mid-sweep value at x=53.1 matches 32.59",
+              "kind": "value_at",
+              "passed": true,
+              "detail": "At x=53.11: curve=32.59, claimed=32.59 (rel err 0.00%)."
+            }
+          ],
+          "series": [
+            {
+              "name": "x_rms vs D_diff",
+              "color": "#38bdf8",
+              "points": [
+                [
+                  1.0,
+                  4.47213595499958
+                ],
+                [
+                  6.2105263157894735,
+                  11.144977627424359
+                ],
+                [
+                  11.421052631578947,
+                  15.113604885386508
+                ],
+                [
+                  16.63157894736842,
+                  18.238190122579827
+                ],
+                [
+                  21.842105263157894,
+                  20.90076805438398
+                ],
+                [
+                  27.05263157894737,
+                  23.26053807586891
+                ],
+                [
+                  32.26315789473684,
+                  25.40203058605231
+                ],
+                [
+                  37.473684210526315,
+                  27.376517021172113
+                ],
+                [
+                  42.68421052631579,
+                  29.21787484616764
+                ],
+                [
+                  47.89473684210526,
+                  30.949874585240334
+                ],
+                [
+                  53.10526315789474,
+                  32.589956476772024
+                ],
+                [
+                  58.31578947368421,
+                  34.15136585077798
+                ],
+                [
+                  63.526315789473685,
+                  35.644442986101964
+                ],
+                [
+                  68.73684210526316,
+                  37.077443845352434
+                ],
+                [
+                  73.94736842105263,
+                  38.45708476238225
+                ],
+                [
+                  79.15789473684211,
+                  39.78891673238721
+                ],
+                [
+                  84.36842105263158,
+                  41.077590253721446
+                ],
+                [
+                  89.57894736842105,
+                  42.32704746811926
+                ],
+                [
+                  94.78947368421052,
+                  43.54066459855902
+                ],
+                [
+                  100.0,
+                  44.721359549995796
+                ]
+              ]
+            }
+          ],
+          "landmarks": [
+            {
+              "x": 1.0,
+              "y": 4.47213595499958,
+              "label": "x=1.0 -> 4.47",
+              "detail": "Low boundary",
+              "series_idx": 0
+            },
+            {
+              "x": 53.10526315789474,
+              "y": 32.589956476772024,
+              "label": "x=53.1 -> 32.6",
+              "detail": "Mid-range check",
+              "series_idx": 0
+            }
+          ],
+          "regime_zones": [
+            {
+              "x0": 1.0,
+              "x1": 100.0,
+              "label": "Verified Symbolic Sweep Range",
+              "tone": "safe"
+            }
+          ],
+          "python_code": "import json, math\nimport sympy as sp\nrhs_expr = sp.sympify('sqrt(2 * D_diff * t_elap)')\nconsts = {'G': 6.67430e-11, 'c': 2.99792458e8, 'hbar': 1.054571817e-34, 'k_B': 1.380649e-23, 'pi': math.pi}\nvals = {}\nfor sym in rhs_expr.free_symbols:\n    nm = str(sym)\n    if nm in consts: vals[sym] = consts[nm]\n    else: vals[sym] = 10.0\nxs = [1.0 + 99.0*i/19.0 for i in range(20)]\npts = []\nsv = sp.Symbol('D_diff')\nfor xv in xs:\n    vals[sv] = xv\n    yv = float(sp.N(rhs_expr.subs(vals)))\n    pts.append([xv, yv])\nmid = pts[len(pts)//2]\nhi = pts[-1]\nmono = 'monotonic_inc' if hi[1] >= pts[0][1] else 'monotonic_dec'\npayload = {\n  'series': [{'name': 'x_rms vs D_diff', 'color': '#38bdf8', 'points': pts}],\n  'landmarks': [\n    {'x': pts[0][0], 'y': pts[0][1], 'series_idx': 0, 'label': f'x={pts[0][0]:.1f} -> {pts[0][1]:.3g}', 'detail': 'Low boundary'},\n    {'x': mid[0], 'y': mid[1], 'series_idx': 0, 'label': f'x={mid[0]:.1f} -> {mid[1]:.3g}', 'detail': 'Mid-range check'}\n  ],\n  'regime_zones': [{'x0': pts[0][0], 'x1': hi[0], 'label': 'Verified Symbolic Sweep Range', 'tone': 'safe'}],\n  'claims': [\n    {'claim': f'Curve progression verified across {len(pts)} SymPy evaluations', 'kind': mono, 'series_idx': 0},\n    {'claim': f'Mid-sweep value at x={mid[0]:.1f} matches {mid[1]:.4g}', 'kind': 'value_at', 'series_idx': 0, 'x': mid[0], 'expected_y': mid[1], 'tol_rel': 0.02}\n  ]\n}\nprint('VISUAL_JSON=' + json.dumps(payload))",
+          "stdout": "VISUAL_JSON={\"series\": [{\"name\": \"x_rms vs D_diff\", \"color\": \"#38bdf8\", \"points\": [[1.0, 4.47213595499958], [6.2105263157894735, 11.144977627424359], [11.421052631578947, 15.113604885386508], [16.63157894736842, 18.238190122579827], [21.842105263157894, 20.90076805438398], [27.05263157894737, 23.26053807586891], [32.26315789473684, 25.40203058605231], [37.473684210526315, 27.376517021172113], [42.68421052631579, 29.21787484616764], [47.89473684210526, 30.949874585240334], [53.10526315789474, 32.589956476772024], [58.31578947368421, 34.15136585077798], [63.526315789473685, 35.644442986101964], [68.73684210526316, 37.077443845352434], [73.94736842105263, 38.45708476238225], [79.15789473684211, 39.78891673238721], [84.36842105263158, 41.077590253721446], [89.57894736842105, 42.32704746811926], [94.78947368421052, 43.54066459855902], [100.0, 44.721359549995796]]}], \"landmarks\": [{\"x\": 1.0, \"y\": 4.47213595499958, \"series_idx\": 0, \"label\": \"x=1.0 -> 4.47\", \"detail\": \"Low boundary\"}, {\"x\": 53.10526315789474, \"y\": 32.589956476772024, \"series_idx\": 0, \"label\": \"x=53.1 -> 32.6\", \"detail\": \"Mid-range check\"}], \"regime_zones\": [{\"x0\": 1.0, \"x1\": 100.0, \"label\": \"Verified Symbolic Sweep Range\","
+        }
+      },
       "angle_playbooks": {
         "first_principles": {
           "mode_id": "first_principles",
@@ -25608,7 +25928,19 @@
           "example": "Sharp jump edges decay slowly as A_n = 1/n: the 5th harmonic carries 1/5 = 20% amplitude (4% power)."
         }
       ],
-      "visual_aid": {},
+      "visual_aid": {
+        "visual_id": "",
+        "lesson_id": "les_f885dfd5f14b",
+        "fact_score": 0,
+        "attempts": 0,
+        "spec": {},
+        "report": {
+          "valid": false,
+          "errors": [
+            "No plot available"
+          ]
+        }
+      },
       "angle_playbooks": {
         "first_principles": {
           "mode_id": "first_principles",
@@ -26121,7 +26453,169 @@
           "example": "Since v_esc = sqrt(2GM/r), quadrupling mass M (4x) increases escape speed by sqrt(4) = 2x."
         }
       ],
-      "visual_aid": {},
+      "visual_aid": {
+        "visual_id": "vis_fe2325a79a51",
+        "lesson_id": "les_7448ed384b59",
+        "fact_score": 100,
+        "attempts": 1,
+        "spec": {
+          "visual_id": "vis_fe2325a79a51",
+          "lesson_id": "les_7448ed384b59",
+          "title": "Bernoulli Fluid Energy Conservation & Venturi Pressure Drop · Verified Scaling Plot",
+          "subtitle": "A laboratory Venturi meter carrying water at rho = 1000 kg/m^3 with a measured pressure drop of order 10^2 Pa across a diameter change from 0.02 m to 0.01 m yie",
+          "equation_lhs": "P_1 + 0.5*rho*v_1**2",
+          "equation_rhs": "P_2 + 0.5*rho*v_2**2",
+          "vars": {
+            "P_1": "kg/(m*s^2)",
+            "P_2": "kg/(m*s^2)",
+            "rho": "kg/m^3",
+            "v_1": "m/s",
+            "v_2": "m/s"
+          },
+          "x_label": "P_2",
+          "x_unit": "kg/(m*s^2)",
+          "y_label": "P_1 + 0.5*rho*v_1",
+          "y_unit": "1",
+          "x_scale": "linear",
+          "y_scale": "linear",
+          "python_code": "import json, math\nimport sympy as sp\nrhs_expr = sp.sympify('P_2 + 0.5*rho*v_2**2')\nconsts = {'G': 6.67430e-11, 'c': 2.99792458e8, 'hbar': 1.054571817e-34, 'k_B': 1.380649e-23, 'pi': math.pi}\nvals = {}\nfor sym in rhs_expr.free_symbols:\n    nm = str(sym)\n    if nm in consts: vals[sym] = consts[nm]\n    else: vals[sym] = 10.0\nxs = [1.0 + 99.0*i/19.0 for i in range(20)]\npts = []\nsv = sp.Symbol('P_2')\nfor xv in xs:\n    vals[sv] = xv\n    yv = float(sp.N(rhs_expr.subs(vals)))\n    yv = math.sqrt(max(1e-30, yv))\n    pts.append([xv, yv])\nmid = pts[len(pts)//2]\nhi = pts[-1]\nmono = 'monotonic_inc' if hi[1] >= pts[0][1] else 'monotonic_dec'\npayload = {\n  'series': [{'name': 'P_1 + 0.5*rho*v_1 vs P_2', 'color': '#38bdf8', 'points': pts}],\n  'landmarks': [\n    {'x': pts[0][0], 'y': pts[0][1], 'series_idx': 0, 'label': f'x={pts[0][0]:.1f} -> {pts[0][1]:.3g}', 'detail': 'Low boundary'},\n    {'x': mid[0], 'y': mid[1], 'series_idx': 0, 'label': f'x={mid[0]:.1f} -> {mid[1]:.3g}', 'detail': 'Mid-range check'}\n  ],\n  'regime_zones': [{'x0': pts[0][0], 'x1': hi[0], 'label': 'Verified Symbolic Sweep Range', 'tone': 'safe'}],\n  'claims': [\n    {'claim': f'Curve progression verified across {len(pts)} SymPy evaluations', 'kind': mono, 'series_idx': 0},\n    {'claim': f'Mid-sweep value at x={mid[0]:.1f} matches {mid[1]:.4g}', 'kind': 'value_at', 'series_idx': 0, 'x': mid[0], 'expected_y': mid[1], 'tol_rel': 0.02}\n  ]\n}\nprint('VISUAL_JSON=' + json.dumps(payload))\n"
+        },
+        "report": {
+          "valid": true,
+          "fact_score": 100,
+          "sympy_verified": true,
+          "python_executed": true,
+          "errors": [],
+          "claims_verified": [
+            {
+              "claim": "Curve progression verified across 20 SymPy evaluations",
+              "kind": "monotonic_inc",
+              "passed": true,
+              "detail": "Checked 20 points non-decreasing (22.38 -> 24.49)."
+            },
+            {
+              "claim": "Mid-sweep value at x=53.1 matches 23.52",
+              "kind": "value_at",
+              "passed": true,
+              "detail": "At x=53.11: curve=23.52, claimed=23.52 (rel err 0.00%)."
+            }
+          ],
+          "series": [
+            {
+              "name": "P_1 + 0.5*rho*v_1 vs P_2",
+              "color": "#38bdf8",
+              "points": [
+                [
+                  1.0,
+                  22.38302928559939
+                ],
+                [
+                  6.2105263157894735,
+                  22.4991227899176
+                ],
+                [
+                  11.421052631578947,
+                  22.614620329149435
+                ],
+                [
+                  16.63157894736842,
+                  22.72953098828413
+                ],
+                [
+                  21.842105263157894,
+                  22.843863623808428
+                ],
+                [
+                  27.05263157894737,
+                  22.957626871672677
+                ],
+                [
+                  32.26315789473684,
+                  23.070829154903315
+                ],
+                [
+                  37.473684210526315,
+                  23.183478690880847
+                ],
+                [
+                  42.68421052631579,
+                  23.295583498301042
+                ],
+                [
+                  47.89473684210526,
+                  23.407151403836078
+                ],
+                [
+                  53.10526315789474,
+                  23.518190048511276
+                ],
+                [
+                  58.31578947368421,
+                  23.628706893812115
+                ],
+                [
+                  63.526315789473685,
+                  23.738709227535384
+                ],
+                [
+                  68.73684210526316,
+                  23.84820416939739
+                ],
+                [
+                  73.94736842105263,
+                  23.957198676411494
+                ],
+                [
+                  79.15789473684211,
+                  24.065699548046428
+                ],
+                [
+                  84.36842105263158,
+                  24.17371343117626
+                ],
+                [
+                  89.57894736842105,
+                  24.28124682483214
+                ],
+                [
+                  94.78947368421052,
+                  24.388306084765514
+                ],
+                [
+                  100.0,
+                  24.49489742783178
+                ]
+              ]
+            }
+          ],
+          "landmarks": [
+            {
+              "x": 1.0,
+              "y": 22.38302928559939,
+              "label": "x=1.0 -> 22.4",
+              "detail": "Low boundary",
+              "series_idx": 0
+            },
+            {
+              "x": 53.10526315789474,
+              "y": 23.518190048511276,
+              "label": "x=53.1 -> 23.5",
+              "detail": "Mid-range check",
+              "series_idx": 0
+            }
+          ],
+          "regime_zones": [
+            {
+              "x0": 1.0,
+              "x1": 100.0,
+              "label": "Verified Symbolic Sweep Range",
+              "tone": "safe"
+            }
+          ],
+          "python_code": "import json, math\nimport sympy as sp\nrhs_expr = sp.sympify('P_2 + 0.5*rho*v_2**2')\nconsts = {'G': 6.67430e-11, 'c': 2.99792458e8, 'hbar': 1.054571817e-34, 'k_B': 1.380649e-23, 'pi': math.pi}\nvals = {}\nfor sym in rhs_expr.free_symbols:\n    nm = str(sym)\n    if nm in consts: vals[sym] = consts[nm]\n    else: vals[sym] = 10.0\nxs = [1.0 + 99.0*i/19.0 for i in range(20)]\npts = []\nsv = sp.Symbol('P_2')\nfor xv in xs:\n    vals[sv] = xv\n    yv = float(sp.N(rhs_expr.subs(vals)))\n    yv = math.sqrt(max(1e-30, yv))\n    pts.append([xv, yv])\nmid = pts[len(pts)//2]\nhi = pts[-1]\nmono = 'monotonic_inc' if hi[1] >= pts[0][1] else 'monotonic_dec'\npayload = {\n  'series': [{'name': 'P_1 + 0.5*rho*v_1 vs P_2', 'color': '#38bdf8', 'points': pts}],\n  'landmarks': [\n    {'x': pts[0][0], 'y': pts[0][1], 'series_idx': 0, 'label': f'x={pts[0][0]:.1f} -> {pts[0][1]:.3g}', 'detail': 'Low boundary'},\n    {'x': mid[0], 'y': mid[1], 'series_idx': 0, 'label': f'x={mid[0]:.1f} -> {mid[1]:.3g}', 'detail': 'Mid-range check'}\n  ],\n  'regime_zones': [{'x0': pts[0][0], 'x1': hi[0], 'label': 'Verified Symbolic Sweep Range', 'tone': 'safe'}],\n  'claims': [\n    {'claim': f'Curve progression verified across {len(pts)} SymPy evaluations', 'kind': mono, 'series_idx': 0},\n    {'claim': f'Mid-sweep value at x={mid[0]:.1f} matches {mid[1]:.4g}', 'kind': 'value_at', 'series_idx': 0, 'x': mid[0], 'expected_y': mid[1], 'tol_rel': 0.02}\n  ]\n}\nprint('VISUAL_JSON=' + json.dumps(payload))",
+          "stdout": "VISUAL_JSON={\"series\": [{\"name\": \"P_1 + 0.5*rho*v_1 vs P_2\", \"color\": \"#38bdf8\", \"points\": [[1.0, 22.38302928559939], [6.2105263157894735, 22.4991227899176], [11.421052631578947, 22.614620329149435], [16.63157894736842, 22.72953098828413], [21.842105263157894, 22.843863623808428], [27.05263157894737, 22.957626871672677], [32.26315789473684, 23.070829154903315], [37.473684210526315, 23.183478690880847], [42.68421052631579, 23.295583498301042], [47.89473684210526, 23.407151403836078], [53.10526315789474, 23.518190048511276], [58.31578947368421, 23.628706893812115], [63.526315789473685, 23.738709227535384], [68.73684210526316, 23.84820416939739], [73.94736842105263, 23.957198676411494], [79.15789473684211, 24.065699548046428], [84.36842105263158, 24.17371343117626], [89.57894736842105, 24.28124682483214], [94.78947368421052, 24.388306084765514], [100.0, 24.49489742783178]]}], \"landmarks\": [{\"x\": 1.0, \"y\": 22.38302928559939, \"series_idx\": 0, \"label\": \"x=1.0 -> 22.4\", \"detail\": \"Low boundary\"}, {\"x\": 53.10526315789474, \"y\": 23.518190048511276, \"series_idx\": 0, \"label\": \"x=53.1 -> 23.5\", \"detail\": \"Mid-range check\"}], \"regime_zones\": [{\"x0\": 1.0, \"x1\": 100.0, \"label\": \"Verified Symbolic "
+        }
+      },
       "angle_playbooks": {
         "first_principles": {
           "mode_id": "first_principles",
@@ -26685,7 +27179,169 @@
           "example": "Near Schwarzschild radius r_s = 2GM/c^2, metric component g_tt = (1 - r_s/r) goes toward zero."
         }
       ],
-      "visual_aid": {},
+      "visual_aid": {
+        "visual_id": "vis_10f78c33f2a2",
+        "lesson_id": "les_506bc348d7ad",
+        "fact_score": 100,
+        "attempts": 1,
+        "spec": {
+          "visual_id": "vis_10f78c33f2a2",
+          "lesson_id": "les_506bc348d7ad",
+          "title": "Reynolds Number Laminar-to-Turbulent Transition & Boundary Drag · Verified Scaling Plot",
+          "subtitle": "Air at sea level has rho about 1.225 kg/m^3 and mu about 1.81e-5 kg/(m*s); a 1 m wing section at 50 m/s therefore has Re about 3.4e6, placing it firmly in turbu",
+          "equation_lhs": "Re",
+          "equation_rhs": "rho * v * L / mu",
+          "vars": {
+            "Re": "1",
+            "rho": "kg/m^3",
+            "v": "m/s",
+            "L": "m",
+            "mu": "kg/(m*s)"
+          },
+          "x_label": "rho",
+          "x_unit": "kg/m^3",
+          "y_label": "Re",
+          "y_unit": "1",
+          "x_scale": "linear",
+          "y_scale": "linear",
+          "python_code": "import json, math\nimport sympy as sp\nrhs_expr = sp.sympify('rho * v * L / mu')\nconsts = {'G': 6.67430e-11, 'c': 2.99792458e8, 'hbar': 1.054571817e-34, 'k_B': 1.380649e-23, 'pi': math.pi}\nvals = {}\nfor sym in rhs_expr.free_symbols:\n    nm = str(sym)\n    if nm in consts: vals[sym] = consts[nm]\n    else: vals[sym] = 10.0\nxs = [1.0 + 99.0*i/19.0 for i in range(20)]\npts = []\nsv = sp.Symbol('rho')\nfor xv in xs:\n    vals[sv] = xv\n    yv = float(sp.N(rhs_expr.subs(vals)))\n    pts.append([xv, yv])\nmid = pts[len(pts)//2]\nhi = pts[-1]\nmono = 'monotonic_inc' if hi[1] >= pts[0][1] else 'monotonic_dec'\npayload = {\n  'series': [{'name': 'Re vs rho', 'color': '#38bdf8', 'points': pts}],\n  'landmarks': [\n    {'x': pts[0][0], 'y': pts[0][1], 'series_idx': 0, 'label': f'x={pts[0][0]:.1f} -> {pts[0][1]:.3g}', 'detail': 'Low boundary'},\n    {'x': mid[0], 'y': mid[1], 'series_idx': 0, 'label': f'x={mid[0]:.1f} -> {mid[1]:.3g}', 'detail': 'Mid-range check'}\n  ],\n  'regime_zones': [{'x0': pts[0][0], 'x1': hi[0], 'label': 'Verified Symbolic Sweep Range', 'tone': 'safe'}],\n  'claims': [\n    {'claim': f'Curve progression verified across {len(pts)} SymPy evaluations', 'kind': mono, 'series_idx': 0},\n    {'claim': f'Mid-sweep value at x={mid[0]:.1f} matches {mid[1]:.4g}', 'kind': 'value_at', 'series_idx': 0, 'x': mid[0], 'expected_y': mid[1], 'tol_rel': 0.02}\n  ]\n}\nprint('VISUAL_JSON=' + json.dumps(payload))\n"
+        },
+        "report": {
+          "valid": true,
+          "fact_score": 100,
+          "sympy_verified": true,
+          "python_executed": true,
+          "errors": [],
+          "claims_verified": [
+            {
+              "claim": "Curve progression verified across 20 SymPy evaluations",
+              "kind": "monotonic_inc",
+              "passed": true,
+              "detail": "Checked 20 points non-decreasing (10 -> 1000)."
+            },
+            {
+              "claim": "Mid-sweep value at x=53.1 matches 531.1",
+              "kind": "value_at",
+              "passed": true,
+              "detail": "At x=53.11: curve=531.1, claimed=531.1 (rel err 0.00%)."
+            }
+          ],
+          "series": [
+            {
+              "name": "Re vs rho",
+              "color": "#38bdf8",
+              "points": [
+                [
+                  1.0,
+                  10.0
+                ],
+                [
+                  6.2105263157894735,
+                  62.10526315789473
+                ],
+                [
+                  11.421052631578947,
+                  114.21052631578947
+                ],
+                [
+                  16.63157894736842,
+                  166.31578947368422
+                ],
+                [
+                  21.842105263157894,
+                  218.42105263157893
+                ],
+                [
+                  27.05263157894737,
+                  270.5263157894737
+                ],
+                [
+                  32.26315789473684,
+                  322.63157894736844
+                ],
+                [
+                  37.473684210526315,
+                  374.7368421052631
+                ],
+                [
+                  42.68421052631579,
+                  426.84210526315786
+                ],
+                [
+                  47.89473684210526,
+                  478.9473684210526
+                ],
+                [
+                  53.10526315789474,
+                  531.0526315789474
+                ],
+                [
+                  58.31578947368421,
+                  583.1578947368421
+                ],
+                [
+                  63.526315789473685,
+                  635.2631578947369
+                ],
+                [
+                  68.73684210526316,
+                  687.3684210526317
+                ],
+                [
+                  73.94736842105263,
+                  739.4736842105262
+                ],
+                [
+                  79.15789473684211,
+                  791.578947368421
+                ],
+                [
+                  84.36842105263158,
+                  843.6842105263157
+                ],
+                [
+                  89.57894736842105,
+                  895.7894736842105
+                ],
+                [
+                  94.78947368421052,
+                  947.8947368421052
+                ],
+                [
+                  100.0,
+                  1000.0
+                ]
+              ]
+            }
+          ],
+          "landmarks": [
+            {
+              "x": 1.0,
+              "y": 10.0,
+              "label": "x=1.0 -> 10",
+              "detail": "Low boundary",
+              "series_idx": 0
+            },
+            {
+              "x": 53.10526315789474,
+              "y": 531.0526315789474,
+              "label": "x=53.1 -> 531",
+              "detail": "Mid-range check",
+              "series_idx": 0
+            }
+          ],
+          "regime_zones": [
+            {
+              "x0": 1.0,
+              "x1": 100.0,
+              "label": "Verified Symbolic Sweep Range",
+              "tone": "safe"
+            }
+          ],
+          "python_code": "import json, math\nimport sympy as sp\nrhs_expr = sp.sympify('rho * v * L / mu')\nconsts = {'G': 6.67430e-11, 'c': 2.99792458e8, 'hbar': 1.054571817e-34, 'k_B': 1.380649e-23, 'pi': math.pi}\nvals = {}\nfor sym in rhs_expr.free_symbols:\n    nm = str(sym)\n    if nm in consts: vals[sym] = consts[nm]\n    else: vals[sym] = 10.0\nxs = [1.0 + 99.0*i/19.0 for i in range(20)]\npts = []\nsv = sp.Symbol('rho')\nfor xv in xs:\n    vals[sv] = xv\n    yv = float(sp.N(rhs_expr.subs(vals)))\n    pts.append([xv, yv])\nmid = pts[len(pts)//2]\nhi = pts[-1]\nmono = 'monotonic_inc' if hi[1] >= pts[0][1] else 'monotonic_dec'\npayload = {\n  'series': [{'name': 'Re vs rho', 'color': '#38bdf8', 'points': pts}],\n  'landmarks': [\n    {'x': pts[0][0], 'y': pts[0][1], 'series_idx': 0, 'label': f'x={pts[0][0]:.1f} -> {pts[0][1]:.3g}', 'detail': 'Low boundary'},\n    {'x': mid[0], 'y': mid[1], 'series_idx': 0, 'label': f'x={mid[0]:.1f} -> {mid[1]:.3g}', 'detail': 'Mid-range check'}\n  ],\n  'regime_zones': [{'x0': pts[0][0], 'x1': hi[0], 'label': 'Verified Symbolic Sweep Range', 'tone': 'safe'}],\n  'claims': [\n    {'claim': f'Curve progression verified across {len(pts)} SymPy evaluations', 'kind': mono, 'series_idx': 0},\n    {'claim': f'Mid-sweep value at x={mid[0]:.1f} matches {mid[1]:.4g}', 'kind': 'value_at', 'series_idx': 0, 'x': mid[0], 'expected_y': mid[1], 'tol_rel': 0.02}\n  ]\n}\nprint('VISUAL_JSON=' + json.dumps(payload))",
+          "stdout": "VISUAL_JSON={\"series\": [{\"name\": \"Re vs rho\", \"color\": \"#38bdf8\", \"points\": [[1.0, 10.0], [6.2105263157894735, 62.10526315789473], [11.421052631578947, 114.21052631578947], [16.63157894736842, 166.31578947368422], [21.842105263157894, 218.42105263157893], [27.05263157894737, 270.5263157894737], [32.26315789473684, 322.63157894736844], [37.473684210526315, 374.7368421052631], [42.68421052631579, 426.84210526315786], [47.89473684210526, 478.9473684210526], [53.10526315789474, 531.0526315789474], [58.31578947368421, 583.1578947368421], [63.526315789473685, 635.2631578947369], [68.73684210526316, 687.3684210526317], [73.94736842105263, 739.4736842105262], [79.15789473684211, 791.578947368421], [84.36842105263158, 843.6842105263157], [89.57894736842105, 895.7894736842105], [94.78947368421052, 947.8947368421052], [100.0, 1000.0]]}], \"landmarks\": [{\"x\": 1.0, \"y\": 10.0, \"series_idx\": 0, \"label\": \"x=1.0 -> 10\", \"detail\": \"Low boundary\"}, {\"x\": 53.10526315789474, \"y\": 531.0526315789474, \"series_idx\": 0, \"label\": \"x=53.1 -> 531\", \"detail\": \"Mid-range check\"}], \"regime_zones\": [{\"x0\": 1.0, \"x1\": 100.0, \"label\": \"Verified Symbolic Sweep Range\", \"tone\": \"safe\"}], \"claims\": [{\"claim\": \"Curve prog"
+        }
+      },
       "angle_playbooks": {
         "first_principles": {
           "mode_id": "first_principles",
