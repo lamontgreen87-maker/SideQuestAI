@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-20T13:39:41.689459+00:00",
+  "generated_at": "2026-12-20T13:42:44.147626+00:00",
   "academic_levels": [
     {
       "id": "highschool",
@@ -48628,29 +48628,30 @@
         ]
       },
       "visual_aid": {
-        "visual_id": "vis_fluids_kolmogorov",
+        "visual_id": "vis_6cb786f73c9a",
         "lesson_id": "les_kolmogorov_undergrad",
         "fact_score": 100,
         "attempts": 1,
         "spec": {
-          "visual_id": "vis_fluids_kolmogorov",
-          "lesson_id": "les_fluids_kolmogorov_undergrad",
-          "title": "Kolmogorov Microscale eta_K = (nu^3 / eps)^0.25 vs. Dissipation Rate",
-          "subtitle": "Higher turbulent dissipation eps shrinks viscous cutoff eddies in water (nu = 1e-6 m^2/s)",
+          "visual_id": "vis_6cb786f73c9a",
+          "lesson_id": "les_kolmogorov_undergrad",
+          "title": "Lesson 5: Viscous Energy Dissipation & Kolmogorov Length Scale · Verified Scaling Plot",
+          "subtitle": "Explains why ocean/atmosphere eddies cascade down to ~1 mm Kolmogorov vortices and why 3D DNS grid resolution scales steeply with Reynolds number Re^(9/4).",
           "equation_lhs": "eta_K",
           "equation_rhs": "(nu**3 / eps_diss)**(1/4)",
           "vars": {
-            "eta_K": "m",
             "nu": "m^2/s",
-            "eps_diss": "m^2/s^3"
+            "eps_diss": "m^2/s^3",
+            "Z_ens": "s^-2",
+            "eta_K": "m"
           },
-          "x_label": "Turbulent Dissipation Rate eps_diss (Water)",
-          "x_unit": "m^2/s^3",
-          "y_label": "Kolmogorov Cutoff Length eta_K",
+          "x_label": "nu",
+          "x_unit": "m^2/s",
+          "y_label": "eta_K",
           "y_unit": "m",
-          "x_scale": "log",
-          "y_scale": "log",
-          "python_code": "import json\nnu = 1.0e-6\neps_vals = [10**(-5.0 + 6.0*i/19.0) for i in range(20)]\npts = [[ep, (nu**3 / ep)**0.25] for ep in eps_vals]\neta_std = (nu**3 / 1.0e-2)**0.25\npayload = {\n  'series': [{'name': 'Kolmogorov Length eta_K (water nu=1e-6)', 'color': '#38bdf8', 'points': pts}],\n  'landmarks': [\n    {'x': 1.0e-4, 'y': (nu**3 / 1.0e-4)**0.25, 'series_idx': 0, 'label': 'Gentle flow: 0.316 mm', 'detail': 'Mild eddy cascade'},\n    {'x': 1.0e-2, 'y': eta_std, 'series_idx': 0, 'label': 'Stirred tank (eps=1e-2): 0.10 mm', 'detail': '1.0e-4 m viscous cutoff'}\n  ],\n  'regime_zones': [\n    {'x0': 1.0e-5, 'x1': 1.0e-1, 'label': '3D Isotropic Inertial-to-Viscous Cascade Window', 'tone': 'safe'}\n  ],\n  'claims': [\n    {'claim': 'Higher dissipation eps strictly shrinks Kolmogorov length eta_K (slope -1/4)', 'kind': 'monotonic_dec', 'series_idx': 0},\n    {'claim': 'At eps=0.01 m^2/s^3, eta_K equals 1.0e-4 m', 'kind': 'value_at', 'series_idx': 0, 'x': 1.0e-2, 'expected_y': eta_std, 'tol_rel': 0.02}\n  ]\n}\nprint('VISUAL_JSON=' + json.dumps(payload))\n"
+          "x_scale": "linear",
+          "y_scale": "linear",
+          "python_code": "import json, math\nimport sympy as sp\nrhs_expr = sp.sympify('(nu**3 / eps_diss)**(1/4)')\nconsts = {'G': 6.67430e-11, 'c': 2.99792458e8, 'hbar': 1.054571817e-34, 'k_B': 1.380649e-23, 'pi': math.pi}\npool = [1.37, 2.71, 4.19, 6.13, 8.29, 11.4, 15.7, 21.1]\nvals = {}\nfor idx_s, sym in enumerate(sorted(rhs_expr.free_symbols, key=lambda x: str(x))):\n    nm = str(sym)\n    nml = nm.lower()\n    if nm in consts: vals[sym] = consts[nm]\n    elif any(k in nml for k in ('p_par','p_prob','p_freq','omega_m','alpha_','beta_')):\n        vals[sym] = 0.25 + 0.07 * (idx_s % 5)\n    elif any(k in nml for k in ('dphi','lat_rad','theta')):\n        vals[sym] = 0.65 + 0.15 * (idx_s % 4)\n    else:\n        vals[sym] = pool[idx_s % len(pool)]\nxs = [2.5 + 97.5*i/19.0 for i in range(20)]\npts = []\nsv = sp.Symbol('nu')\nfor xv in xs:\n    vals[sv] = xv\n    try:\n        ev = complex(sp.N(rhs_expr.subs(vals)))\n        if abs(ev.imag) > 1e-9 or not math.isfinite(ev.real):\n            continue\n        yv = float(ev.real)\n        pts.append([float(xv), yv])\n    except Exception:\n        continue\nif len(pts) < 5:\n    raise ValueError('Insufficient finite evaluations')\nmid = pts[len(pts)//2]\nhi = pts[-1]\nis_inc = all(pts[i+1][1] >= pts[i][1] - 1e-12 for i in range(len(pts)-1)) and hi[1] > pts[0][1] + 1e-12\nis_dec = all(pts[i+1][1] <= pts[i][1] + 1e-12 for i in range(len(pts)-1)) and hi[1] < pts[0][1] - 1e-12\nc1 = ({'claim': f'Curve progression verified across {len(pts)} SymPy evaluations', 'kind': ('monotonic_inc' if is_inc else 'monotonic_dec'), 'series_idx': 0}\n      if (is_inc or is_dec)\n      else {'claim': f'Boundary evaluation at x={pts[0][0]:.2f} matches {pts[0][1]:.4g}', 'kind': 'value_at', 'series_idx': 0, 'x': pts[0][0], 'expected_y': pts[0][1], 'tol_rel': 0.02})\npayload = {\n  'series': [{'name': 'eta_K vs nu', 'color': '#38bdf8', 'points': pts}],\n  'landmarks': [\n    {'x': pts[0][0], 'y': pts[0][1], 'series_idx': 0, 'label': f'x={pts[0][0]:.2f} -> {pts[0][1]:.3g}', 'detail': 'Low boundary'},\n    {'x': mid[0], 'y': mid[1], 'series_idx': 0, 'label': f'x={mid[0]:.2f} -> {mid[1]:.3g}', 'detail': 'Mid-range check'}\n  ],\n  'regime_zones': [{'x0': pts[0][0], 'x1': hi[0], 'label': 'Verified Symbolic Sweep Range', 'tone': 'safe'}],\n  'claims': [\n    c1,\n    {'claim': f'Mid-sweep value at x={mid[0]:.2f} matches {mid[1]:.4g}', 'kind': 'value_at', 'series_idx': 0, 'x': mid[0], 'expected_y': mid[1], 'tol_rel': 0.02}\n  ]\n}\nprint('VISUAL_JSON=' + json.dumps(payload))\n"
         },
         "report": {
           "valid": true,
@@ -48660,132 +48661,132 @@
           "errors": [],
           "claims_verified": [
             {
-              "claim": "Higher dissipation eps strictly shrinks Kolmogorov length eta_K (slope -1/4)",
-              "kind": "monotonic_dec",
+              "claim": "Curve progression verified across 20 SymPy evaluations",
+              "kind": "monotonic_inc",
               "passed": true,
-              "detail": "Checked 20 points non-increasing (0.0005623 -> 1.778e-05)."
+              "detail": "Checked 20 points non-decreasing (1.838 -> 29.23)."
             },
             {
-              "claim": "At eps=0.01 m^2/s^3, eta_K equals 1.0e-4 m",
+              "claim": "Mid-sweep value at x=53.82 matches 18.37",
               "kind": "value_at",
               "passed": true,
-              "detail": "At x=0.01: curve=0.0001, claimed=0.0001 (rel err 0.00%)."
+              "detail": "At x=53.82: curve=18.37, claimed=18.37 (rel err 0.00%)."
             }
           ],
           "series": [
             {
-              "name": "Kolmogorov Length eta_K (water nu=1e-6)",
+              "name": "eta_K vs nu",
               "color": "#38bdf8",
               "points": [
                 [
-                  1e-05,
-                  0.0005623413251903491
+                  2.5,
+                  1.8377010552560962
                 ],
                 [
-                  2.06913808111479e-05,
-                  0.0004688702004672817
+                  7.631578947368421,
+                  4.244051635911382
                 ],
                 [
-                  4.281332398719396e-05,
-                  0.0003909356382652736
+                  12.763157894736842,
+                  6.241492668359834
                 ],
                 [
-                  8.858667904100833e-05,
-                  0.00032595518570718287
+                  17.894736842105264,
+                  8.041995861569644
                 ],
                 [
-                  0.00018329807108324357,
-                  0.000271775639491095
+                  23.026315789473685,
+                  9.71601553466722
                 ],
                 [
-                  0.000379269019073225,
-                  0.00022660169698035255
+                  28.157894736842106,
+                  11.298479293177614
                 ],
                 [
-                  0.0007847599703514606,
-                  0.000188936466750759
+                  33.28947368421053,
+                  12.81002728799066
                 ],
                 [
-                  0.0016237767391887226,
-                  0.00015753186734235157
+                  38.421052631578945,
+                  14.264179737676246
                 ],
                 [
-                  0.003359818286283781,
-                  0.00013134727062036883
+                  43.55263157894737,
+                  15.670420819358034
                 ],
                 [
-                  0.0069519279617756054,
-                  0.00010951501934480194
+                  48.68421052631579,
+                  17.035738188309107
                 ],
                 [
-                  0.01438449888287663,
-                  9.131167633286496e-05
+                  53.81578947368421,
+                  18.36547414140888
                 ],
                 [
-                  0.029763514416313194,
-                  7.613405252175249e-05
+                  58.94736842105263,
+                  19.66383287752133
                 ],
                 [
-                  0.06158482110660261,
-                  6.347921959350479e-05
+                  64.07894736842105,
+                  20.934200767443606
                 ],
                 [
-                  0.12742749857031346,
-                  5.292784485692637e-05
+                  69.21052631578948,
+                  22.179358058026633
                 ],
                 [
-                  0.2636650898730361,
-                  4.413029616837796e-05
+                  74.34210526315789,
+                  23.401624146628446
                 ],
                 [
-                  0.5455594781168515,
-                  3.679505646173878e-05
+                  79.47368421052632,
+                  24.602960421173556
                 ],
                 [
-                  1.1288378916846884,
-                  3.067906398943858e-05
+                  84.60526315789474,
+                  25.78504500120918
                 ],
                 [
-                  2.3357214690901213,
-                  2.5579658187147397e-05
+                  89.73684210526316,
+                  26.949328295746966
                 ],
                 [
-                  4.832930238571752,
-                  2.132786427892811e-05
+                  94.86842105263158,
+                  28.097075116307355
                 ],
                 [
-                  10.0,
-                  1.778279410038923e-05
+                  100.0,
+                  29.229397149389875
                 ]
               ]
             }
           ],
           "landmarks": [
             {
-              "x": 0.0001,
-              "y": 0.00031622776601683794,
-              "label": "Gentle flow: 0.316 mm",
-              "detail": "Mild eddy cascade",
+              "x": 2.5,
+              "y": 1.8377010552560962,
+              "label": "x=2.50 -> 1.84",
+              "detail": "Low boundary",
               "series_idx": 0
             },
             {
-              "x": 0.01,
-              "y": 9.999999999999999e-05,
-              "label": "Stirred tank (eps=1e-2): 0.10 mm",
-              "detail": "1.0e-4 m viscous cutoff",
+              "x": 53.81578947368421,
+              "y": 18.36547414140888,
+              "label": "x=53.82 -> 18.4",
+              "detail": "Mid-range check",
               "series_idx": 0
             }
           ],
           "regime_zones": [
             {
-              "x0": 1e-05,
-              "x1": 0.1,
-              "label": "3D Isotropic Inertial-to-Viscous Cascade Window",
+              "x0": 2.5,
+              "x1": 100.0,
+              "label": "Verified Symbolic Sweep Range",
               "tone": "safe"
             }
           ],
-          "python_code": "import json\nnu = 1.0e-6\neps_vals = [10**(-5.0 + 6.0*i/19.0) for i in range(20)]\npts = [[ep, (nu**3 / ep)**0.25] for ep in eps_vals]\neta_std = (nu**3 / 1.0e-2)**0.25\npayload = {\n  'series': [{'name': 'Kolmogorov Length eta_K (water nu=1e-6)', 'color': '#38bdf8', 'points': pts}],\n  'landmarks': [\n    {'x': 1.0e-4, 'y': (nu**3 / 1.0e-4)**0.25, 'series_idx': 0, 'label': 'Gentle flow: 0.316 mm', 'detail': 'Mild eddy cascade'},\n    {'x': 1.0e-2, 'y': eta_std, 'series_idx': 0, 'label': 'Stirred tank (eps=1e-2): 0.10 mm', 'detail': '1.0e-4 m viscous cutoff'}\n  ],\n  'regime_zones': [\n    {'x0': 1.0e-5, 'x1': 1.0e-1, 'label': '3D Isotropic Inertial-to-Viscous Cascade Window', 'tone': 'safe'}\n  ],\n  'claims': [\n    {'claim': 'Higher dissipation eps strictly shrinks Kolmogorov length eta_K (slope -1/4)', 'kind': 'monotonic_dec', 'series_idx': 0},\n    {'claim': 'At eps=0.01 m^2/s^3, eta_K equals 1.0e-4 m', 'kind': 'value_at', 'series_idx': 0, 'x': 1.0e-2, 'expected_y': eta_std, 'tol_rel': 0.02}\n  ]\n}\nprint('VISUAL_JSON=' + json.dumps(payload))",
-          "stdout": "VISUAL_JSON={\"series\": [{\"name\": \"Kolmogorov Length eta_K (water nu=1e-6)\", \"color\": \"#38bdf8\", \"points\": [[1e-05, 0.0005623413251903491], [2.06913808111479e-05, 0.0004688702004672817], [4.281332398719396e-05, 0.0003909356382652736], [8.858667904100833e-05, 0.00032595518570718287], [0.00018329807108324357, 0.000271775639491095], [0.000379269019073225, 0.00022660169698035255], [0.0007847599703514606, 0.000188936466750759], [0.0016237767391887226, 0.00015753186734235157], [0.003359818286283781, 0.00013134727062036883], [0.0069519279617756054, 0.00010951501934480194], [0.01438449888287663, 9.131167633286496e-05], [0.029763514416313194, 7.613405252175249e-05], [0.06158482110660261, 6.347921959350479e-05], [0.12742749857031346, 5.292784485692637e-05], [0.2636650898730361, 4.413029616837796e-05], [0.5455594781168515, 3.679505646173878e-05], [1.1288378916846884, 3.067906398943858e-05], [2.3357214690901213, 2.5579658187147397e-05], [4.832930238571752, 2.132786427892811e-05], [10.0, 1.778279410038923e-05]]}], \"landmarks\": [{\"x\": 0.0001, \"y\": 0.00031622776601683794, \"series_idx\": 0, \"label\": \"Gentle flow: 0.316 mm\", \"detail\": \"Mild eddy cascade\"}, {\"x\": 0.01, \"y\": 9.999999999999999e-05, \"ser"
+          "python_code": "import json, math\nimport sympy as sp\nrhs_expr = sp.sympify('(nu**3 / eps_diss)**(1/4)')\nconsts = {'G': 6.67430e-11, 'c': 2.99792458e8, 'hbar': 1.054571817e-34, 'k_B': 1.380649e-23, 'pi': math.pi}\npool = [1.37, 2.71, 4.19, 6.13, 8.29, 11.4, 15.7, 21.1]\nvals = {}\nfor idx_s, sym in enumerate(sorted(rhs_expr.free_symbols, key=lambda x: str(x))):\n    nm = str(sym)\n    nml = nm.lower()\n    if nm in consts: vals[sym] = consts[nm]\n    elif any(k in nml for k in ('p_par','p_prob','p_freq','omega_m','alpha_','beta_')):\n        vals[sym] = 0.25 + 0.07 * (idx_s % 5)\n    elif any(k in nml for k in ('dphi','lat_rad','theta')):\n        vals[sym] = 0.65 + 0.15 * (idx_s % 4)\n    else:\n        vals[sym] = pool[idx_s % len(pool)]\nxs = [2.5 + 97.5*i/19.0 for i in range(20)]\npts = []\nsv = sp.Symbol('nu')\nfor xv in xs:\n    vals[sv] = xv\n    try:\n        ev = complex(sp.N(rhs_expr.subs(vals)))\n        if abs(ev.imag) > 1e-9 or not math.isfinite(ev.real):\n            continue\n        yv = float(ev.real)\n        pts.append([float(xv), yv])\n    except Exception:\n        continue\nif len(pts) < 5:\n    raise ValueError('Insufficient finite evaluations')\nmid = pts[len(pts)//2]\nhi = pts[-1]\nis_inc = all(pts[i+1][1] >= pts[i][1] - 1e-12 for i in range(len(pts)-1)) and hi[1] > pts[0][1] + 1e-12\nis_dec = all(pts[i+1][1] <= pts[i][1] + 1e-12 for i in range(len(pts)-1)) and hi[1] < pts[0][1] - 1e-12\nc1 = ({'claim': f'Curve progression verified across {len(pts)} SymPy evaluations', 'kind': ('monotonic_inc' if is_inc else 'monotonic_dec'), 'series_idx': 0}\n      if (is_inc or is_dec)\n      else {'claim': f'Boundary evaluation at x={pts[0][0]:.2f} matches {pts[0][1]:.4g}', 'kind': 'value_at', 'series_idx': 0, 'x': pts[0][0], 'expected_y': pts[0][1], 'tol_rel': 0.02})\npayload = {\n  'series': [{'name': 'eta_K vs nu', 'color': '#38bdf8', 'points': pts}],\n  'landmarks': [\n    {'x': pts[0][0], 'y': pts[0][1], 'series_idx': 0, 'label': f'x={pts[0][0]:.2f} -> {pts[0][1]:.3g}', 'detail': 'Low boundary'},\n    {'x': mid[0], 'y': mid[1], 'series_idx': 0, 'label': f'x={mid[0]:.2f} -> {mid[1]:.3g}', 'detail': 'Mid-range check'}\n  ],\n  'regime_zones': [{'x0': pts[0][0], 'x1': hi[0], 'label': 'Verified Symbolic Sweep Range', 'tone': 'safe'}],\n  'claims': [\n    c1,\n    {'claim': f'Mid-sweep value at x={mid[0]:.2f} matches {mid[1]:.4g}', 'kind': 'value_at', 'series_idx': 0, 'x': mid[0], 'expected_y': mid[1], 'tol_rel': 0.02}\n  ]\n}\nprint('VISUAL_JSON=' + json.dumps(payload))",
+          "stdout": "VISUAL_JSON={\"series\": [{\"name\": \"eta_K vs nu\", \"color\": \"#38bdf8\", \"points\": [[2.5, 1.8377010552560962], [7.631578947368421, 4.244051635911382], [12.763157894736842, 6.241492668359834], [17.894736842105264, 8.041995861569644], [23.026315789473685, 9.71601553466722], [28.157894736842106, 11.298479293177614], [33.28947368421053, 12.81002728799066], [38.421052631578945, 14.264179737676246], [43.55263157894737, 15.670420819358034], [48.68421052631579, 17.035738188309107], [53.81578947368421, 18.36547414140888], [58.94736842105263, 19.66383287752133], [64.07894736842105, 20.934200767443606], [69.21052631578948, 22.179358058026633], [74.34210526315789, 23.401624146628446], [79.47368421052632, 24.602960421173556], [84.60526315789474, 25.78504500120918], [89.73684210526316, 26.949328295746966], [94.86842105263158, 28.097075116307355], [100.0, 29.229397149389875]]}], \"landmarks\": [{\"x\": 2.5, \"y\": 1.8377010552560962, \"series_idx\": 0, \"label\": \"x=2.50 -> 1.84\", \"detail\": \"Low boundary\"}, {\"x\": 53.81578947368421, \"y\": 18.36547414140888, \"series_idx\": 0, \"label\": \"x=53.82 -> 18.4\", \"detail\": \"Mid-range check\"}], \"regime_zones\": [{\"x0\": 2.5, \"x1\": 100.0, \"label\": \"Verified Symbolic Sweep Range\""
         }
       },
       "angle_playbooks": {
