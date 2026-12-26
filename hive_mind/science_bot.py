@@ -2444,6 +2444,10 @@ class ScienceBot:
                 conn.execute("ALTER TABLE articles ADD COLUMN sciencebot_version TEXT DEFAULT ''")
             if "think_trace" not in cols:
                 conn.execute("ALTER TABLE articles ADD COLUMN think_trace TEXT DEFAULT ''")
+            if "lawrence_name" not in cols:
+                conn.execute("ALTER TABLE articles ADD COLUMN lawrence_name TEXT DEFAULT ''")
+            if "contributor_bot" not in cols:
+                conn.execute("ALTER TABLE articles ADD COLUMN contributor_bot TEXT DEFAULT ''")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_articles_created_at ON articles(created_at DESC)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_articles_pub_created ON articles(published, created_at DESC)")
             conn.execute(
@@ -2508,6 +2512,15 @@ class ScienceBot:
             return 0.0
 
     def _upsert_article_db(self, entry: Dict[str, Any]) -> None:
+        from lawrence_identity import format_bot_credit, get_lawrence_identity
+        ident = get_lawrence_identity()
+        ver_str = str(entry.get("sciencebot_version") or "").strip()
+        lw_name = str(entry.get("lawrence_name") or "").strip() or ident["name"]
+        cb_credit = str(entry.get("contributor_bot") or "").strip() or format_bot_credit(
+            "ScienceBot", model_version=ver_str, lawrence_name=lw_name
+        )
+        entry["lawrence_name"] = lw_name
+        entry["contributor_bot"] = cb_credit
         with _open_db(DB_FILE, timeout=30.0) as conn:
             conn.execute(
                 """
@@ -2517,8 +2530,8 @@ class ScienceBot:
                     open_question, critic_takeaway, confidence, verified, published,
                     is_unique, novelty_score, data_first,
                     scout_angle, source_title, source_url, wiki_title, wiki_extract, wiki_url,
-                    contributor_email, sciencebot_version, think_trace
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    contributor_email, sciencebot_version, think_trace, lawrence_name, contributor_bot
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     entry.get("id", ""),
@@ -2546,8 +2559,10 @@ class ScienceBot:
                     entry.get("wiki_extract", ""),
                     entry.get("wiki_url", ""),
                     str(entry.get("contributor_email") or "").strip(),
-                    str(entry.get("sciencebot_version") or "").strip(),
+                    ver_str,
                     str(entry.get("think_trace") or "").strip()[:5000],
+                    lw_name,
+                    cb_credit,
                 ),
             )
             conn.commit()
@@ -2708,6 +2723,7 @@ class ScienceBot:
                 f"SELECT * FROM articles WHERE published = 1 AND {_version_filter_sql(include_mk3=True)} ORDER BY created_at DESC LIMIT ?",
                 (limit,),
             ).fetchall()
+        from lawrence_identity import format_bot_credit
         items = []
         for r in rows:
             d = dict(r)
@@ -2717,6 +2733,10 @@ class ScienceBot:
             d["is_unique"] = bool(d.get("is_unique", 0))
             d["data_first"] = bool(d.get("data_first", 0))
             d["novelty_score"] = int(d.get("novelty_score", 0) or 0)
+            lw_n = str(d.get("lawrence_name") or "").strip() or "Lawrence"
+            d["lawrence_name"] = lw_n
+            if not str(d.get("contributor_bot") or "").strip():
+                d["contributor_bot"] = format_bot_credit("ScienceBot", model_version=str(d.get("sciencebot_version") or ""), lawrence_name=lw_n)
             items.append(d)
         # Score novelty_score/is_unique chronologically with tightened concept-family rules
         seen_chron: List[Dict[str, Any]] = []
@@ -2734,6 +2754,7 @@ class ScienceBot:
                 f"SELECT * FROM articles WHERE {_version_filter_sql(include_mk3=True)} ORDER BY created_at DESC LIMIT ?",
                 (limit,),
             ).fetchall()
+        from lawrence_identity import format_bot_credit
         items = []
         for r in rows:
             d = dict(r)
@@ -2743,6 +2764,10 @@ class ScienceBot:
             d["is_unique"] = bool(d.get("is_unique", 0))
             d["data_first"] = bool(d.get("data_first", 0))
             d["novelty_score"] = int(d.get("novelty_score", 0) or 0)
+            lw_n = str(d.get("lawrence_name") or "").strip() or "Lawrence"
+            d["lawrence_name"] = lw_n
+            if not str(d.get("contributor_bot") or "").strip():
+                d["contributor_bot"] = format_bot_credit("ScienceBot", model_version=str(d.get("sciencebot_version") or ""), lawrence_name=lw_n)
             items.append(d)
         # Score novelty_score/is_unique chronologically with tightened concept-family rules
         seen_chron: List[Dict[str, Any]] = []
@@ -4157,10 +4182,19 @@ class ScienceBot:
             return False
         try:
             import urllib.request
+            from lawrence_identity import format_bot_credit, get_lawrence_identity
+            ident = get_lawrence_identity()
+            lw_name = str(entry.get("lawrence_name") or "").strip() or ident["name"]
+            ver_s = str(entry.get("sciencebot_version") or self.sciencebot_version or "").strip()
+            cb_bot = str(entry.get("contributor_bot") or "").strip() or format_bot_credit(
+                "ScienceBot", model_version=ver_s, lawrence_name=lw_name
+            )
             payload = {
                 **entry,
                 "contributor_email": entry.get("contributor_email") or self.contributor_email,
-                "sciencebot_version": entry.get("sciencebot_version") or self.sciencebot_version,
+                "sciencebot_version": ver_s,
+                "lawrence_name": lw_name,
+                "contributor_bot": cb_bot,
             }
             req = urllib.request.Request(
                 f"{self.hub_url}/api/science/contribute",

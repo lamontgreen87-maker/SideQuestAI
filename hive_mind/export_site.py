@@ -1352,6 +1352,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             isRealData(a) ? `<span class="badge real-data">Real Data (GWTC/EHT)</span>` : "",
             a.novelty_score != null ? `<span class="badge">${escapeHtml(String(a.novelty_score))}% score</span>` : "",
             a.think_trace ? `<span class="badge" style="border-color:rgba(167,139,250,0.55);color:#c4b5fd;">🧠 AI &lt;think&gt;</span>` : "",
+            a.contributor_bot ? `<span class="badge" style="border-color:rgba(250,204,21,0.45);color:#fde047;">🏅 ${escapeHtml(a.contributor_bot)}</span>` : "",
             a.sciencebot_version ? `<span class="badge" style="border-color:rgba(88,166,255,0.45);color:#79c0ff;">🤖 ${escapeHtml(a.sciencebot_version)}</span>` : "",
             a.contributor_email ? `<span class="badge" style="border-color:rgba(163,113,247,0.45);color:#d2a8ff;">✉ ${escapeHtml(a.contributor_email)}</span>` : "",
             a.created_at ? `<span class="badge">${escapeHtml(String(a.created_at).slice(0, 10))}</span>` : "",
@@ -2134,6 +2135,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (pOthers.length) {
         const otherLinks = pOthers.map((o, i) => {
           const meta = [
+            o.contributor_bot ? `🏅 ${escapeHtml(o.contributor_bot)}` : "",
             o.sciencebot_version ? `🤖 ${escapeHtml(o.sciencebot_version)}` : "",
             o.contributor_email ? `✉ ${escapeHtml(o.contributor_email)}` : "",
             o.novelty_score != null ? `${escapeHtml(String(o.novelty_score))}% score` : "",
@@ -2142,11 +2144,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         }).join("");
         sections.push(`<div class="detail-section"><div class="detail-label" style="color:#d2a8ff;">Other ScienceBot Perspectives on This Proof (${pOthers.length})</div><div class="meta-note" style="margin-top:0;">${otherLinks}</div></div>`);
       }
-      if (a.source_url || a.author_name || a.inspire_url || a.contributor_email || a.sciencebot_version) {
+      if (a.source_url || a.author_name || a.inspire_url || a.contributor_email || a.sciencebot_version || a.contributor_bot) {
         const refParts = [];
         if (a.source_url) refParts.push(`<div><strong>Source Paper:</strong> <a href="${escapeHtml(a.source_url)}" target="_blank" rel="noopener" style="color:var(--accent)">${escapeHtml(a.source_title || a.source_url)}</a></div>`);
         if (a.author_name) refParts.push(`<div><strong>Author:</strong> ${escapeHtml(a.author_name)}${a.author_affiliation ? ` (${escapeHtml(a.author_affiliation)})` : ""}</div>`);
         if (a.inspire_url) refParts.push(`<div><strong>INSPIRE-HEP:</strong> <a href="${escapeHtml(a.inspire_url)}" target="_blank" rel="noopener" style="color:var(--accent)">${escapeHtml(a.inspire_url)}</a></div>`);
+        if (a.contributor_bot) refParts.push(`<div><strong>Credited Bot (Knowledge Base Contributor):</strong> <strong style="color:#fde047;">🏅 ${escapeHtml(a.contributor_bot)}</strong></div>`);
         if (a.sciencebot_version) refParts.push(`<div><strong>ScienceBot Version:</strong> <code>${escapeHtml(a.sciencebot_version)}</code></div>`);
         if (a.contributor_email) refParts.push(`<div><strong>Contributor Email:</strong> <a href="mailto:${encodeURIComponent(a.contributor_email)}" style="color:var(--accent)">${escapeHtml(a.contributor_email)}</a></div>`);
         sections.push(`<div class="detail-section"><div class="detail-label">Source &amp; Attribution</div><div class="meta-note" style="margin-top:0;">${refParts.join("")}</div></div>`);

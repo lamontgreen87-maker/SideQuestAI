@@ -545,6 +545,12 @@ class LawrenceBrain:
                 );
                 """
             )
+            p_cols = {r[1] for r in conn.execute("PRAGMA table_info(principles)").fetchall()}
+            if "contributed_by" not in p_cols:
+                conn.execute("ALTER TABLE principles ADD COLUMN contributed_by TEXT DEFAULT ''")
+            e_cols = {r[1] for r in conn.execute("PRAGMA table_info(equations)").fetchall()}
+            if "contributed_by" not in e_cols:
+                conn.execute("ALTER TABLE equations ADD COLUMN contributed_by TEXT DEFAULT ''")
             self._seed_universe_canon(conn)
             self._seed_teaching_strategies(conn)
             ep_cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(episodes)").fetchall()}
@@ -860,11 +866,13 @@ class LawrenceBrain:
                     eq_txt = f"{lhs_s} = {rhs_s}" if (lhs_s and rhs_s) else ""
                     ex = conn.execute("SELECT id FROM principles WHERE id = ?", (pid,)).fetchone()
                     if not ex:
+                        from lawrence_identity import format_bot_credit
+                        mw_credit = format_bot_credit("MathWhiz")
                         summary_stmt = f"Lean 4 Verified (`{tactic_txt[:48]}`): {stmt_txt[:360]}"
                         conn.execute(
                             """
-                            INSERT INTO principles(id, title, domain, source_bot, statement, equation, evidence_ref, confidence, novelty_score, created_at, updated_at)
-                            VALUES(?, ?, ?, 'mathwhiz', ?, ?, ?, 0.95, 86, ?, ?)
+                            INSERT INTO principles(id, title, domain, source_bot, statement, equation, evidence_ref, confidence, novelty_score, created_at, updated_at, contributed_by)
+                            VALUES(?, ?, ?, 'mathwhiz', ?, ?, ?, 0.95, 86, ?, ?, ?)
                             """,
                             (
                                 pid,
@@ -875,6 +883,7 @@ class LawrenceBrain:
                                 f"math_whiz.db:stage8:{pr['id']}",
                                 now,
                                 now,
+                                mw_credit,
                             ),
                         )
                         added_principles += 1
@@ -982,12 +991,19 @@ class LawrenceBrain:
                         eq_txt = f"{lhs_s} = {rhs_s}"
 
             if ex_eq is None:
+                from lawrence_identity import format_bot_credit
+                ar_keys = ar.keys() if hasattr(ar, "keys") else ()
+                ar_cb = str(ar["contributor_bot"] or "").strip() if "contributor_bot" in ar_keys else ""
+                if not ar_cb:
+                    ar_lw = str(ar["lawrence_name"] or "").strip() if "lawrence_name" in ar_keys else ""
+                    ar_ver = str(ar["sciencebot_version"] or "").strip() if "sciencebot_version" in ar_keys else ""
+                    ar_cb = format_bot_credit("ScienceBot", model_version=ar_ver, lawrence_name=ar_lw or None)
                 conn.execute(
                     """
-                    INSERT INTO principles(id, title, domain, source_bot, statement, equation, evidence_ref, confidence, novelty_score, created_at, updated_at)
-                    VALUES(?, ?, ?, 'sciencebot', ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO principles(id, title, domain, source_bot, statement, equation, evidence_ref, confidence, novelty_score, created_at, updated_at, contributed_by)
+                    VALUES(?, ?, ?, 'sciencebot', ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (pid, title[:180], dom_s, stmt, eq_txt, f"science.db:{aid}", conf, nov, now, now),
+                    (pid, title[:180], dom_s, stmt, eq_txt, f"science.db:{aid}", conf, nov, now, now, ar_cb),
                 )
                 existing_prin[pid] = eq_txt
                 added_principles += 1
@@ -1206,10 +1222,16 @@ class LawrenceBrain:
                                 continue
                             pid = _stable_id("pub", str(dr.get("id") or dr.get("title")))
                             if not conn.execute("SELECT id FROM principles WHERE id = ?", (pid,)).fetchone():
+                                from lawrence_identity import format_bot_credit
+                                dr_cb = str(dr.get("contributor_bot") or "").strip() or format_bot_credit(
+                                    "ScienceBot",
+                                    model_version=str(dr.get("sciencebot_version") or ""),
+                                    lawrence_name=str(dr.get("lawrence_name") or "") or None,
+                                )
                                 conn.execute(
                                     """
-                                    INSERT INTO principles(id, title, domain, source_bot, statement, equation, evidence_ref, confidence, novelty_score, created_at, updated_at)
-                                    VALUES(?, ?, ?, 'sciencebot', ?, '', ?, 0.9, ?, ?, ?)
+                                    INSERT INTO principles(id, title, domain, source_bot, statement, equation, evidence_ref, confidence, novelty_score, created_at, updated_at, contributed_by)
+                                    VALUES(?, ?, ?, 'sciencebot', ?, '', ?, 0.9, ?, ?, ?, ?)
                                     """,
                                     (
                                         pid,
@@ -1220,6 +1242,7 @@ class LawrenceBrain:
                                         int(dr.get("novelty_score") or 75),
                                         now,
                                         now,
+                                        dr_cb,
                                     ),
                                 )
                                 added_principles += 1
@@ -3137,6 +3160,11 @@ class LawrenceBrain:
                     str(r["status"]): int(r[1])
                     for r in conn.execute("SELECT status, COUNT(*) FROM meta_hypotheses GROUP BY status").fetchall()
                 }
+                credit_rows = conn.execute(
+                    "SELECT CASE WHEN length(trim(coalesce(contributed_by,''))) > 0 THEN contributed_by ELSE source_bot END AS bot, "
+                    "COUNT(*) AS c FROM principles GROUP BY bot ORDER BY c DESC LIMIT 10"
+                ).fetchall()
+                kb_credits = [{"bot": str(r[0]), "principles": int(r[1])} for r in credit_rows]
         try:
             last_dec_www = json.loads(last_dec_www_raw or "{}")
             if not isinstance(last_dec_www, dict):
@@ -3164,8 +3192,12 @@ class LawrenceBrain:
                 corpus_digest = {}
         except Exception:
             corpus_digest = {}
+        from lawrence_identity import get_lawrence_identity
+        ident = get_lawrence_identity()
         return {
-            "name": "Lawrence",
+            "name": ident["name"],
+            "identity": ident,
+            "kb_credits": kb_credits,
             "policy_backend": self.policy.backend,
             "brain_steps": brain_steps,
             "neural_updates": total_updates,

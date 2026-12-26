@@ -2459,6 +2459,12 @@ async def contribute_science_article(request: Request):
     raw_email = str(body.get("contributor_email") or "").strip()[:160]
     contributor_email = raw_email if (raw_email and re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", raw_email)) else ""
     sciencebot_version = str(body.get("sciencebot_version") or "").strip()[:80]
+    from lawrence_identity import format_bot_credit, sanitize_lawrence_name
+    lawrence_name = sanitize_lawrence_name(str(body.get("lawrence_name") or "")) or "Lawrence"
+    raw_cb_bot = str(body.get("contributor_bot") or "").strip()[:120]
+    contributor_bot = raw_cb_bot or format_bot_credit(
+        "ScienceBot", model_version=sciencebot_version, lawrence_name=lawrence_name
+    )
 
     existing_ids = {str(a.get("id") or "") for a in science_bot.feed}
     cand_id = str(body.get("id") or "").strip()[:16]
@@ -2490,6 +2496,8 @@ async def contribute_science_article(request: Request):
         "wiki_url": str(body.get("wiki_url") or "")[:500],
         "contributor_email": contributor_email,
         "sciencebot_version": sciencebot_version,
+        "lawrence_name": lawrence_name,
+        "contributor_bot": contributor_bot,
     }
 
     novelty_score, is_unique, _ = science_bot._score_uniqueness(entry, science_bot.feed)
@@ -2506,9 +2514,79 @@ async def contribute_science_article(request: Request):
         "id": entry["id"],
         "contributor_email": contributor_email,
         "sciencebot_version": sciencebot_version,
+        "lawrence_name": lawrence_name,
+        "contributor_bot": contributor_bot,
         "novelty_score": novelty_score,
         "is_unique": is_unique,
     }
+
+
+@app.get("/api/lawrence/identity")
+async def get_lawrence_identity_api():
+    """Return this Lawrence instance's user-chosen name, instance_id, and whether first-run naming is needed."""
+    from lawrence_identity import get_lawrence_identity
+    return get_lawrence_identity()
+
+
+@app.post("/api/lawrence/identity")
+async def set_lawrence_identity_api(request: Request):
+    """Set or rename this Lawrence instance (chosen by the user) and persist to memory/lawrence_identity.json + .env."""
+    from lawrence_identity import set_lawrence_identity
+    body = await request.json()
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Invalid JSON payload")
+    raw_name = str(body.get("name") or "").strip()
+    owner_label = str(body.get("owner_label") or "").strip()
+    try:
+        ident = set_lawrence_identity(raw_name, owner_label=owner_label)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"ok": True, "identity": ident, "status": _get_lawrence().get_status()}
+
+
+@app.get("/api/knowledge/credits")
+async def get_knowledge_base_credits():
+    """Aggregate Knowledge Base contributor credits across ScienceBot articles and Lawrence principles."""
+    from lawrence_identity import format_bot_credit, get_lawrence_identity
+    credits: Dict[str, Dict[str, Any]] = {}
+    try:
+        import science_bot as sb_mod
+        if sb_mod.DB_FILE.is_file():
+            with sb_mod._open_db(sb_mod.DB_FILE, timeout=10.0) as conn:
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(articles)").fetchall()}
+                has_cb = "contributor_bot" in cols
+                has_lw = "lawrence_name" in cols
+                sel = (
+                    "SELECT "
+                    + ("coalesce(contributor_bot,'')" if has_cb else "''") + ", "
+                    + ("coalesce(lawrence_name,'')" if has_lw else "''") + ", "
+                    + "coalesce(sciencebot_version,''), COUNT(*), SUM(CASE WHEN is_unique=1 THEN 1 ELSE 0 END) "
+                    + "FROM articles WHERE verified=1 AND published=1 GROUP BY 1, 2, 3"
+                )
+                for cb, lw, ver, cnt, uniq in conn.execute(sel).fetchall():
+                    label = str(cb or "").strip() or format_bot_credit(
+                        "ScienceBot", model_version=str(ver or ""), lawrence_name=(str(lw or "").strip() or "Lawrence")
+                    )
+                    rec = credits.setdefault(label, {"bot": label, "articles": 0, "unique_leads": 0, "principles": 0, "total_credits": 0})
+                    rec["articles"] += int(cnt or 0)
+                    rec["unique_leads"] += int(uniq or 0)
+                    rec["total_credits"] += int(cnt or 0)
+    except Exception:
+        pass
+    try:
+        lw_st = _get_lawrence().get_status()
+        for row in lw_st.get("kb_credits") or []:
+            label = str(row.get("bot") or "").strip()
+            if not label:
+                continue
+            p_cnt = int(row.get("principles") or 0)
+            rec = credits.setdefault(label, {"bot": label, "articles": 0, "unique_leads": 0, "principles": 0, "total_credits": 0})
+            rec["principles"] += p_cnt
+            rec["total_credits"] += p_cnt
+    except Exception:
+        pass
+    ranked = sorted(credits.values(), key=lambda x: (x["total_credits"], x["articles"]), reverse=True)
+    return {"identity": get_lawrence_identity(), "credits": ranked[:25]}
 
 
 @app.get("/api/science/author-draft/{article_id}")

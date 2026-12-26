@@ -7,6 +7,7 @@
 [CmdletBinding()]
 param(
     [string]$RootDir = "",
+    [string]$LawrenceName = "",
     [switch]$CreateVenv,
     [switch]$SkipPip,
     [switch]$DryRun
@@ -95,6 +96,34 @@ if ($missingEnv.Count -eq 0) {
     Write-Host "[3/5] Verified .env config files in hive_mind and mathwhiz." -ForegroundColor Green
 } else {
     Write-Host "[3/5] WARNING: Missing .env file(s): $($missingEnv -join ', ')" -ForegroundColor Yellow
+}
+
+# 3b. Ensure every new Lawrence instance gets a name picked by its user
+if (-not $DryRun) {
+    $idJsonPath = Join-Path $HiveDir "memory\lawrence_identity.json"
+    $hasName = $false
+    if (Test-Path $idJsonPath) {
+        try {
+            $idObj = Get-Content -Path $idJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($idObj.named_by_user -and $idObj.name) { $hasName = $true }
+        } catch {}
+    }
+    if (-not $hasName) {
+        $chosenName = $LawrenceName.Trim()
+        if (-not $chosenName) {
+            Write-Host ""
+            Write-Host "=== Name Your New Lawrence Instance ===" -ForegroundColor Yellow
+            Write-Host "Every bot that adds discoveries to the Knowledge Base gets credited under its chosen name." -ForegroundColor Gray
+            $chosenName = (Read-Host "Pick a name for your new Lawrence (e.g. Atlas, Nova, Curie, Kepler)").Trim()
+        }
+        if ($chosenName.Length -ge 2) {
+            $env:LAWRENCE_NAME = $chosenName
+            & $pythonExe -c "import sys; sys.path.insert(0, r'$HiveDir'); from lawrence_identity import set_lawrence_identity; print('Named:', set_lawrence_identity(r'$chosenName')['name'])"
+            Write-Host "[3/5] Your new Lawrence instance is named '$chosenName' (credited on all Knowledge Base additions)." -ForegroundColor Green
+        } else {
+            Write-Host "[3/5] Skipping CLI naming; the /science UI will prompt you to name your Lawrence on first visit." -ForegroundColor DarkGray
+        }
+    }
 }
 
 # 4. Create Desktop shortcuts for Gaming Mode & Bot Control
