@@ -8,6 +8,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -274,7 +275,7 @@ def create_app(
         needs_auth = (
             (path.startswith("/api/") and path not in PUBLIC_API_PATHS)
             or path.startswith("/science-proxy")
-            or path in {"/sciencebot", "/classroom", "/textbook"}
+            or path in {"/sciencebot", "/classroom", "/textbook", "/blackholes", "/bh-lab"}
         )
         if needs_auth:
             settings = store.get_settings()
@@ -1125,6 +1126,62 @@ def create_app(
     async def textbook_redirect() -> RedirectResponse:
         return RedirectResponse(url="/science-proxy/textbook", status_code=307)
 
+    @app.get("/blackholes")
+    @app.get("/bh-lab")
+    async def bh_lab_redirect() -> RedirectResponse:
+        return RedirectResponse(url="/science-proxy/bh-lab", status_code=307)
+
+    @app.get("/api/blackholes/news")
+    async def blackholes_news() -> JSONResponse:
+        upstream_base = os.getenv("SCIENCEBOT_UPSTREAM_URL", "http://127.0.0.1:8000").rstrip("/")
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=2.5)) as client:
+                up = await client.get(f"{upstream_base}/api/bh-lab/news")
+                if up.status_code == 200:
+                    return JSONResponse(content=up.json())
+        except Exception:
+            pass
+
+        def _fallback() -> dict:
+            hive_dir = r"C:\dt\hive_mind"
+            if hive_dir not in sys.path:
+                sys.path.insert(0, hive_dir)
+            import horizon_scientist as hs
+            return hs.generate_layman_news_articles()
+
+        try:
+            data = await asyncio.to_thread(_fallback)
+            return JSONResponse(content=data)
+        except Exception as exc:
+            return JSONResponse(status_code=503, content={"ok": False, "detail": f"Black Hole newsroom unavailable: {exc}"})
+
+    @app.post("/api/blackholes/run-cycle")
+    async def blackholes_run_cycle() -> JSONResponse:
+        upstream_base = os.getenv("SCIENCEBOT_UPSTREAM_URL", "http://127.0.0.1:8000").rstrip("/")
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(35.0, connect=3.0)) as client:
+                step_r = await client.post(f"{upstream_base}/api/bh-lab/horizon/step", json={"auto_report": True})
+                news_r = await client.get(f"{upstream_base}/api/bh-lab/news")
+                if step_r.status_code == 200 and news_r.status_code == 200:
+                    return JSONResponse(content={"ok": True, "cycle": step_r.json().get("cycle"), "news": news_r.json()})
+        except Exception:
+            pass
+
+        def _fallback_step() -> dict:
+            hive_dir = r"C:\dt\hive_mind"
+            if hive_dir not in sys.path:
+                sys.path.insert(0, hive_dir)
+            import horizon_scientist as hs
+            cyc = hs.run_neural_discovery_cycle()
+            hs.report_discoveries_to_lawrence()
+            return {"ok": True, "cycle": cyc, "news": hs.generate_layman_news_articles()}
+
+        try:
+            data = await asyncio.to_thread(_fallback_step)
+            return JSONResponse(content=data)
+        except Exception as exc:
+            return JSONResponse(status_code=503, content={"ok": False, "detail": f"Experiment cycle failed: {exc}"})
+
     @app.api_route("/science-proxy", methods=["GET"])
     @app.api_route("/science-proxy/{subpath:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
     async def sciencebot_proxy(request: Request, subpath: str = "science") -> Response:
@@ -1202,8 +1259,8 @@ def create_app(
 
         if "text/html" in ctype.lower():
             html = up.text
-            # Keep internal ScienceBot / Classroom / Textbook navigation links inside the LocalGravity proxy
-            for route in ("/science", "/classroom", "/textbook", "/chat"):
+            # Keep internal ScienceBot / Classroom / Textbook / Black Hole Lab navigation links inside the LocalGravity proxy
+            for route in ("/science", "/classroom", "/textbook", "/chat", "/bh-lab"):
                 html = html.replace(f'href="{route}"', f'href="/science-proxy{route}"')
                 html = html.replace(f"href='{route}'", f"href='/science-proxy{route}'")
             if "<head>" in html:

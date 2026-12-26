@@ -489,6 +489,13 @@ async def bh_lab_horizon_ask(request: Request):
     return await loop.run_in_executor(None, lambda: hs.ask_horizon_bot(q, as_directive=as_dir, use_llm=use_llm))
 
 
+@app.get("/api/bh-lab/news")
+async def bh_lab_news():
+    import horizon_scientist as hs
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, hs.generate_layman_news_articles)
+
+
 @app.get("/chat")
 async def chat_dashboard():
     return FileResponse(os.path.join(DASHBOARD_DIR, "chat.html"), headers={"Cache-Control": "no-store"})

@@ -1697,12 +1697,14 @@
     $("insArtifactsPane").classList.toggle("hidden", tab !== "artifacts");
     $("insRemotePane").classList.toggle("hidden", tab !== "remote");
     if ($("insSciencePane")) $("insSciencePane").classList.toggle("hidden", tab !== "science");
+    if ($("insBlackholesPane")) $("insBlackholesPane").classList.toggle("hidden", tab !== "blackholes");
     if ($("insClassroomPane")) $("insClassroomPane").classList.toggle("hidden", tab !== "classroom");
     $("insTasksPane").classList.toggle("hidden", tab !== "tasks");
     $("insFilePane").classList.toggle("hidden", tab !== "file");
     $("insDiffsPane").classList.toggle("hidden", tab !== "diffs");
     if (tab === "remote") loadPCRemoteData();
     if (tab === "tasks") loadTasksPanel();
+    if (tab === "blackholes") loadBlackHoleNews();
     if (tab === "science") {
       const frame = $("scienceBotFrame");
       if (frame && !frame.getAttribute("src")) {
@@ -1714,6 +1716,87 @@
       if (frame && !frame.getAttribute("src")) {
         frame.setAttribute("src", frame.dataset.src || "/science-proxy/classroom");
       }
+    }
+  }
+
+  // ---- The Horizon Dispatch (Black Hole Layman Newsroom) ----
+  let _bhNewsData = null;
+  let _bhActiveCat = "all";
+
+  function renderBlackHoleNews() {
+    const feed = $("bhNewsFeed");
+    if (!feed || !_bhNewsData) return;
+    const hw = _bhNewsData.hardware || {};
+    const badge = $("bhNewsHwBadge");
+    if (badge) {
+      badge.textContent = hw.v100_detected ? `⚡ V100 (${hw.fp64_tflops_est} TF)` : "🛡️ CPU-Safe · V100 Ready";
+    }
+    const st = _bhNewsData.summary_stats || {};
+    if ($("bhMastheadSub")) {
+      $("bhMastheadSub").textContent =
+        `${st.stories_count || 0} plain-English stories · HorizonNet Ckpt #${st.checkpoint_num || 0} · ` +
+        `${st.sweeps_done || 0}/${st.sweeps_total || 0} lab sweeps verified`;
+    }
+    const allArts = _bhNewsData.articles || [];
+    const shown = _bhActiveCat === "all" ? allArts : allArts.filter((a) => a.category === _bhActiveCat);
+    if (!shown.length) {
+      feed.innerHTML = `<div class="inspector-empty">No stories in this category yet. Click <strong>🧠 New Study</strong> to run a fresh experiment!</div>`;
+      return;
+    }
+    feed.innerHTML = shown
+      .map((a, idx) => {
+        const leadCls = a.is_lead && _bhActiveCat === "all" && idx === 0 ? " bh-story-lead" : "";
+        const paras = (a.paragraphs || []).map((p) => `<p>${escapeHtml(p)}</p>`).join("");
+        return `
+          <article class="bh-story-card${leadCls}">
+            <div class="bh-story-top">
+              <span class="bh-kicker">${escapeHtml(a.kicker || "BLACK HOLE DISPATCH")}</span>
+              <span class="bh-verdict-pill tone-${escapeHtml(a.badge_tone || "blue")}">${escapeHtml(a.verdict_badge || "")}</span>
+            </div>
+            <h3 class="bh-headline">${escapeHtml(a.headline || "")}</h3>
+            <p class="bh-deck">${escapeHtml(a.deck || "")}</p>
+            <div class="bh-byline-row">
+              <span>${escapeHtml(a.byline || "By HorizonBot")}</span>
+              <span>${escapeHtml(a.read_time || "2 min read")} · ${escapeHtml(a.published || "")}</span>
+            </div>
+            ${
+              a.hero_stat
+                ? `<div class="bh-stat-callout"><span class="bh-stat-num">${escapeHtml(a.hero_stat)}</span><span class="bh-stat-lbl">${escapeHtml(a.hero_label || "")}</span></div>`
+                : ""
+            }
+            <div class="bh-body">${paras}</div>
+            ${
+              a.what_it_means
+                ? `<div class="bh-takeaway"><strong>In Plain English:</strong> ${escapeHtml(a.what_it_means)}</div>`
+                : ""
+            }
+            ${
+              a.how_we_checked
+                ? `<details class="bh-verify-details"><summary>🔬 Verify the real lab data</summary><p>${escapeHtml(a.how_we_checked)}</p></details>`
+                : ""
+            }
+            <div class="bh-story-actions">
+              <button class="mini-btn bh-ask-story-btn" type="button" data-headline="${escapeHtml(a.headline || "")}">💬 Ask Navi to Explain More</button>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  async function loadBlackHoleNews(force = false) {
+    const feed = $("bhNewsFeed");
+    if (!feed) return;
+    if (_bhNewsData && !force) {
+      renderBlackHoleNews();
+      return;
+    }
+    feed.innerHTML = `<div class="inspector-empty">Fetching latest Black Hole stories from HorizonBot…</div>`;
+    try {
+      _bhNewsData = await api("/api/blackholes/news");
+      renderBlackHoleNews();
+    } catch (err) {
+      feed.innerHTML = `<div class="inspector-empty">Could not load Black Hole stories: ${escapeHtml(err.message || err)}</div>`;
     }
   }
 
@@ -3181,6 +3264,9 @@
       } else if (view === "science") {
         switchInspectorTab("science");
         $("inspector").classList.add("open");
+      } else if (view === "blackholes") {
+        switchInspectorTab("blackholes");
+        $("inspector").classList.add("open");
       } else if (view === "classroom") {
         switchInspectorTab("classroom");
         $("inspector").classList.add("open");
@@ -3254,6 +3340,58 @@
       $("reloadScienceBtn").addEventListener("click", () => {
         const frame = $("scienceBotFrame");
         if (frame) frame.setAttribute("src", `/science-proxy/science?t=${Date.now()}`);
+      });
+    }
+
+    // ---- The Horizon Dispatch event listeners ----
+    if ($("bhFilterBar")) {
+      $("bhFilterBar").addEventListener("click", (e) => {
+        const pill = e.target.closest("[data-bh-cat]");
+        if (!pill) return;
+        _bhActiveCat = pill.dataset.bhCat || "all";
+        $("bhFilterBar").querySelectorAll(".bh-filter-pill").forEach((b) => b.classList.toggle("active", b === pill));
+        renderBlackHoleNews();
+      });
+    }
+    if ($("bhRefreshNewsBtn")) {
+      $("bhRefreshNewsBtn").addEventListener("click", () => loadBlackHoleNews(true));
+    }
+    if ($("bhRunCycleBtn")) {
+      $("bhRunCycleBtn").addEventListener("click", async () => {
+        const btn = $("bhRunCycleBtn");
+        btn.disabled = true;
+        btn.textContent = "🧠 Running…";
+        try {
+          const res = await api("/api/blackholes/run-cycle", { method: "POST", body: "{}" });
+          if (res && res.news) {
+            _bhNewsData = res.news;
+            renderBlackHoleNews();
+          } else {
+            await loadBlackHoleNews(true);
+          }
+        } catch (err) {
+          alert(`Experiment cycle failed: ${err.message || err}`);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "🧠 New Study";
+        }
+      });
+    }
+    if ($("bhNewsFeed")) {
+      $("bhNewsFeed").addEventListener("click", (e) => {
+        const btn = e.target.closest(".bh-ask-story-btn");
+        if (!btn) return;
+        const hl = btn.dataset.headline || "the latest black hole discovery";
+        const inp = $("promptInput");
+        if (inp) {
+          inp.value = `Explain this Black Hole Lab story in super simple everyday language with analogies: "${hl}"`;
+          inp.dispatchEvent(new Event("input"));
+          if (window.innerWidth <= 860) {
+            $("inspector").classList.remove("open");
+            syncMobileNav("chat");
+          }
+          inp.focus();
+        }
       });
     }
     let _classroomShowingTextbook = false;

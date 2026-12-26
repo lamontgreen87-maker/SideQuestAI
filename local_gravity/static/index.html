@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png" />
   <link rel="apple-touch-icon" href="/static/icon-192.png" />
   <title>LocalGravity — Self-Hosted Agentic PC Portal</title>
-  <link rel="stylesheet" href="/static/styles.css?v=22" />
+  <link rel="stylesheet" href="/static/styles.css?v=23" />
 </head>
 <body>
   <!-- Passcode Lock Gate -->
@@ -202,6 +202,7 @@
         </button>
         <button class="ins-tab" data-ins-tab="remote">PC Remote</button>
         <button class="ins-tab" data-ins-tab="science">🧬 Science</button>
+        <button class="ins-tab" data-ins-tab="blackholes">🕳️ Black Holes</button>
         <button class="ins-tab" data-ins-tab="classroom">🎓 Class</button>
         <button class="ins-tab" data-ins-tab="tasks">
           Tasks <span class="badge" id="tasksCountBadge">0</span>
@@ -465,6 +466,40 @@
         <iframe id="scienceBotFrame" class="science-embed-frame" data-src="/science-proxy/science" title="ScienceBot Live UI"></iframe>
       </div>
 
+      <!-- Black Hole Layman Newsroom Tab (The Horizon Dispatch) -->
+      <div class="inspector-pane hidden" id="insBlackholesPane">
+        <div class="artifact-toolbar">
+          <div class="artifact-meta">
+            <span class="artifact-filename">🕳️ The Horizon Dispatch</span>
+            <span class="badge" id="bhNewsHwBadge">Checking…</span>
+          </div>
+          <div class="artifact-actions">
+            <button class="mini-btn" id="bhRunCycleBtn" type="button" title="Run a new HorizonNet experiment and refresh the stories">🧠 New Study</button>
+            <button class="mini-btn" id="bhRefreshNewsBtn" type="button" title="Refresh stories">↻</button>
+            <a class="mini-btn" href="/science-proxy/bh-lab" target="_blank" rel="noopener" style="text-decoration:none;">🔬 Lab ↗</a>
+          </div>
+        </div>
+        <div class="bh-news-scroll" id="bhNewsScroll">
+          <div class="bh-masthead">
+            <div class="bh-masthead-kicker">PLAIN-ENGLISH BLACK HOLE SCIENCE · REPORTED TO LAWRENCE</div>
+            <h2 class="bh-masthead-title">The Horizon Dispatch</h2>
+            <p class="bh-masthead-sub" id="bhMastheadSub">Translating HorizonBot's double-precision black hole experiments into readable science stories.</p>
+            <div class="bh-filter-bar" id="bhFilterBar">
+              <button class="bh-filter-pill active" data-bh-cat="all" type="button">All Stories</button>
+              <button class="bh-filter-pill" data-bh-cat="shadow" type="button">Shadow Tests</button>
+              <button class="bh-filter-pill" data-bh-cat="darkmatter" type="button">Dark Matter</button>
+              <button class="bh-filter-pill" data-bh-cat="echoes" type="button">Echo Hunt</button>
+              <button class="bh-filter-pill" data-bh-cat="neural" type="button">AI Scientist</button>
+              <button class="bh-filter-pill" data-bh-cat="hardware" type="button">V100 Status</button>
+              <button class="bh-filter-pill" data-bh-cat="dispatches" type="button">Science Desk</button>
+            </div>
+          </div>
+          <div class="bh-news-feed" id="bhNewsFeed">
+            <div class="inspector-empty">Loading today's Black Hole news stories…</div>
+          </div>
+        </div>
+      </div>
+
       <!-- Lawrence Classroom & Textbook Tab -->
       <div class="inspector-pane hidden" id="insClassroomPane">
         <div class="artifact-toolbar">
@@ -501,6 +536,7 @@
     <button class="mobile-nav-btn active" data-mobile-view="chat">💬<span>Chat</span></button>
     <button class="mobile-nav-btn" data-mobile-view="remote">🖥️<span>PC</span></button>
     <button class="mobile-nav-btn" data-mobile-view="science">🧬<span>Science</span></button>
+    <button class="mobile-nav-btn" data-mobile-view="blackholes">🕳️<span>BH News</span></button>
     <button class="mobile-nav-btn" data-mobile-view="classroom">🎓<span>Class</span></button>
     <button class="mobile-nav-btn" data-mobile-view="tasks">⚡<span>Tasks</span></button>
     <button class="mobile-nav-btn" data-mobile-view="files">📁<span>Files</span></button>
@@ -893,6 +929,6 @@
 
   <script src="/static/markdown.js?v=22"></script>
   <script src="/static/swipe.js?v=22"></script>
-  <script src="/static/app.js?v=23"></script>
+  <script src="/static/app.js?v=24"></script>
 </body>
 </html>

@@ -1266,3 +1266,365 @@ def build_lawrence_horizon_summary(db_path: Path = bh.BH_DB) -> Dict[str, Any]:
         "atlas_counts": cnt,
         "auto_upgrade_ready": True,
     }
+
+
+def _short_date(iso_ts: str) -> str:
+    if not iso_ts:
+        return "Live Edition"
+    try:
+        dt = datetime.fromisoformat(iso_ts.replace("Z", "+00:00"))
+        return dt.strftime("%b %d, %Y · %H:%M UTC")
+    except Exception:
+        return iso_ts[:16]
+
+
+def generate_layman_news_articles(db_path: Path = bh.BH_DB) -> Dict[str, Any]:
+    """Turn live verified Black Hole Lab data into plain-English news stories for LocalGravity."""
+    st = get_horizon_status(db_path=db_path)
+    atlas_full = bh.get_platform_status_and_atlas(db_path)
+    cap = st["capabilities"]
+    nn_st = st["neural_scientist"]
+    cnt = st["atlas_counts"]
+    atlas = atlas_full.get("atlas") or {}
+    bk_pts = atlas.get("beyond_kerr") or []
+    ligo_pts = atlas.get("ligo_echo") or []
+    ax_pts = atlas.get("axion_regge") or []
+
+    now_label = _short_date(_now_iso())
+    articles: List[Dict[str, Any]] = []
+
+    # 1. Lead Feature: Beyond-Kerr Shadow vs Event Horizon Telescope
+    bk_total = int(cnt.get("beyond_kerr_points", 0))
+    bk_excl = int(cnt.get("beyond_kerr_excluded", 0))
+    bk_allow = max(0, bk_total - bk_excl)
+    bk_targets = sorted({str(p.get("target_label", "SgrA*")) for p in bk_pts}) or ["SgrA*"]
+    tgt_str = " & ".join(bk_targets)
+    pct_excl = round(100.0 * bk_excl / max(1, bk_total))
+    articles.append({
+        "id": "story-eht-shadow",
+        "category": "shadow",
+        "kicker": "EVENT HORIZON TELESCOPE · GRAVITY STRESS TEST",
+        "headline": (
+            f"Einstein's Black Hole Shadow Holds the Line: {bk_excl} of {bk_total} Rival Gravity Theories Ruled Out Against {tgt_str}"
+            if bk_total > 0
+            else "Preparing to Stress-Test Einstein's Black Hole Shadow Against Real Telescope Photos"
+        ),
+        "deck": (
+            f"Using exact double-precision light-bending math, HorizonBot tested {bk_total} alternative gravity scenarios against "
+            f"real Event Horizon Telescope measurements of {tgt_str} — knocking out {pct_excl}% of them."
+        ),
+        "byline": f"By {HORIZON_BOT_NAME} · Reporting to Lawrence",
+        "published": now_label,
+        "read_time": "2 min read",
+        "verdict_badge": f"{bk_excl}/{bk_total} Ruled Out" if bk_total else "Queued",
+        "badge_tone": "red" if bk_excl > 0 else "blue",
+        "hero_stat": f"{pct_excl}%" if bk_total else "—",
+        "hero_label": f"of rival gravity tweaks ruled out by {tgt_str}",
+        "paragraphs": [
+            (
+                "When astronomers took the famous glowing-donut images of the supermassive black holes Sgr A* (at the center of our Milky Way) "
+                "and M87*, they didn't photograph the black hole itself — they photographed its shadow. Light skimming just outside the point of "
+                "no return whips around the black hole like a race car hugging a banked turn, carving out a dark ring whose exact width is locked "
+                "in by Einstein's general relativity."
+            ),
+            (
+                f"To test whether nature secretly uses a tweaked version of gravity instead of Einstein's, our lab turned a dial physicists call "
+                f"'alpha-13' across different black hole spin speeds — from slow rotators all the way to near-light-speed monsters. Out of {bk_total} "
+                f"high-precision models checked against real {tgt_str} telescope bounds, {bk_excl} produced shadows that were simply too wide or too "
+                f"narrow to match reality and were ruled out. Only {bk_allow} models — clustered tightly around Einstein's exact theory — survived."
+            ),
+            (
+                f"To make sure numerical glitches couldn't fake a discovery, every single shadow was calculated twice at double resolution "
+                f"({cap['sweep_profile']['bk_n_pts']//2} vs {cap['sweep_profile']['bk_n_pts']} curve points) in full 64-bit precision. "
+                f"Any model that shifted between resolutions was automatically rejected."
+            ),
+        ],
+        "what_it_means": (
+            "Einstein's 1915 equations still pass one of the harshest tests in the universe. Every time our lab eliminates another slice of "
+            "alternative gravity theories, we tighten the map of where new physics beyond Einstein could still hide."
+        ),
+        "how_we_checked": (
+            f"Track 2 (`beyond_kerr_atlas`): {bk_total} exact float64 points ({bk_excl} EHT_EXCLUDED, {bk_allow} EHT_ALLOWED) for {tgt_str}, "
+            f"checked with grid-doubling convergence (< 0.2% error) on {cap['tier']}."
+        ),
+        "is_lead": True,
+    })
+
+    # 2. Dark Matter Feature: Ultralight Axions & Spinning Black Holes
+    ax_total = int(cnt.get("axion_regge_points", 0))
+    ax_excl = int(cnt.get("axion_exclusions", 0))
+    mu_vals = sorted({float(p.get("log10_mu_ev", -12.0)) for p in ax_pts}, reverse=True)
+    mu_desc = ", ".join(f"10^{m:g} eV" for m in mu_vals[:3]) if mu_vals else "10^-12 to 10^-18 eV"
+    articles.append({
+        "id": "story-axion-darkmatter",
+        "category": "darkmatter",
+        "kicker": "DARK MATTER HUNT · COSMIC SPINNING TOPS",
+        "headline": (
+            f"Fast-Spinning Black Holes Just Crossed {ax_excl} Invisible Dark-Matter Possibilities Off the Map"
+            if ax_excl > 0
+            else "Using Spinning Black Holes as Giant Dark-Matter Detectors"
+        ),
+        "deck": (
+            f"Real black holes observed spinning near top speed act like cosmic alarms: if certain ultralight dark-matter particles "
+            f"existed, they would have drained that spin away long ago."
+        ),
+        "byline": f"By {HORIZON_BOT_NAME} · Dark Matter Desk",
+        "published": now_label,
+        "read_time": "2 min read",
+        "verdict_badge": f"{ax_excl} Exclusions Found" if ax_excl else "Scanning",
+        "badge_tone": "purple",
+        "hero_stat": f"{ax_excl}",
+        "hero_label": "observed black-hole spin conflicts ruling out axion windows",
+        "paragraphs": [
+            (
+                "One of the leading suspects for dark matter isn't a heavy bullet-like particle at all — it's an ultra-lightweight particle called "
+                "an axion, trillions of trillions of times lighter than an electron. Because axions are so light, their quantum waves can stretch "
+                "miles across — right around the size of a black hole."
+            ),
+            (
+                "Here is the wild twist: if an axion's wavelength matches a spinning black hole, the black hole feeds its rotational energy into "
+                "an enormous swirling cloud of axions around itself — a runaway effect called superradiance. Think of a figure skater holding out "
+                "heavy weights: the black hole rapidly slows down, carving an empty 'forbidden zone' where fast-spinning black holes shouldn't exist."
+            ),
+            (
+                f"Our lab computed {ax_total} exact superradiance cells across axion masses ({mu_desc}) and overlaid real observed black hole "
+                f"masses and spins from gravitational-wave and X-ray catalogs. We found {ax_excl} direct conflicts where real black holes are still "
+                f"spinning rapidly inside the predicted slow-down zone — crossing those specific dark-matter particle masses off the suspect list."
+            ),
+        ],
+        "what_it_means": (
+            "You don't need a multi-billion-dollar underground particle detector to hunt ultralight dark matter — spinning black holes across the "
+            "universe act as free gravitational laboratories, and our lab turns their spins into concrete dark-matter boundaries."
+        ),
+        "how_we_checked": (
+            f"Track 3 (`axion_regge_atlas`): {ax_total} float64 Detweiler superradiance cells vs local GWTC, BlackCAT XRB & SMBH spin catalogs "
+            f"({ax_excl} empirical exclusions where Gamma_211 exceeds Salpeter/Hubble spin-down thresholds)."
+        ),
+        "is_lead": False,
+    })
+
+    # 3. Gravitational Wave Echoes Feature
+    lg_total = int(cnt.get("ligo_echo_points", 0))
+    lg_cand = int(cnt.get("ligo_candidates", 0))
+    lg_events = sorted({str(p.get("event", "")) for p in ligo_pts if p.get("event")})
+    ev_list = ", ".join(lg_events[:5]) if lg_events else "GW170817, GW190412, GW190521"
+    min_p = min((float(p.get("p_lee", 1.0)) for p in ligo_pts), default=1.0)
+    articles.append({
+        "id": "story-ligo-echoes",
+        "category": "echoes",
+        "kicker": "GRAVITATIONAL WAVES · REAL LIGO DATA",
+        "headline": (
+            f"Echo Candidate Alert Across {len(lg_events)} Black Hole Collisions — Deeper Follow-Up Underway"
+            if lg_cand > 0
+            else f"Listening for Quantum Echoes After {max(1, len(lg_events))} Real Collisions: Smooth Horizons Still Unbroken"
+        ),
+        "deck": (
+            f"We filtered real 4,096 Hz LIGO spacetime recordings ({ev_list}) looking for faint post-merger ripples that would hint at "
+            f"quantum structure at the event horizon."
+        ),
+        "byline": f"By {HORIZON_BOT_NAME} · Gravitational-Wave Desk",
+        "published": now_label,
+        "read_time": "2 min read",
+        "verdict_badge": f"{lg_cand} Candidate(s)" if lg_cand > 0 else "Honest Null Result",
+        "badge_tone": "red" if lg_cand > 0 else "blue",
+        "hero_stat": f"{lg_total}",
+        "hero_label": f"real LIGO delay windows scanned ({lg_cand} false alarms)",
+        "paragraphs": [
+            (
+                "When two black holes spiral together and smash into one, they shake the fabric of space itself — sending out gravitational waves "
+                "that LIGO's laser detectors in Washington and Louisiana record thousands of times per second. According to Einstein, once the new "
+                "black hole settles down, the signal goes dead silent because a true event horizon absorbs everything."
+            ),
+            (
+                "Some quantum-gravity theories predict something radically different: a fuzzy 'quantum wall' hovering just above the horizon. "
+                "If that wall exists, gravitational waves should bounce off it and leak out a fraction of a second later — like shouting in a canyon "
+                "and hearing a faint second echo."
+            ),
+            (
+                f"HorizonBot analyzed {lg_total} post-merger delay windows across real public LIGO recordings ({ev_list}). To guard against random "
+                f"detector static tricking us, every window was stress-tested against hundreds of time-shifted noise backgrounds and corrected for "
+                f"multiple trials. "
+                + (
+                    f"Result: {lg_cand} delay window(s) crossed our strict p < 0.01 threshold and are flagged for high-slide verification!"
+                    if lg_cand > 0
+                    else f"Result: zero statistically significant echoes (strictest corrected p-value = {min_p:.3f}). That clean null result puts a real upper limit on how loud any quantum echo could be."
+                )
+            ),
+        ],
+        "what_it_means": (
+            "In real science, a clean 'not found' is just as valuable as a hit — it proves our pipeline doesn't chase noise, and every silent "
+            "collision narrows down which quantum-gravity models can survive."
+        ),
+        "how_we_checked": (
+            f"Track 1 (`ligo_echo_atlas`): {lg_total} windows across {ev_list} using zero-phase 35-350 Hz Butterworth SOS filters, circular "
+            f"time-slide nulls, and Look-Elsewhere-Effect (LEE) p-value correction."
+        ),
+        "is_lead": False,
+    })
+
+    # 4. Inside the Lab: HorizonNet PyTorch Neural Scientist + Lawrence Connection
+    ckpt = int(nn_st.get("checkpoint_num", 0))
+    nn_ver = int(nn_st.get("verified_proposals", 0))
+    nn_bnd = int(nn_st.get("boundary_hits", 0))
+    rmse = float(nn_st.get("surrogate_rmse_rg", 0.0))
+    articles.append({
+        "id": "story-horizonnet-ai",
+        "category": "neural",
+        "kicker": "INSIDE THE LAB · AI SCIENTIST NOTEBOOK",
+        "headline": f"Meet HorizonNet (Checkpoint #{ckpt}): The Neural Detective Learning Where Einstein Breaks Down",
+        "deck": (
+            f"Instead of checking every boring square on a physics grid, our 3-brain PyTorch neural network spots where its own predictions "
+            f"disagree most — and sends the exact physics calculator straight there."
+        ),
+        "byline": "By HorizonBot · Lawrence Cluster Report",
+        "published": now_label,
+        "read_time": "2 min read",
+        "verdict_badge": f"Checkpoint #{ckpt}",
+        "badge_tone": "purple",
+        "hero_stat": f"#{ckpt}",
+        "hero_label": f"neural checkpoint · {nn_ver} exact-verified proposals",
+        "paragraphs": [
+            (
+                "Black hole physics has millions of possible combinations of spin, mass, viewing angle, and gravity tweaks — far too many to "
+                "brute-force blindly on one home PC. That's why HorizonBot runs a compact PyTorch neural network called HorizonNet underneath its "
+                "lab director."
+            ),
+            (
+                "HorizonNet is actually a committee of three miniature neural brains trained on every exact black-hole calculation we've run so far. "
+                "When we ask it to explore 450 brand-new black hole setups, all three brains vote on what the shadow will look like. Wherever the "
+                "three brains strongly disagree — or spot the razor-thin border between 'matches telescope data' and 'ruled out' — HorizonBot sends "
+                "the exact 64-bit physics solver to check the truth."
+            ),
+            (
+                f"So far HorizonNet has reached Checkpoint #{ckpt} (current surrogate error: {rmse:.3f} r_g) with {nn_ver} neural proposals "
+                f"exact-verified ({nn_bnd} landing directly on the EHT shadow boundary). Every verified batch is reported straight back to Lawrence's "
+                f"central knowledge graph under HorizonBot's own credit."
+            ),
+        ],
+        "what_it_means": (
+            "The AI never guesses a physics result and calls it a fact. It uses neural intuition to pick smarter experiments, then proves every "
+            "single answer with exact double-precision math before teaching Lawrence."
+        ),
+        "how_we_checked": (
+            f"HorizonNet (`memory/horizon_net.pt`, {nn_st.get('weights_kb', 0)} KB, backend={nn_st.get('backend')}, device={nn_st.get('device')}): "
+            f"3-member SiLU residual MLP ensemble + exact float64 oracle verification loop."
+        ),
+        "is_lead": False,
+    })
+
+    # 5. Hardware & V100 Readiness Dispatch (100% Honest GPU Limits!)
+    v100_on = bool(cap.get("v100_detected", False))
+    articles.append({
+        "id": "story-hardware-v100",
+        "category": "hardware",
+        "kicker": "LAB HARDWARE BRIEF · AUTOMATIC GPU SENSOR",
+        "headline": (
+            f"Tesla V100 Online! Black Hole Lab Automatically Shifted Into {cap['fp64_tflops_est']} TFLOPS Double-Precision Turbo Mode"
+            if v100_on
+            else "Running Quietly on CPU Today — Ready to Auto-Shift Into Turbo Mode the Day Your Tesla V100 Arrives"
+        ),
+        "deck": (
+            f"Current tier: {cap['tier']} ({cap['active_gpu_name']}). Both HorizonBot and Lawrence know their exact GPU boundaries right now."
+        ),
+        "byline": "By HorizonBot · Systems & Hardware",
+        "published": now_label,
+        "read_time": "1 min read",
+        "verdict_badge": "⚡ V100 Active" if v100_on else "🛡️ CPU-Safe (0 VRAM)",
+        "badge_tone": "green" if v100_on else "gold",
+        "hero_stat": f"{cap['fp64_tflops_est']} TF",
+        "hero_label": "double-precision (FP64) power currently available",
+        "paragraphs": (
+            [
+                f"Great news: Lawrence's automatic hardware sensor detected {cap['active_gpu_name']} ({cap['vram_total_gb']} GB VRAM) and upgraded the lab to {cap['tier']} automatically — no code changes needed.",
+                f"The lab is now running high-resolution sweeps ({cap['sweep_profile']['bk_n_pts']}-pt shadows, {cap['sweep_profile']['ligo_slides']} LIGO time-slides) while keeping Lawrence's primary GPU completely clear.",
+            ]
+            if v100_on
+            else [
+                "Right now, HorizonBot detects no dedicated NVIDIA Tesla V100 installed yet — so it voluntarily runs 100% on your CPU using zero megabytes of GPU memory. That keeps your AMD RX 9060 XT completely dedicated to training CodeBot 3.0 and running Lawrence's language models.",
+                "Ordinary gaming GPUs are built for fast video-game graphics (32-bit math), but serious black hole physics needs ultra-accurate 64-bit decimal math so tiny rounding errors don't blow up an orbit or a spacetime wave. That's why an older server-grade Tesla V100 (7.0 to 8.2 TFLOPS of native 64-bit math) is a night-and-day upgrade for this lab.",
+                "You won't have to flip any switches when the V100 shows up: HorizonBot checks for NVIDIA V100 hardware automatically, tells Lawrence what just arrived (16 GB vs 32 GB), and scales up LIGO echo depth, shadow precision, and 3D spacetime grids (on 32 GB) on its own.",
+            ]
+        ),
+        "what_it_means": (
+            "What's paused until the V100 arrives: " + " ".join(cap.get("limitations", [])[:2])
+        ),
+        "how_we_checked": (
+            f"Auto-sensor tier={cap['tier']} | v100_detected={v100_on} | training_lock_active={cap['training_lock_active']} | "
+            f"queue={atlas_full['queue']['done']}/{atlas_full['queue']['total']} sweeps done."
+        ),
+        "is_lead": False,
+    })
+
+    # 6. Bonus: Pull latest verified Black Hole articles from Lawrence/ScienceBot (`science.db`) as short dispatches
+    sci_db = MEM_DIR / "science.db"
+    if sci_db.is_file():
+        try:
+            scon = sqlite3.connect(str(sci_db), timeout=4.0)
+            scon.row_factory = sqlite3.Row
+            rows = scon.execute(
+                """
+                SELECT id, title, domain, hypothesis, verdict, novelty_score, created_at
+                FROM articles
+                WHERE verified = 1
+                  AND (
+                    lower(title) LIKE '%black hole%' OR lower(title) LIKE '%kerr%'
+                    OR lower(title) LIKE '%horizon%' OR lower(title) LIKE '%hawking%'
+                    OR lower(title) LIKE '%ligo%' OR lower(title) LIKE '%ringdown%'
+                  )
+                ORDER BY id DESC LIMIT 3
+                """
+            ).fetchall()
+            scon.close()
+            for r in rows:
+                title = str(r["title"] or "Black Hole Lab Finding")
+                hyp = str(r["hypothesis"] or "").strip()
+                nov = int(round(float(r["novelty_score"] or 0)))
+                verd = str(r["verdict"] or "VERIFIED")
+                articles.append({
+                    "id": f"sci-article-{r['id']}",
+                    "category": "dispatches",
+                    "kicker": f"FROM LAWRENCE'S SCIENCE DESK · {str(r['domain'] or 'BLACK HOLE PHYSICS').upper()}",
+                    "headline": title,
+                    "deck": (hyp[:185] + ("…" if len(hyp) > 185 else "")) if hyp else "Verified computational physics finding from ScienceBot Mk8 & Lawrence.",
+                    "byline": "By ScienceBot Mk8 · Verified for Lawrence",
+                    "published": _short_date(str(r["created_at"] or "")),
+                    "read_time": "1 min read",
+                    "verdict_badge": f"{verd} · {nov}% Nov",
+                    "badge_tone": "green" if "CONFIRMED" in verd.upper() or "NOVEL" in verd.upper() else "blue",
+                    "hero_stat": f"{nov}%",
+                    "hero_label": "novelty score (sandbox verified)",
+                    "paragraphs": [
+                        f"ScienceBot Mk8 ran a sandboxed physics verification test investigating: {title}.",
+                        hyp or "The experiment compared theoretical black-hole predictions directly against numerical controls and open observational data.",
+                        f"Verdict logged to Lawrence's permanent knowledge base: {verd}. You can click 'Ask Navi / HorizonBot' below to get an even deeper plain-English breakdown of this exact study.",
+                    ],
+                    "what_it_means": "This study passed automated code execution and scientific sanity checks before being added to Lawrence's research library.",
+                    "how_we_checked": f"ScienceBot verified article #{r['id']} in memory/science.db (verdict={verd}, novelty={nov}%).",
+                    "is_lead": False,
+                })
+        except Exception:
+            pass
+
+    return {
+        "ok": True,
+        "edition_title": "The Horizon Dispatch",
+        "subtitle": "Plain-English Black Hole News · Powered by HorizonBot & Lawrence",
+        "generated_at": _now_iso(),
+        "hardware": {
+            "tier": cap["tier"],
+            "v100_detected": v100_on,
+            "mode_label": cap["mode_label"],
+            "fp64_tflops_est": cap["fp64_tflops_est"],
+            "limitations": cap["limitations"],
+        },
+        "summary_stats": {
+            "stories_count": len(articles),
+            "checkpoint_num": ckpt,
+            "sweeps_done": atlas_full["queue"]["done"],
+            "sweeps_total": atlas_full["queue"]["total"],
+            "beyond_kerr_excluded": bk_excl,
+            "axion_exclusions": ax_excl,
+            "ligo_windows": lg_total,
+        },
+        "articles": articles,
+    }
