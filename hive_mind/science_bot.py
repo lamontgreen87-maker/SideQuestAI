@@ -1034,6 +1034,21 @@ def _export_reproducible_paper_bundle(entry: Dict[str, Any], lit_report: Dict[st
     except Exception:
         pass
 
+    try:
+        from scientific_validity_gate import check_scientific_validity
+        if check_scientific_validity(
+            code=raw_code,
+            out=repro_out,
+            title=str(entry.get("title") or ""),
+            hypothesis=str(entry.get("hypothesis") or ""),
+            insight=str(entry.get("insight") or ""),
+            data_first=bool(entry.get("data_first")),
+            strict_claims=True,
+        ):
+            repro_ok = False
+    except Exception:
+        pass
+
     mw_bundle_audit: Dict[str, Any] = {"valid": True, "dimensional_checked": 0, "pi_groups": [], "summary": "Empirical Python verification"}
     if verify_derivation_with_mathwhiz is not None and repro_ok:
         try:

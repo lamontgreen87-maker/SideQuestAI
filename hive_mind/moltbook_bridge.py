@@ -93,11 +93,25 @@ def _is_clean_for_public(row: Dict[str, Any]) -> bool:
     if code:
         if re.search(r"#\s*placeholder\b|placeholder\s+(?:function|implementation|value|formula|stub)", code, re.I):
             return False
-        if re.search(r"\b(?:ttest_ind|mannwhitneyu|wilcoxon|ks_2samp)\s*\([^)]*np\.zeros\s*\(", code, re.I):
+        if re.search(r"\b(?:ttest_ind|mannwhitneyu|wilcoxon|ks_2samp)\s*\([^)]*np\.zeros(?:_like)?\s*\(", code, re.I):
             return False
         # Reject naive stride-decimation pretending to be bandpass filtering on raw LIGO strain
         if "load_gwosc_strain" in code and re.search(r"h1\[::\s*int\s*\(\s*fs\s*/", code):
             return False
+        try:
+            from scientific_validity_gate import check_scientific_validity
+            if check_scientific_validity(
+                code=code,
+                out=out,
+                title=title,
+                hypothesis=str(row.get("hypothesis") or ""),
+                insight=ins,
+                data_first=bool(row.get("data_first")),
+                strict_claims=True,
+            ):
+                return False
+        except Exception:
+            pass
     # Reject honest-null results (e.g. Holdout p=0.5000) from being posted as breakthroughs
     if re.search(r"\bholdout\s+p\s*=\s*(?:0\.[1-9]\d*|0\.0[5-9]\d*|1\.0+)\b", f"{ins}\n{out}", re.I):
         return False

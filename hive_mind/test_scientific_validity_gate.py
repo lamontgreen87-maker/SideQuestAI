@@ -1,0 +1,143 @@
+"""Tests for scientific_validity_gate.py replaying real audited failure modes and genuine passing scripts."""
+import moltbook_bridge as mb
+from scientific_validity_gate import check_scientific_validity
+from sharded_science import detect_empirical_integrity_issue
+
+
+def test_rejects_circular_gaia_subgroup_tautology():
+    code = """
+import numpy as np
+from scipy.stats import ks_2samp
+from open_catalog_loader import load_catalog
+cat = load_catalog('gaia_stars', ['mh_gspphot', 'teff_gspphot'])
+mh = cat['mh_gspphot']
+teef = cat['teff_gspphot']
+metal_poor_cool = (mh < -1.0) & (teef < 5000)
+baseline_pop = ~metal_poor_cool
+ks_stat, p_val = ks_2samp(mh[baseline_pop], mh[metal_poor_cool])
+print(f"SEC2_OUT={p_val:.6g} | aux=PASS")
+"""
+    err = check_scientific_validity(
+        code=code,
+        out="SEC2_OUT=4.37503e-126 | aux=PASS",
+        title="Gaia DR3 Metal-Poor Cool Stars Exhibit Anomalous v_tan_kms Outliers",
+        hypothesis="Metal-poor cool stars exhibit v_tan_kms outliers beyond 5 sigma.",
+        data_first=True,
+    )
+    assert err is not None and "circular_subgroup_test" in err
+    assert detect_empirical_integrity_issue(code, "SEC2_OUT=4.37503e-126 | aux=PASS", obs_probe="gaia") is not None
+
+
+def test_rejects_synthetic_exoplanet_and_zeros_like_null():
+    code = """
+import numpy as np
+from scipy.stats import ttest_ind
+obs_temp = np.random.uniform(200, 500, size=1140)
+residuals_alpha = [abs(obs_temp - obs_temp * (1 - a)).mean() for a in np.linspace(0.1, 0.5, 10)]
+_, p_val = ttest_ind(np.array(residuals_alpha), np.zeros_like(residuals_alpha))
+print(f"SEC3_OUT={residuals_alpha[0]:.6g} | aux={p_val:.6g}")
+"""
+    err = check_scientific_validity(
+        code=code,
+        out="SEC3_OUT=35.2093 | aux=1.4116e-06",
+        title="Radiative Equilibrium Temperature Residual Sensitivity to Albedo Assumptions",
+        hypothesis="Residuals across n=1140 exoplanets scale linearly with albedo.",
+        data_first=False,
+    )
+    assert err is not None and "fake_zero_null_test" in err
+    assert mb._is_clean_for_public({
+        "title": "Radiative Equilibrium Temperature Residual Sensitivity to Albedo Assumptions",
+        "hypothesis": "Residuals across n=1140 exoplanets scale linearly with albedo.",
+        "insight": "Residuals scale linearly with albedo variation across 1140 exoplanets with high significance.",
+        "experiment_code": code,
+        "experiment_output": "SEC3_OUT=35.2093 | aux=1.4116e-06",
+    }) is False
+
+
+def test_rejects_uncomputed_claimed_control_and_permutation_null():
+    code = """
+from scipy.stats import spearmanr
+from open_catalog_loader import load_catalog
+cat = load_catalog('superconductors', ['critical_temp', 'wtd_mean_thermal_conductivity'])
+xd, yd = cat['discovery']['critical_temp'], cat['discovery']['wtd_mean_thermal_conductivity']
+r1, p1 = spearmanr(xd, yd)
+cat2 = load_catalog('superconductors', ['critical_temp', 'number_of_elements'])
+r2, p2 = spearmanr(cat2['discovery']['critical_temp'], cat2['discovery']['number_of_elements'])
+print(f"SEC1_OUT={r1:.6g} | aux={p1:.6g}")
+"""
+    err = check_scientific_validity(
+        code=code,
+        out="SEC1_OUT=0.390351 | aux=1.7894e-97",
+        title="UCI SuperCon Critical Temp vs Thermal Conductivity (Partial Residuals)",
+        hypothesis="Thermal conductivity correlates positively with critical temp after partialing out number_of_elements, exceeding 200 permutation nulls at p < 0.01.",
+        data_first=True,
+    )
+    assert err is not None and "uncomputed_claimed_control" in err
+
+
+def test_rejects_unphysical_hubble_constant_and_broken_holdout():
+    h_err = check_scientific_validity(
+        code="from open_catalog_loader import load_catalog\ncat = load_catalog('pantheon_sne', ['zhd', 'zhel'])\nprint('SEC1_OUT=5.16345e+06 | aux=PASS')",
+        out="SEC1_OUT=5.16345e+06 | aux=PASS",
+        title="Pantheon+ SNe Local Hubble Flow Fit",
+        hypothesis="Weighted least-squares fit yields local Hubble constant H0 ≈ 73.4 km/s/Mpc.",
+        data_first=True,
+    )
+    assert h_err is not None and "unphysical_hubble_constant" in h_err
+
+    b_err = check_scientific_validity(
+        code="import numpy as np\neven_mask = np.isfinite(xd) & np.isfinite(yd)\nx_odd = xd[~even_mask]\nprint('SEC2_OUT=133 | aux=0')",
+        out="SEC2_OUT=133 | aux=0",
+        title="NOAA Solar Cycle Scan",
+        hypothesis="Solar cycle correlation holds in holdout.",
+        data_first=True,
+    )
+    assert b_err is not None and "broken_holdout_split" in b_err
+
+
+def test_accepts_genuine_partial_residual_with_permutation_null_and_independent_outcome():
+    # 1. Valid partial residual + 200 permutations on real UCI SuperCon
+    good_supercon = """
+import numpy as np
+from scipy.stats import spearmanr
+from open_catalog_loader import load_catalog
+cat = load_catalog('superconductors', ['critical_temp', 'wtd_mean_thermal_conductivity', 'number_of_elements'])
+x = cat['discovery']['wtd_mean_thermal_conductivity']
+y = cat['discovery']['critical_temp']
+z = cat['discovery']['number_of_elements']
+A = np.column_stack([np.ones_like(z), z])
+rx = x - A @ np.linalg.lstsq(A, x, rcond=None)[0]
+ry = y - A @ np.linalg.lstsq(A, y, rcond=None)[0]
+obs_r, _ = spearmanr(rx, ry)
+rng = np.random.default_rng(42)
+nulls = [spearmanr(rng.permutation(rx), ry)[0] for _ in range(200)]
+p_perm = (np.sum(np.abs(nulls) >= abs(obs_r)) + 1) / 201.0
+print(f"SEC1_OUT={obs_r:.6g} | aux={p_perm:.6g}")
+"""
+    assert check_scientific_validity(
+        code=good_supercon,
+        out="SEC1_OUT=0.2415 | aux=0.004975",
+        title="UCI SuperCon Critical Temp vs Thermal Conductivity (Partial Residuals)",
+        hypothesis="Thermal conductivity correlates with critical temp after partialing out number_of_elements, exceeding 200 permutation nulls at p < 0.01.",
+        data_first=True,
+    ) is None
+
+    # 2. Valid Gaia test comparing independent outcome v_tan_kms across mh/teff subgroup
+    good_gaia = """
+from scipy.stats import ks_2samp
+from open_catalog_loader import load_catalog
+cat = load_catalog('gaia_stars', ['mh_gspphot', 'teff_gspphot', 'v_tan_kms'])
+mh = cat['discovery']['mh_gspphot']
+teff = cat['discovery']['teff_gspphot']
+vtan = cat['discovery']['v_tan_kms']
+mask = (mh < -1.0) & (teff < 5000)
+ks_stat, p_val = ks_2samp(vtan[~mask], vtan[mask])
+print(f"SEC1_OUT={ks_stat:.6g} | aux={p_val:.6g}")
+"""
+    assert check_scientific_validity(
+        code=good_gaia,
+        out="SEC1_OUT=0.312 | aux=1.2e-05",
+        title="Gaia DR3 Metal-Poor Cool Stars v_tan_kms Distribution",
+        hypothesis="Metal-poor cool stars exhibit higher tangential velocities v_tan_kms than baseline stars in Gaia DR3.",
+        data_first=True,
+    ) is None

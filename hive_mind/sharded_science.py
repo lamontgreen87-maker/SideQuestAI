@@ -452,9 +452,23 @@ def detect_empirical_integrity_issue(code: str, out: str, obs_probe: str = "") -
     if re.search(r"\b(?:[a-z_]*mass[a-z_0-9]*|m_nu|m_e|m_p|neutrino_mass)\s*=\s*-\s*(?:\d|delta_m)", c_low):
         return "negative_physical_mass: particle or astrophysical mass cannot be assigned a negative value"
 
-    # 5. Reject two-sample ttest_ind against a constant zero-variance array ([0.0]*N or np.zeros)
-    if re.search(r"ttest_ind\s*\([^)]*(?:\[\s*0(?:\.0)?\s*\]\s*\*|np\.zeros\s*\()", c_low):
+    # 5. Reject two-sample ttest_ind against a constant zero-variance array ([0.0]*N, np.zeros, np.zeros_like)
+    if re.search(r"ttest_ind\s*\([^)]*(?:\[\s*0(?:\.0)?\s*\]\s*\*|np\.zeros(?:_like)?\s*\()", c_low):
         return "zero_variance_ttest_ind: use `stats.ttest_1samp` or an actual shuffled/control array instead of constant zeros in `ttest_ind`"
+
+    # 6. Hard deterministic scientific validity checks (circular subgroup tautology, np.zeros_like, broken holdout)
+    try:
+        from scientific_validity_gate import check_scientific_validity
+        svg_err = check_scientific_validity(
+            code=code,
+            out=out,
+            data_first=bool(obs_probe),
+            strict_claims=False,
+        )
+        if svg_err:
+            return svg_err
+    except Exception:
+        pass
     return None
 
 
@@ -1271,6 +1285,23 @@ async def execute_sharded_cycle(
     }
     ref_paper = None if (has_directive and is_gw_mission) else paper
     final_audit = scientific_referee_fn(merged_candidate, merged_exp_res, ref_paper, obs_probe, domain)
+    if final_audit.get("valid"):
+        try:
+            from scientific_validity_gate import check_scientific_validity
+            svg_final_err = check_scientific_validity(
+                code=merged_code,
+                out=str(merged_exp_res.get("output") or ""),
+                title=str(merged_candidate.get("title") or ""),
+                hypothesis=str(merged_candidate.get("hypothesis") or ""),
+                insight=str(merged_candidate.get("insight") or ""),
+                data_first=bool(obs_probe),
+                strict_claims=True,
+            )
+            if svg_final_err:
+                final_audit["valid"] = False
+                final_audit["critic_takeaway"] = f"Scientific Validity Gate REJECTED: {svg_final_err}"
+        except Exception:
+            pass
     if final_audit.get("valid"):
         final_audit["critic_takeaway"] = (
             f"Dynamic Sectionizer Referee (VALID · {len(verified_shards)}/{n_sections} Sections Recombined): "
