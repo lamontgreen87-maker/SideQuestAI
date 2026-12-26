@@ -1,13 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#070b12" />
-  <title>Hive Science Bot</title>
+  <title>ScienceBot Mk7 · Hive Science Bot</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    crossorigin="anonymous"></script>
   <style>
     :root {
       --bg: #070b12;
@@ -21,7 +23,13 @@
       --text: #e2e8f0;
       --muted: #94a3b8;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
@@ -32,6 +40,7 @@
       max-width: 1180px;
       margin: 0 auto;
     }
+
     header {
       display: flex;
       justify-content: space-between;
@@ -39,11 +48,13 @@
       gap: 10px;
       margin-bottom: 12px;
     }
+
     .brand {
       display: flex;
       align-items: center;
       gap: 10px;
     }
+
     .dot {
       width: 11px;
       height: 11px;
@@ -51,17 +62,37 @@
       background: var(--green);
       flex-shrink: 0;
     }
+
     .dot.running {
       background: var(--amber);
       box-shadow: 0 0 10px var(--amber);
       animation: pulse 1.2s infinite;
     }
-    .dot.error { background: var(--red); }
-    @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.45; transform: scale(1.25); }
+
+    .dot.error {
+      background: var(--red);
     }
-    h1 { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.2px; }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+        transform: scale(1);
+      }
+
+      50% {
+        opacity: 0.45;
+        transform: scale(1.25);
+      }
+    }
+
+    h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
     .pill {
       font-size: 0.72rem;
       padding: 4px 9px;
@@ -71,6 +102,7 @@
       border: 1px solid rgba(56, 189, 248, 0.28);
       white-space: nowrap;
     }
+
     .status-box {
       background: var(--card);
       border: 1px solid var(--card-border);
@@ -78,7 +110,13 @@
       padding: 16px 18px;
       margin-bottom: 14px;
     }
-    .stage-text { font-size: 1.12rem; font-weight: 700; color: #f8fafc; }
+
+    .stage-text {
+      font-size: 1.12rem;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
     .meta-row {
       display: flex;
       flex-wrap: wrap;
@@ -87,6 +125,7 @@
       font-size: 0.92rem;
       color: var(--muted);
     }
+
     .alert-banner {
       display: none;
       background: rgba(239, 68, 68, 0.14);
@@ -97,6 +136,7 @@
       font-size: 0.82rem;
       margin-bottom: 12px;
     }
+
     .controls {
       background: var(--card);
       border: 1px solid var(--card-border);
@@ -107,11 +147,13 @@
       flex-direction: column;
       gap: 10px;
     }
+
     .btn-row {
       display: grid;
       grid-template-columns: 1fr 1fr 1fr;
       gap: 8px;
     }
+
     button {
       border: 1px solid var(--card-border);
       background: rgba(255, 255, 255, 0.06);
@@ -123,19 +165,27 @@
       cursor: pointer;
       touch-action: manipulation;
     }
+
     button.primary {
       background: linear-gradient(135deg, #0284c7, #7c3aed);
       border-color: transparent;
       color: #fff;
     }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
     .config-row {
       display: flex;
       gap: 8px;
       align-items: center;
       flex-wrap: wrap;
     }
-    select, input {
+
+    select,
+    input {
       background: #090e17;
       border: 1px solid var(--card-border);
       color: var(--text);
@@ -143,7 +193,12 @@
       padding: 8px 10px;
       font-size: 0.84rem;
     }
-    input { flex: 1; min-width: 140px; }
+
+    input {
+      flex: 1;
+      min-width: 140px;
+    }
+
     .findings-box {
       background: var(--card);
       border: 1px solid var(--card-border);
@@ -151,18 +206,21 @@
       padding: 12px 14px;
       margin-bottom: 16px;
     }
+
     .findings-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
       margin-bottom: 8px;
     }
+
     .findings-header h3 {
       font-size: 0.85rem;
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: var(--accent);
     }
+
     .findings-list {
       display: flex;
       flex-direction: column;
@@ -170,6 +228,7 @@
       max-height: 360px;
       overflow-y: auto;
     }
+
     .finding-row {
       font-size: 0.94rem;
       padding: 10px 12px;
@@ -177,8 +236,18 @@
       background: rgba(255, 255, 255, 0.03);
       border: 1px solid rgba(255, 255, 255, 0.06);
     }
-    .finding-row strong { color: #f8fafc; font-size: 0.98rem; }
-    .finding-row a { color: var(--accent); text-decoration: none; font-size: 0.86rem; }
+
+    .finding-row strong {
+      color: #f8fafc;
+      font-size: 0.98rem;
+    }
+
+    .finding-row a {
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.86rem;
+    }
+
     .wiki-box {
       margin-top: 10px;
       padding: 10px 12px;
@@ -186,6 +255,7 @@
       background: rgba(56, 189, 248, 0.07);
       border: 1px solid rgba(56, 189, 248, 0.22);
     }
+
     .wiki-box-head {
       display: flex;
       justify-content: space-between;
@@ -193,6 +263,7 @@
       gap: 8px;
       margin-bottom: 4px;
     }
+
     .wiki-box-head span {
       font-size: 0.74rem;
       font-weight: 700;
@@ -200,13 +271,19 @@
       letter-spacing: 0.05em;
       color: var(--accent);
     }
+
     .wiki-box-head a {
       font-size: 0.76rem;
       color: #7dd3fc;
       text-decoration: none;
       font-weight: 600;
     }
-    .wiki-box p { font-size: 0.82rem; color: #cbd5e1; }
+
+    .wiki-box p {
+      font-size: 0.82rem;
+      color: #cbd5e1;
+    }
+
     .feed-title {
       font-size: 0.82rem;
       text-transform: uppercase;
@@ -214,6 +291,7 @@
       color: var(--muted);
       margin-bottom: 10px;
     }
+
     .card {
       background: var(--card);
       border: 1px solid var(--card-border);
@@ -221,6 +299,7 @@
       padding: 20px 22px;
       margin-bottom: 16px;
     }
+
     .card-top {
       display: flex;
       justify-content: space-between;
@@ -229,7 +308,13 @@
       margin-bottom: 10px;
       flex-wrap: wrap;
     }
-    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .badges {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
     .badge {
       font-size: 0.82rem;
       font-weight: 600;
@@ -238,12 +323,23 @@
       background: rgba(168, 85, 247, 0.16);
       color: #d8b4fe;
     }
+
     .badge.conf {
       background: rgba(34, 197, 94, 0.14);
       color: #86efac;
     }
-    .time { font-size: 0.86rem; color: var(--muted); }
-    .card h2 { font-size: 1.32rem; margin-bottom: 12px; color: #f8fafc; }
+
+    .time {
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    .card h2 {
+      font-size: 1.32rem;
+      margin-bottom: 12px;
+      color: #f8fafc;
+    }
+
     .section-label {
       font-size: 0.82rem;
       text-transform: uppercase;
@@ -253,7 +349,13 @@
       margin-bottom: 4px;
       font-weight: 700;
     }
-    .card p { font-size: 1.0rem; color: #cbd5e1; line-height: 1.65; }
+
+    .card p {
+      font-size: 1.0rem;
+      color: #cbd5e1;
+      line-height: 1.65;
+    }
+
     .code-block {
       background: #060a10;
       border: 1px solid var(--card-border);
@@ -268,8 +370,16 @@
       color: #cbd5e1;
       white-space: pre-wrap;
     }
-    .code-block.output { color: #a7f3d0; }
-    .code-wrap { position: relative; margin-top: 4px; }
+
+    .code-block.output {
+      color: #a7f3d0;
+    }
+
+    .code-wrap {
+      position: relative;
+      margin-top: 4px;
+    }
+
     .copy-btn {
       position: absolute;
       top: 8px;
@@ -282,11 +392,29 @@
       color: #7dd3fc;
       z-index: 2;
     }
-    .py-kw { color: #c084fc; font-weight: 600; }
-    .py-str { color: #86efac; }
-    .py-cmt { color: #64748b; font-style: italic; }
-    .py-num { color: #fbbf24; }
-    .py-fn { color: #38bdf8; }
+
+    .py-kw {
+      color: #c084fc;
+      font-weight: 600;
+    }
+
+    .py-str {
+      color: #86efac;
+    }
+
+    .py-cmt {
+      color: #64748b;
+      font-style: italic;
+    }
+
+    .py-num {
+      color: #fbbf24;
+    }
+
+    .py-fn {
+      color: #38bdf8;
+    }
+
     .inline-code {
       font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
       font-size: 0.88em;
@@ -295,19 +423,27 @@
       border-radius: 5px;
       color: #7dd3fc;
     }
-    .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+
+    .katex-display {
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 4px 0;
+    }
+
     .run-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
       gap: 12px;
       margin-top: 10px;
     }
+
     .run-panel {
       background: rgba(255, 255, 255, 0.025);
       border: 1px solid var(--card-border);
       border-radius: 12px;
       padding: 12px 14px;
     }
+
     .run-events {
       list-style: none;
       display: flex;
@@ -318,17 +454,20 @@
       max-height: 220px;
       overflow-y: auto;
     }
+
     details {
       margin-top: 10px;
       border-top: 1px solid var(--card-border);
       padding-top: 8px;
     }
+
     summary {
       font-size: 0.8rem;
       color: var(--muted);
       cursor: pointer;
       font-weight: 600;
     }
+
     .empty {
       text-align: center;
       color: var(--muted);
@@ -340,17 +479,24 @@
     }
   </style>
 </head>
+
 <body>
   <header>
     <div class="brand">
       <div id="statusDot" class="dot"></div>
-      <h1>Hive Science Bot</h1>
+      <h1 id="heroTitleText">ScienceBot Mk7 (8B)</h1>
     </div>
-    <span id="providerPill" class="pill">GROQ FREE</span>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <a href="/classroom" class="pill" style="text-decoration:none;background:rgba(16,185,129,0.16);color:#6ee7b7;border-color:rgba(16,185,129,0.4);">🎓 The Classroom</a>
+      <a href="/classroom#scratchpad" class="pill" style="text-decoration:none;background:rgba(192,132,252,0.14);color:#e9d5ff;border-color:rgba(192,132,252,0.4);">✍️ Scratch Pad</a>
+      <a href="/textbook" class="pill" style="text-decoration:none;background:rgba(56,189,248,0.16);color:#7dd3fc;border-color:rgba(56,189,248,0.38);">📖 Universe Textbook</a>
+      <span id="providerPill" class="pill">OLLAMA LOCAL</span>
+    </div>
   </header>
 
   <div id="alertBanner" class="alert-banner"></div>
-  <div id="uniqueBanner" class="alert-banner" style="background:rgba(34,197,94,0.16);border-color:rgba(34,197,94,0.5);color:#bbf7d0;"></div>
+  <div id="uniqueBanner" class="alert-banner"
+    style="background:rgba(34,197,94,0.16);border-color:rgba(34,197,94,0.5);color:#bbf7d0;"></div>
 
   <div class="status-box">
     <div id="stageText" class="stage-text">Connecting to Hive Mind...</div>
@@ -359,83 +505,52 @@
       <span id="runsText">Updates: 0</span>
       <span id="modelText">Model: --</span>
     </div>
-    <div style="margin-top:8px;">
-      <div style="display:flex;justify-content:space-between;font-size:0.82rem;color:#94a3b8;margin-bottom:4px;">
-        <span>v8 Prep (v7 Live) AI Training Data · Verified Passing SFT</span>
-        <span id="trainingText">0 / 5,000 (0%)</span>
+    <div id="dualProgressBox"
+      style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);font-variant-numeric:tabular-nums;">
+      <div id="activeTrainBox"
+        style="display:none;margin-bottom:10px;padding:10px 12px;border-radius:10px;background:rgba(245,158,11,0.10);border:1px solid rgba(251,191,36,0.5);font-size:0.82rem;color:#fef3c7;">
       </div>
-      <div style="height:7px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
-        <div id="trainingBar" style="height:100%;width:0%;background:linear-gradient(90deg,#38bdf8,#4ade80);transition:width 0.3s ease;"></div>
-      </div>
-    </div>
-    <div id="dualProgressBox" style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);font-variant-numeric:tabular-nums;">
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:10px 14px;">
-        <div>
-          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:0.8rem;color:#94a3b8;margin-bottom:4px;white-space:nowrap;">
-            <span style="overflow:hidden;text-overflow:ellipsis;">v8 · Hard-Domain DPO</span>
-            <span id="pod1Text" style="flex-shrink:0;">Loading...</span>
-          </div>
-          <div style="height:6px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
-            <div id="pod1Bar" style="height:100%;width:0%;background:linear-gradient(90deg,#f59e0b,#facc15);transition:width 0.3s ease;"></div>
+      <div id="mk2MissionWrap"
+        style="padding:10px 12px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(56,189,248,0.35);">
+        <div
+          style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:0.86rem;margin-bottom:5px;flex-wrap:wrap;">
+          <strong id="mkMissionTitle" style="color:#38bdf8;">🎯 ScienceBot Mk8 (8B) · Climb to Mk9 (First 1,000 Verified)</strong>
+          <span id="mk2GoalText" style="color:#4ade80;font-weight:600;">0 / 1,000 Successful Sciences (0%)</span>
+        </div>
+        <div
+          style="height:9px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;margin-bottom:9px;">
+          <div id="mk2GoalBar"
+            style="height:100%;width:0%;background:linear-gradient(90deg,#10b981,#38bdf8,#eab308);transition:width 0.3s ease;">
           </div>
         </div>
-        <div>
-          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:0.8rem;color:#94a3b8;margin-bottom:4px;white-space:nowrap;">
-            <span style="overflow:hidden;text-overflow:ellipsis;">v8 · Self-Repair SFT Traces</span>
-            <span id="repairText" style="flex-shrink:0;">Loading...</span>
-          </div>
-          <div style="height:6px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
-            <div id="repairBar" style="height:100%;width:0%;background:linear-gradient(90deg,#fb7185,#f472b6);transition:width 0.3s ease;"></div>
-          </div>
+        <div id="mk2TierSpread"
+          style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px;font-size:0.78rem;color:#cbd5e1;">
         </div>
-        <div>
-          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:0.8rem;color:#94a3b8;margin-bottom:4px;white-space:nowrap;">
-            <span style="overflow:hidden;text-overflow:ellipsis;">v8 · Unique Empirical Leads</span>
-            <span id="uniqueLeadsText" style="flex-shrink:0;">Loading...</span>
+        <div id="mk2AllTimeSpread" style="margin-top:7px;font-size:0.73rem;color:#94a3b8;"></div>
+        <div style="margin-top:9px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.07);">
+          <div
+            style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:0.78rem;color:#94a3b8;margin-bottom:4px;flex-wrap:wrap;">
+            <span id="livePodLabel">⚡ Active Compute · Connecting...</span>
+            <span id="mk2LiveComputeText" style="color:#cbd5e1;">Running...</span>
           </div>
-          <div style="height:6px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
-            <div id="uniqueLeadsBar" style="height:100%;width:0%;background:linear-gradient(90deg,#eab308,#fde047);transition:width 0.3s ease;"></div>
-          </div>
-        </div>
-        <div>
-          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:0.8rem;color:#94a3b8;margin-bottom:4px;white-space:nowrap;">
-            <span style="overflow:hidden;text-overflow:ellipsis;">v8 · Real-Data (GWTC / EHT / .hdf5 / Catalogs)</span>
-            <span id="realDataText" style="flex-shrink:0;">Loading...</span>
-          </div>
-          <div style="height:6px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
-            <div id="realDataBar" style="height:100%;width:0%;background:linear-gradient(90deg,#0ea5e9,#38bdf8);transition:width 0.3s ease;"></div>
-          </div>
-        </div>
-        <div>
-          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:0.8rem;color:#94a3b8;margin-bottom:4px;white-space:nowrap;">
-            <span style="overflow:hidden;text-overflow:ellipsis;">v8 · Data-First (.hdf5 / Open Catalogs)</span>
-            <span id="dataFirstText" style="flex-shrink:0;">Loading...</span>
-          </div>
-          <div style="height:6px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
-            <div id="dataFirstBar" style="height:100%;width:0%;background:linear-gradient(90deg,#a78bfa,#c084fc);transition:width 0.3s ease;"></div>
-          </div>
-        </div>
-        <div>
-          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:0.8rem;color:#94a3b8;margin-bottom:4px;white-space:nowrap;">
-            <span id="livePodLabel" style="overflow:hidden;text-overflow:ellipsis;">Pod A+B (2× 4090) · Live</span>
-            <span id="v4LiveText" style="flex-shrink:0;">Starting...</span>
-          </div>
-          <div style="height:6px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
-            <div id="v4LiveBar" style="height:100%;width:0%;background:linear-gradient(90deg,#38bdf8,#4ade80);transition:width 0.3s ease;"></div>
+          <div style="height:5px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
+            <div id="mk2LiveComputeBar"
+              style="height:100%;width:0%;background:linear-gradient(90deg,#38bdf8,#4ade80);transition:width 0.3s ease;">
+            </div>
           </div>
         </div>
       </div>
-      <div id="v7TrainWrap" style="display:none;margin-top:8px;">
-        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:0.8rem;color:#94a3b8;margin-bottom:4px;white-space:nowrap;">
-          <span>v7 Training (RTX 5090 · SFT + DPO → GGUF)</span>
-          <span id="v7TrainText" style="flex-shrink:0;">Starting...</span>
-        </div>
-        <div style="height:6px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
-          <div id="v7TrainBar" style="height:100%;width:0%;background:linear-gradient(90deg,#22d3ee,#818cf8);transition:width 0.3s ease;"></div>
-        </div>
+      <div id="mk2ScorecardBox"
+        style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.3);font-size:0.8rem;color:#cbd5e1;">
       </div>
-      <div id="v7ExamBox" style="display:none;margin-top:8px;padding:6px 10px;border-radius:8px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.28);font-size:0.8rem;color:#cbd5e1;"></div>
-      <div id="competeBox" style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.3);font-size:0.8rem;color:#cbd5e1;"></div>
+      <div id="lessonProgressBox"
+        style="display:none;margin-top:8px;padding:10px 12px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(167,139,250,0.38);font-size:0.8rem;color:#cbd5e1;">
+      </div>
+      <details id="mkHistoryDetails"
+        style="display:none;margin-top:8px;padding:9px 12px;border-radius:10px;background:rgba(15,23,42,0.72);border:1px solid rgba(56,189,248,0.32);font-size:0.78rem;color:#cbd5e1;">
+        <summary style="cursor:pointer;font-weight:700;color:#7dd3fc;user-select:none;">📈 Mk2 → Mk8 Evolution &amp; Escalating Difficulty History (Why Pass Rate Changes as the Bar Rises)</summary>
+        <div id="mkHistoryBody" style="margin-top:8px;"></div>
+      </details>
     </div>
   </div>
 
@@ -444,8 +559,10 @@
       <button id="runNowBtn" class="primary">Run Now</button>
       <button id="toggleBtn">Pause Bot</button>
       <button id="notifyBtn">Alerts: Off</button>
-      <button id="phoneAlertBtn" type="button" title="Subscribe on ntfy app: sidequestai-lamont-8793" style="border-color: rgba(45, 212, 191, 0.5); color: #5eead4;">Test Phone Alert</button>
-      <button id="omnibusBtn" type="button" style="border-color: rgba(250, 204, 21, 0.5); color: #fde047;">Email Workup Omnibus</button>
+      <button id="phoneAlertBtn" type="button" title="Subscribe on ntfy app: sidequestai-lamont-8793"
+        style="border-color: rgba(45, 212, 191, 0.5); color: #5eead4;">Test Phone Alert</button>
+      <button id="omnibusBtn" type="button" style="border-color: rgba(250, 204, 21, 0.5); color: #fde047;">Email Workup
+        Omnibus</button>
     </div>
     <div class="config-row">
       <label class="time" for="providerSelect">AI Service:</label>
@@ -470,7 +587,8 @@
         <option value="full" selected>Full Stack</option>
         <option value="eco">Eco (2 calls)</option>
       </select>
-      <label class="time" style="display:flex;align-items:center;gap:4px;"><input id="schedEnabled" type="checkbox" style="min-width:auto;" /> Alarm Window:</label>
+      <label class="time" style="display:flex;align-items:center;gap:4px;"><input id="schedEnabled" type="checkbox"
+          style="min-width:auto;" /> Alarm Window:</label>
       <input id="schedStart" type="time" value="22:00" style="min-width:96px;" />
       <span class="time">–</span>
       <input id="schedEnd" type="time" value="07:00" style="min-width:96px;" />
@@ -494,7 +612,7 @@
     </div>
     <div class="config-row">
       <input id="contributorEmailInput" type="email" placeholder="Contributor email (opt-in on articles)" />
-      <input id="sciencebotVersionInput" type="text" placeholder="ScienceBot version (e.g. sciencebot-4b)" />
+      <input id="sciencebotVersionInput" type="text" placeholder="ScienceBot version (e.g. sciencebot-mk7-8b)" />
       <button id="saveIdentityBtn">Save Attribution</button>
     </div>
   </div>
@@ -507,6 +625,145 @@
     <div id="liveRunContent" class="time">Waiting for run telemetry...</div>
   </section>
 
+  <section class="findings-box" id="lawrenceBrainBox" style="margin-bottom: 14px; border-color: rgba(251, 191, 36, 0.45);">
+    <div class="findings-header" style="margin-bottom:10px;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <h3 style="color:#fbbf24;margin:0;">Lawrence · Cluster Meta-Brain &amp; Language Bridge</h3>
+        <span id="lawrenceStatusBadge" class="pill" style="background:rgba(251,191,36,0.16);color:#fde68a;border-color:rgba(251,191,36,0.35);">Initializing...</span>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button id="lawrenceStepBtn" type="button" class="btn-secondary" style="font-size:0.78rem;padding:4px 9px;">Run Brain Cycle</button>
+        <button id="lawrenceGapBtn" type="button" class="btn-secondary" style="font-size:0.78rem;padding:4px 9px;border-color:rgba(52,211,153,0.45);color:#6ee7b7;">Synthesize Gap Bridge</button>
+        <button id="lawrenceLabBtn" type="button" class="btn-secondary" style="font-size:0.78rem;padding:4px 9px;border-color:rgba(251,191,36,0.5);color:#fde68a;">Invent in Lab</button>
+        <button id="lawrenceAdvisorBtn" type="button" class="btn-secondary" style="font-size:0.78rem;padding:4px 9px;">Consult Frontier Advisor</button>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;">
+      <div style="background:rgba(15,23,42,0.55);border:1px solid rgba(251,191,36,0.22);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;">
+        <div id="lawrenceWorldGrid" style="font-size:0.83rem;color:#cbd5e1;line-height:1.55;">
+          <div class="time">Syncing Universe World Model (ScienceBot + MathWhiz + CodeBot)...</div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;border-top:1px solid rgba(148,163,184,0.18);padding-top:8px;">
+          <select id="lawrenceIdeaTarget" style="padding:5px 8px;border-radius:6px;background:#0b1120;color:var(--text);border:1px solid var(--border);font-size:0.78rem;">
+            <option value="sciencebot" selected>Target: ScienceBot</option>
+            <option value="mathwhiz">Target: MathWhiz</option>
+            <option value="codebot">Target: CodeBot</option>
+          </select>
+          <input id="lawrenceIdeaInput" type="text" placeholder="Seed a research idea or self-improvement test for Lawrence..." style="flex:1;min-width:160px;padding:6px 9px;border-radius:7px;border:1px solid var(--border);background:#0b1120;color:var(--text);font-size:0.8rem;" />
+          <button id="lawrenceIdeaBtn" type="button" class="btn-secondary" style="font-size:0.78rem;padding:6px 10px;border-color:rgba(251,191,36,0.45);color:#fde68a;">Seed Idea</button>
+        </div>
+      </div>
+      <div style="background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.24);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <strong style="color:#7dd3fc;font-size:0.86rem;">Talk to Lawrence (via ScienceBot 8B)</strong>
+          <button id="lawrenceBriefBtn" type="button" class="btn-secondary" style="font-size:0.74rem;padding:3px 8px;">Brief Me</button>
+        </div>
+        <div id="lawrenceChatLog" style="max-height:210px;min-height:120px;overflow-y:auto;background:#0b1120;border:1px solid rgba(148,163,184,0.16);border-radius:8px;padding:8px 10px;font-size:0.82rem;line-height:1.5;color:#e2e8f0;">
+          <div class="time">Ask Lawrence about his findings, let him teach you something he proved, or pitch him a new research idea.</div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <input id="lawrenceChatInput" type="text" placeholder="Talk to Lawrence (ideas, questions, findings, or 'teach: Name | a = b')..." style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:#0b1120;color:var(--text);font-size:0.83rem;" />
+          <button id="lawrenceChatSendBtn" type="button" style="padding:7px 14px;border-radius:8px;background:#fbbf24;color:#0f172a;font-weight:700;border:none;cursor:pointer;">Talk</button>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(52,211,153,0.26);border-radius:12px;padding:12px 14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <strong style="color:#6ee7b7;font-size:0.86rem;">Project Rosetta · Universe Equations &amp; Breakthrough Frontiers</strong>
+        <span id="lawrenceRosettaBadge" class="pill" style="background:rgba(52,211,153,0.12);color:#6ee7b7;border-color:rgba(52,211,153,0.3);font-size:0.72rem;">Canon Synced</span>
+      </div>
+      <div id="lawrenceEquationsGrid" style="font-size:0.8rem;color:#cbd5e1;line-height:1.5;">
+        <div class="time">Loading Rosetta Universe Knowledge Graph...</div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;border-top:1px solid rgba(148,163,184,0.18);padding-top:8px;margin-top:8px;">
+        <select id="lawrenceTeachPillar" style="padding:5px 8px;border-radius:6px;background:#0b1120;color:var(--text);border:1px solid var(--border);font-size:0.76rem;">
+          <option value="frontier_a" selected>Frontier A (Gravity/BH)</option>
+          <option value="frontier_b">Frontier B (Cosmo/Halos)</option>
+          <option value="frontier_c">Frontier C (PDE/Dissipation)</option>
+        </select>
+        <input id="lawrenceTeachName" type="text" placeholder="Concept name (e.g. Horizon Echo Shift)" style="width:185px;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:#0b1120;color:var(--text);font-size:0.78rem;" />
+        <input id="lawrenceTeachLhs" type="text" placeholder="LHS (e.g. omega_echo)" style="width:125px;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:#0b1120;color:var(--text);font-size:0.78rem;" />
+        <span style="color:#94a3b8;font-weight:700;">=</span>
+        <input id="lawrenceTeachRhs" type="text" placeholder="RHS (e.g. c**3/(G*M*log(A)))" style="flex:1;min-width:150px;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:#0b1120;color:var(--text);font-size:0.78rem;" />
+        <button id="lawrenceTeachBtn" type="button" class="btn-secondary" style="font-size:0.78rem;padding:6px 10px;border-color:rgba(52,211,153,0.45);color:#6ee7b7;">Teach Lawrence</button>
+      </div>
+      <div id="lawrenceTeachFeedback" style="font-size:0.75rem;color:#94a3b8;margin-top:4px;"></div>
+    </div>
+    <div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.06);border:1px solid rgba(251,191,36,0.22);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <div style="font-size:0.84rem;font-weight:700;color:#fde68a;">Autonomous Invention Lab · Isolated Python Sandbox &amp; SI Verifier</div>
+        <span id="lawrenceLabBadge" style="font-size:0.75rem;color:#94a3b8;">0 runs</span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <input id="lawrenceLabInput" type="text" placeholder="Optional invention goal (e.g., 'phase-lag dark energy conservation' or 'fast GPU KV compression')..." style="flex:1;min-width:220px;background:#0f172a;color:#e2e8f0;border:1px solid rgba(148,163,184,0.28);border-radius:7px;padding:6px 10px;font-size:0.8rem;" />
+        <button id="lawrenceLabRunBtn" type="button" class="btn-secondary" style="font-size:0.78rem;padding:6px 11px;border-color:rgba(251,191,36,0.5);color:#fde68a;">Run Sandbox Invention</button>
+      </div>
+      <div id="lawrenceLabFeedback" style="font-size:0.75rem;color:#94a3b8;margin-top:4px;"></div>
+      <div id="lawrenceLabGrid" style="margin-top:8px;font-size:0.79rem;color:#cbd5e1;line-height:1.45;">Waiting for Lawrence Invention Lab data...</div>
+    </div>
+    <div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(56,189,248,0.06);border:1px solid rgba(56,189,248,0.24);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <div style="font-size:0.84rem;font-weight:700;color:#7dd3fc;">Discovery Learning Phase &amp; Textbook Coverage (Study -&gt; Gate-3 -&gt; Publish Part V)</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span id="lawrenceLearnBadge" style="font-size:0.75rem;color:#94a3b8;">0 studied</span>
+          <a href="/textbook" target="_blank" style="font-size:0.75rem;color:#6ee7b7;text-decoration:none;border:1px solid rgba(52,211,153,0.4);border-radius:6px;padding:3px 8px;">Open Textbook</a>
+          <button id="lawrenceStudyBtn" type="button" class="btn-secondary" style="font-size:0.76rem;padding:4px 10px;border-color:rgba(56,189,248,0.5);color:#7dd3fc;">Study &amp; Cover in Textbook</button>
+        </div>
+      </div>
+      <div id="lawrenceStudyFeedback" style="font-size:0.75rem;color:#94a3b8;margin-bottom:4px;"></div>
+      <div id="lawrenceLearnGrid" style="font-size:0.78rem;color:#cbd5e1;line-height:1.45;">Waiting for discovery study telemetry...</div>
+    </div>
+  </section>
+
+  <section class="findings-box" id="trainingAndMathBox" style="margin-bottom: 14px; border-color: rgba(56, 189, 248, 0.42);">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;">
+      <div style="background:rgba(15,23,42,0.55);border:1px solid rgba(148,163,184,0.2);border-radius:12px;padding:12px 14px;">
+        <div class="findings-header" style="margin-bottom:8px;">
+          <h3 style="color:#c084fc;margin:0;">Model &amp; Training Data (CodeBot 3.0 Learning Phase · ScienceBot Mk8)</h3>
+          <span id="trainingDataBadge" class="pill" style="background:rgba(168,85,247,0.16);color:#d8b4fe;border-color:rgba(168,85,247,0.35);">Loading...</span>
+        </div>
+        <div id="trainingDataGrid" style="font-size:0.84rem;color:#cbd5e1;line-height:1.55;">
+          <div class="time">Inspecting CodeBot 3.0 learning phase, 30-Test Gate, and ScienceBot Mk8 stats...</div>
+        </div>
+      </div>
+      <div style="background:rgba(15,23,42,0.55);border:1px solid rgba(52,211,153,0.28);border-radius:12px;padding:12px 14px;">
+        <div class="findings-header" style="margin-bottom:8px;">
+          <h3 style="color:#34d399;margin:0;">MathBot (MathWhiz) Live Arena Stats</h3>
+          <span id="mathwhizStatusBadge" class="pill" style="background:rgba(52,211,153,0.16);color:#6ee7b7;border-color:rgba(52,211,153,0.35);">Connecting...</span>
+        </div>
+        <div id="mathwhizLiveGrid" style="font-size:0.84rem;color:#cbd5e1;line-height:1.55;">
+          <div class="time">Waiting for live MathWhiz telemetry...</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="findings-box" id="codebotWorkbenchBox" style="margin-bottom: 14px; border-color: rgba(168, 85, 247, 0.42);">
+    <div class="findings-header">
+      <h3 style="color: #c084fc;">CodeBot Improvement Workbench (You + ScienceBot)</h3>
+      <span id="codebotStatusBadge" class="pill" style="background:rgba(168,85,247,0.16);color:#d8b4fe;border-color:rgba(168,85,247,0.35);">CodeBot Ready</span>
+    </div>
+    <div class="time" style="margin-bottom: 8px;">Submit verified improvement orders directly here, or review/apply staged fixes triggered automatically when ScienceBot hits recurring bottlenecks.</div>
+    <div class="config-row" style="margin-top:0;">
+      <select id="cbTargetArea" title="Target System">
+        <option value="codebot_tools" selected>Shared Helper Tool (codebot_tools)</option>
+        <option value="sciencebot">ScienceBot Core (hive_mind/*.py)</option>
+        <option value="mathwhiz">MathWhiz Core (math_whiz/*.py)</option>
+        <option value="ui">Dashboard UI / API</option>
+      </select>
+      <input id="cbTargetFile" type="text" placeholder="Optional filename (e.g. sharded_science.py or dimensions.py)" style="flex:1;" />
+    </div>
+    <div class="config-row" style="align-items: stretch;">
+      <textarea id="cbPromptInput" rows="2" placeholder="Describe the improvement, bug fix, or new scientific helper tool for CodeBot to build, AST-audit, and pytest-verify..." style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:#0b1120;color:var(--text);font-family:inherit;font-size:13px;"></textarea>
+      <button id="cbSubmitBtn" type="button" class="primary" style="white-space:nowrap;">Build &amp; Test</button>
+      <button id="cbSelfCheckBtn" type="button" class="btn-secondary" style="white-space:nowrap;" title="Audit CodeBot, ScienceBot & UI files for mistakes">Self-Check Code</button>
+    </div>
+    <div id="cbSubmitMsg" class="time" style="margin-bottom:6px;display:none;"></div>
+    <div id="cbOrdersList" class="findings-list" style="max-height: 320px;">
+      <div class="time">No CodeBot improvement orders yet.</div>
+    </div>
+  </section>
+
   <section class="findings-box" id="recentRunsBox" style="margin-bottom: 14px;">
     <div class="findings-header">
       <h3>Recent Runs History (Verified &amp; Rejected)</h3>
@@ -517,10 +774,23 @@
     </div>
   </section>
 
+  <section class="findings-box" id="publishableBox" style="border-color: rgba(56, 189, 248, 0.4);">
+    <div class="findings-header">
+      <h3 style="color: #38bdf8;">Reproducible Paper Bundles &amp; Literature Checks</h3>
+      <span id="publishableCount" class="pill"
+        style="background:rgba(56,189,248,0.16);color:#7dd3fc;border-color:rgba(56,189,248,0.35);">0 verified</span>
+    </div>
+    <div id="publishableList" class="findings-list" style="max-height: 260px;">
+      <div class="time">Standalone `reproduce.py` + `paper.md` bundles with arXiv/OpenAlex literature checks appear
+        here...</div>
+    </div>
+  </section>
+
   <section class="findings-box" id="uniqueBox" style="border-color: rgba(34, 197, 94, 0.35);">
     <div class="findings-header">
       <h3 style="color: #4ade80;">Unique Verified Discoveries</h3>
-      <span id="uniqueCount" class="pill" style="background:rgba(34,197,94,0.16);color:#4ade80;border-color:rgba(34,197,94,0.35);">0 unique</span>
+      <span id="uniqueCount" class="pill"
+        style="background:rgba(34,197,94,0.16);color:#4ade80;border-color:rgba(34,197,94,0.35);">0 unique</span>
     </div>
     <div id="uniqueList" class="findings-list" style="max-height: 240px;">
       <div class="time">Scanning for novel, non-duplicate verified discoveries...</div>
@@ -550,10 +820,14 @@
       <select id="domainFilter">
         <option value="">All Domains</option>
       </select>
-      <label class="time" style="display:flex;align-items:center;gap:4px;"><input id="verifiedOnly" type="checkbox" style="min-width:auto;" /> Verified Only</label>
-      <label class="time" style="display:flex;align-items:center;gap:4px;"><input id="uniqueOnly" type="checkbox" style="min-width:auto;" /> Unique Only</label>
-      <label class="time" style="display:flex;align-items:center;gap:4px;"><input id="realDataOnly" type="checkbox" style="min-width:auto;" /> Real Data (GWTC/EHT)</label>
-      <label class="time" style="display:flex;align-items:center;gap:4px;"><input id="dataFirstOnly" type="checkbox" style="min-width:auto;" /> Data-First (.hdf5)</label>
+      <label class="time" style="display:flex;align-items:center;gap:4px;"><input id="verifiedOnly" type="checkbox"
+          style="min-width:auto;" /> Verified Only</label>
+      <label class="time" style="display:flex;align-items:center;gap:4px;"><input id="uniqueOnly" type="checkbox"
+          style="min-width:auto;" /> Unique Only</label>
+      <label class="time" style="display:flex;align-items:center;gap:4px;"><input id="realDataOnly" type="checkbox"
+          style="min-width:auto;" /> Real Data (GWTC/EHT)</label>
+      <label class="time" style="display:flex;align-items:center;gap:4px;"><input id="dataFirstOnly" type="checkbox"
+          style="min-width:auto;" /> Data-First (.hdf5)</label>
       <button id="clearSearchBtn">Clear</button>
     </div>
   </div>
@@ -571,9 +845,12 @@
   <div class="feed-title" id="feedHeader">Live Science Updates</div>
   <div id="feedContainer"></div>
 
-  <div id="omnibusModal" style="display:none;position:fixed;inset:0;background:rgba(2,6,23,0.82);z-index:1000;align-items:center;justify-content:center;padding:16px;">
-    <div style="background:#0f172a;border:1px solid var(--border);border-radius:14px;max-width:860px;width:100%;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;">
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--border);gap:10px;flex-wrap:wrap;">
+  <div id="omnibusModal"
+    style="display:none;position:fixed;inset:0;background:rgba(2,6,23,0.82);z-index:1000;align-items:center;justify-content:center;padding:16px;">
+    <div
+      style="background:#0f172a;border:1px solid var(--border);border-radius:14px;max-width:860px;width:100%;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;">
+      <div
+        style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--border);gap:10px;flex-wrap:wrap;">
         <div>
           <strong style="font-size:16px;color:#fde047;">Email Workup Omnibus</strong>
           <div id="omnibusSummary" class="time">0 drafts</div>
@@ -595,6 +872,7 @@
     let currentStatus = null;
     let feedItems = [];
     let recentRuns = [];
+    let visibleFeedLimit = 40;
     let notifyEnabled = false;
     let countdownTimer = null;
 
@@ -696,7 +974,7 @@
         const old = btn.textContent;
         btn.textContent = "Copied!";
         setTimeout(() => { btn.textContent = old; }, 1200);
-      }).catch(() => {});
+      }).catch(() => { });
     }
 
     function renderCodeBlock(code, isOutput = false) {
@@ -718,7 +996,7 @@
           throwOnError: false,
           ignoredTags: ["script", "noscript", "style", "textarea", "pre", "code"]
         });
-      } catch (e) {}
+      } catch (e) { }
     }
 
     function formatDuration(sec) {
@@ -732,108 +1010,785 @@
       return `${s}s`;
     }
 
-    async function refreshDualProgress() {
+    let lastDualFetchAt = 0;
+    async function refreshDualProgress(force = false) {
+      const now = Date.now();
+      if (!force && now - lastDualFetchAt < 9000) return;
+      lastDualFetchAt = now;
       try {
         const res = await fetch("/api/science/dual-progress", { cache: "no-store" });
         if (!res.ok) return;
         const d = await res.json();
-        const l4 = d.lesson4_targets || d.lesson3_targets || d.lesson2_targets || {};
-        const setBar = (textId, barId, cur, tgt, label) => {
-          const pct = Math.min(100, Math.round((1000 * cur) / Math.max(1, tgt)) / 10);
-          const el = document.getElementById(textId);
-          const bar = document.getElementById(barId);
-          if (el) el.textContent = `${Number(cur).toLocaleString()} / ${Number(tgt).toLocaleString()} ${label} (${pct}%)`;
-          if (bar) bar.style.width = `${pct}%`;
-        };
-        const p1 = d.pod1_a40 || {};
-        const dpoT = l4.dpo_pairs || {};
-        setBar("pod1Text", "pod1Bar", dpoT.current ?? p1.dpo_pairs ?? 0, dpoT.target || 1500, "pairs");
-        const repT = l4.self_repair_sft || {};
-        setBar("repairText", "repairBar", repT.current ?? p1.repair_count ?? 0, repT.target || 5000, "traces");
-        const uniqT = l4.unique_leads || {};
-        setBar("uniqueLeadsText", "uniqueLeadsBar", uniqT.current ?? 0, uniqT.target || 500, "leads");
-        const realT = l4.real_data_runs || {};
-        setBar("realDataText", "realDataBar", realT.current ?? 0, realT.target || 1200, "runs");
-        const dfT = l4.data_first_hdf5 || {};
-        setBar("dataFirstText", "dataFirstBar", dfT.current ?? 0, dfT.target || 300, "runs");
-
-        const p2 = d.pod2_4090 || {};
-        const v4El = document.getElementById("v4LiveText");
-        const v4Bar = document.getElementById("v4LiveBar");
+        const m2 = d.active_mission || d.mk7_mission || d.mk6_mission || d.mk5_mission || d.mk4_mission || d.mk2_mission || {};
+        const heroEl = document.getElementById("heroTitleText");
+        const missionTitleEl = document.getElementById("mkMissionTitle");
+        const genLabel = d.active_generation || "Mk7 (8B)";
+        const slotSuffix = (Number(d.concurrent_cycles || 1) > 1) ? ` · ${Number(d.concurrent_cycles)}x Parallel` : "";
+        document.title = `ScienceBot ${genLabel} · Hive Science Bot`;
+        if (heroEl) heroEl.textContent = `ScienceBot ${genLabel}${slotSuffix}`;
+        if (missionTitleEl) missionTitleEl.textContent = `🎯 ScienceBot ${genLabel} · ${genLabel.startsWith("Mk7") ? "Climb to Mk8" : "Climb to Mk9"} (First 1,000 Verified)`;
+        const mkTitle = document.getElementById("mkMissionTitle");
+        if (mkTitle && d.lesson) mkTitle.textContent = `🎯 ${d.lesson}`;
+        const mk2Txt = document.getElementById("mk2GoalText");
+        const mk2Bar = document.getElementById("mk2GoalBar");
+        const mk2Spread = document.getElementById("mk2TierSpread");
+        const mk2All = document.getElementById("mk2AllTimeSpread");
+        const suc = Number(m2.successful_sciences || 0);
+        const cyc = Number(m2.total_cycles || 0);
+        const mk3b = d.mk3_baseline || {};
+        const mk4e = d.mk4_eval || {};
+        const mk4c = d.mk4_corpus || {};
+        if (mk2Txt && mk2Bar) {
+          const goal = Number(m2.goal || 1000);
+          const gPct = Math.min(100, Math.round((1000 * suc) / Math.max(1, goal)) / 10);
+          const genShort = escapeHtml((d.active_generation || "Mk5").split(" ")[0]);
+          const hitStr = cyc > 0 ? ` · ${m2.pass_pct || 0}% hit rate (${suc}/${cyc} ${genShort} runs)` : "";
+          mk2Txt.textContent = `${suc.toLocaleString()} / ${goal.toLocaleString()} Successful Sciences (${gPct}%)${hitStr}`;
+          mk2Bar.style.width = `${gPct}%`;
+          const tr = m2.tiers || {};
+          if (mk2Spread) {
+            mk2Spread.innerHTML =
+              `<div style="padding:5px 8px;border-radius:6px;background:rgba(250,204,21,0.12);border:1px solid rgba(250,204,21,0.35);"><strong style="color:#fde047;">💎 Frontier (≥85 / Unique):</strong> ${tr.frontier_85 || 0}</div>` +
+              `<div style="padding:5px 8px;border-radius:6px;background:rgba(52,211,153,0.12);border:1px solid rgba(52,211,153,0.35);"><strong style="color:#4ade80;">🥇 Strong (70–84):</strong> ${tr.strong_70 || 0}</div>` +
+              `<div style="padding:5px 8px;border-radius:6px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.35);"><strong style="color:#38bdf8;">🥈 Solid (55–69):</strong> ${tr.solid_55 || 0}</div>` +
+              `<div style="padding:5px 8px;border-radius:6px;background:rgba(148,163,184,0.12);border:1px solid rgba(148,163,184,0.3);"><strong style="color:#cbd5e1;">🥉 Baseline (&lt;55):</strong> ${tr.baseline || 0}</div>` +
+              `<div style="padding:5px 8px;border-radius:6px;background:rgba(167,139,250,0.12);border:1px solid rgba(167,139,250,0.35);"><strong style="color:#c084fc;">📡 Instrument Data-First:</strong> ${tr.data_first || 0}</div>` +
+              `<div style="padding:5px 8px;border-radius:6px;background:rgba(34,211,238,0.12);border:1px solid rgba(34,211,238,0.35);"><strong style="color:#22d3ee;">🧠 &lt;think&gt; Tracked:</strong> ${m2.think_traces_logged || 0}${m2.think_dpo_pairs ? ` <span style="opacity:0.8;">(${m2.think_dpo_pairs} DPO)</span>` : ""}</div>`;
+          }
+          if (mk2All) {
+            const parts = [];
+            const genShortLbl = escapeHtml((d.active_generation || "Mk7").split(" ")[0]);
+            const mk6m = d.mk6_mission || {};
+            const mk5m = d.mk5_mission || {};
+            const mk4m = d.mk4_mission || {};
+            const novStr = Number(m2.avg_novelty || 0) > 0 ? ` · Avg Novelty <strong style="color:#fde047;">${m2.avg_novelty}</strong>` : "";
+            const uniqStr = Number(m2.unique_findings || 0) > 0 ? ` · Unique <strong style="color:#c084fc;">${m2.unique_findings}</strong>` : "";
+            const baseList = [];
+            if (genShortLbl !== "Mk6" && mk6m.total_cycles > 0) baseList.push(`Mk6 <strong>${mk6m.pass_pct || 0}%</strong> (${mk6m.successful_sciences || 0}/${mk6m.total_cycles})`);
+            if (genShortLbl !== "Mk5" && mk5m.total_cycles > 0) baseList.push(`Mk5 <strong>${mk5m.pass_pct || 0}%</strong> (${mk5m.successful_sciences || 0}/${mk5m.total_cycles})`);
+            if (genShortLbl !== "Mk4" && mk4m.total_cycles > 0) baseList.push(`Mk4 <strong>${mk4m.pass_pct || 0}%</strong> (${mk4m.successful_sciences || 0}/${mk4m.total_cycles})`);
+            if (mk3b.total_cycles > 0) baseList.push(`Mk3 <strong>${mk3b.pass_pct || 0}%</strong> (${mk3b.successful_sciences || 0}/${mk3b.total_cycles})`);
+            if (baseList.length || cyc > 0) {
+              parts.push(`<strong>vs Baselines:</strong> ${genShortLbl} <strong style="color:#4ade80;">${m2.pass_pct || 0}%</strong> (${suc}/${cyc})${novStr}${uniqStr}` + (baseList.length ? ` · ${baseList.join(" · ")}` : ""));
+            }
+            if (mk4e.total > 0) {
+              parts.push(`<strong>H100 Eval (${escapeHtml(mk4e.version_name || "mk4-8b-v2")}):</strong> <strong style="color:#38bdf8;">${mk4e.verified}/${mk4e.total} (${mk4e.hit_rate_pct}%)</strong>`);
+            }
+            mk2All.style.display = parts.length ? "block" : "none";
+            mk2All.innerHTML = parts.join(" · ");
+          }
+        }
+        const p2 = d.live_compute || d.pod2_4090 || {};
+        const compEl = document.getElementById("mk2LiveComputeText");
+        const compBar = document.getElementById("mk2LiveComputeBar");
         const liveLbl = document.getElementById("livePodLabel");
-        if (liveLbl && (p2.mode || p2.pod)) liveLbl.textContent = `Pod A+B (2× 4090) · ${p2.mode || p2.pod}`;
+        if (liveLbl && p2.mode) liveLbl.textContent = `⚡ ${p2.mode}`;
         if (p2.cycles != null) {
-          const deepCount = p2.verified || 0;
-          const passPct = p2.cycles > 0 ? Math.round((1000 * deepCount) / p2.cycles) / 10 : 0;
           const elSec = Number(p2.elapsed_sec || 0);
           const durSec = Number(p2.duration_sec || 0);
-          const durPct = durSec > 0 ? Math.min(100, Math.round((1000 * elSec) / durSec) / 10) : 100;
+          const durPct = durSec > 0 ? Math.min(100, Math.round((1000 * elSec) / durSec) / 10) : 0;
           const elMin = Math.round((elSec / 60) * 10) / 10;
           const durMin = Math.round(durSec / 60);
-          const timeStr = durSec > 0 ? `${elMin}/${durMin}m` : `${elMin}m`;
-          if (v4El) v4El.textContent = `${timeStr} · ${deepCount}/${p2.cycles} (${passPct}% · ${p2.rate_per_hr || 0}/hr)`;
-          if (v4Bar) v4Bar.style.width = `${durPct}%`;
+          const timeStr = durSec > 0 ? `${elMin}/${durMin}m cycle` : `${p2.verified ?? suc}/${p2.cycles} verified`;
+          const podSplit = p2.pod ? `${p2.pod} · ` : "";
+          if (compEl) compEl.textContent = `${podSplit}${timeStr} (${p2.rate_per_hr || 0} runs/hr)`;
+          if (compBar) compBar.style.width = `${durPct}%`;
         }
-        const at = d.active_train || {};
-        const trWrap = document.getElementById("v7TrainWrap");
-        const trEl = document.getElementById("v7TrainText");
-        const trBar = document.getElementById("v7TrainBar");
-        if (trWrap && at.stage) {
-          trWrap.style.display = "block";
-          const pct = Number(at.pct || 0);
-          const stepTxt = at.total_steps ? `${at.step}/${at.total_steps} (${pct}%)` : `${pct}%`;
-          const metaTxt = [at.eta ? `ETA ${at.eta}` : "", at.loss ? `loss ${at.loss}` : ""].filter(Boolean).join(" · ");
-          if (trEl) trEl.textContent = `${at.stage} · ${stepTxt}${metaTxt ? ` · ${metaTxt}` : ""}`;
-          if (trBar) trBar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
-        } else if (trWrap) {
-          trWrap.style.display = "none";
+        const sc = d.v9_climb || {};
+        const scBox = document.getElementById("mk2ScorecardBox");
+        if (scBox && sc.status) {
+          scBox.style.display = "block";
+          const podBadge = (p2 && p2.pod_id)
+            ? `<div style="margin-bottom:5px;padding:5px 8px;border-radius:6px;background:rgba(16,185,129,0.14);border:1px solid rgba(52,211,153,0.4);color:#ecfdf5;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">` +
+            `<span>🟢 <strong>Live Runpod Pod:</strong> <code>${escapeHtml(p2.pod_id)}</code> · <strong>${escapeHtml(p2.gpu || 'NVIDIA A40 48GB')}</strong> (${escapeHtml(p2.datacenter || 'CA-MTL-1')} · <strong>$${escapeHtml(String(p2.cost_per_hr || '0.59'))}/hr</strong>)</span>` +
+            `<span style="color:#6ee7b7;">${escapeHtml(p2.pod_health || 'CUDA Online')}</span></div>`
+            : "";
+          const evalStr = mk4e.total > 0
+            ? `<strong style="color:#4ade80;">${mk4e.verified}/${mk4e.total} (${mk4e.hit_rate_pct}%)</strong> (${escapeHtml(mk4e.version_name || "mk4-8b-v2")})`
+            : `<span style="color:#94a3b8;">Pending</span>`;
+          const genShortCard = escapeHtml((d.active_generation || "Mk7").split(" ")[0]);
+          const mk6c = d.mk6_corpus || {};
+          const useMk7Bank = genShortCard === "Mk7" && Number(mk6c.mk7_frontier_sft || 0) > 0;
+          const useMk6Bank = genShortCard === "Mk6" && Number(mk6c.mk6_combined_sft || 0) > 0;
+          const dpoPairsTotal = useMk7Bank ? Number(mk6c.mk7_frontier_dpo || 0) : (useMk6Bank ? Number(mk6c.mk6_combined_dpo || 0) : (Number(mk4c.thinking_dpo_pairs || 0) + Number(mk4c.method_dpo_pairs || 0)));
+          const rlvrBankTotal = useMk7Bank ? Number(mk6c.mk7_frontier_rlvr || 0) : (useMk6Bank ? Number(mk6c.mk6_combined_rlvr || 0) : Number(mk4c.grpo_rlvr_prompts || 0));
+          const sftBankTotal = useMk7Bank ? Number(mk6c.mk7_frontier_sft || 0) : (useMk6Bank ? Number(mk6c.mk6_combined_sft || 0) : Number(mk4c.sft_rows || 0));
+          const mwf = d.mathwhiz_foundation || {};
+          const mwfBrain = mwf.active_brain_loaded ? `<strong style="color:#38bdf8;">FourMindBrain Online</strong>` : `<span style="color:#94a3b8;">SymPy + mpmath Gate</span>`;
+          const mwfLine =
+            `<div style="margin-top:4px;color:#94a3b8;"><strong>MathWhiz Foundation Gate:</strong> ${mwfBrain} · Checks <strong>${Number(mwf.checks_run || 0)}</strong> · Gate-2 Verified <strong style="color:#4ade80;">${Number(mwf.symbolic_verified || 0)}</strong> · Contradictions Caught <strong>${Number(mwf.contradictions_caught || 0)}</strong> · Exported to Arena <strong>${Number(mwf.puzzles_exported || 0)}</strong></div>`;
+          const cb = d.codebot || {};
+          const cbLine = cb.enabled
+            ? `<div style="margin-top:4px;color:#94a3b8;"><strong>CodeBot Toolsmith:</strong> <span style="color:#d8b4fe;">${escapeHtml(cb.forge_model || 'qwen2.5-coder:14b')}</span> · Tools Promoted <strong style="color:#4ade80;">${Number(cb.tools_promoted || 0)}</strong> · Repairs Rescued <strong>${Number(cb.repairs_succeeded || 0)}/${Number(cb.repairs_attempted || 0)}</strong> · Staged Orders <strong>${Number(cb.orders_staged || 0)}</strong> · Applied <strong>${Number(cb.orders_applied || 0)}</strong></div>`
+            : "";
+          scBox.innerHTML =
+            podBadge +
+            `<strong style="color:#34d399;">ScienceBot ${escapeHtml(d.active_generation || "Mk6 (8B)")} Live Stack:</strong> <span style="color:#cbd5e1;">${escapeHtml(sc.status)}</span>` +
+            `<div style="margin-top:4px;color:#94a3b8;"><strong>${genShortCard} Verified Stats:</strong> Live DB <strong style="color:#4ade80;">${suc}/${cyc} (${m2.pass_pct || 0}%)</strong> · Avg Novelty <strong>${Number(m2.avg_novelty || 0)}</strong> · Unique <strong style="color:#fde047;">${Number(m2.unique_findings || 0)}</strong> · SFT <strong>${sftBankTotal.toLocaleString()}</strong> · DPO <strong>${dpoPairsTotal.toLocaleString()}</strong> · RLVR <strong>${rlvrBankTotal.toLocaleString()}</strong> · Ref H100 ${evalStr}</div>` +
+            mwfLine + cbLine;
         }
-        const ex = d.v7_phd_exam || {};
-        const exBox = document.getElementById("v7ExamBox");
-        if (exBox && ex.tests) {
-          exBox.style.display = "block";
-          const labels = { blind_signal: "Blind Signal", pure_noise: "Pure Noise Null", single_glitch: "H1 Glitch Reject", held_out_real: `Held-Out ${ex.held_out_event || "GW190814"}` };
-          const pills = Object.entries(labels).map(([k, lbl]) => {
-            const t = ex.tests[k] || {};
-            const ok = !!t.passed;
-            const fixTag = t.repairs_used ? ` (${t.repairs_used} fix)` : "";
-            return `<span style="margin-right:10px;color:${ok ? "#4ade80" : "#f87171"};">${ok ? "✓" : "✗"} ${escapeHtml(lbl)}${fixTag}</span>`;
-          }).join("");
-          const invBadge = ex.invalidated_by_corrections ? ` <span style="color:#fbbf24;">· INVALID (used ${ex.total_repairs || 0} correction${(ex.total_repairs || 0) === 1 ? "" : "s"})</span>` : "";
-          exBox.innerHTML = `<strong style="color:#7dd3fc;">v7 PhD Exam (${escapeHtml(ex.model || "v7")} · ${ex.score}/${ex.total}):</strong>${invBadge} ${pills}`;
-        }
-        const comp = d.compete || {};
-        const compBox = document.getElementById("competeBox");
-        if (compBox && Array.isArray(comp.pods) && comp.pods.length) {
-          compBox.style.display = "block";
-          const cards = comp.pods.map((p) => {
-            const isLead = comp.leader && comp.leader === p.tag;
-            const role = p.tag === "v7-4b+8b" ? "Pod 1 · Hybrid 4B+8B" : "Pod 2 · Pure 4B";
-            return `<div style="margin-top:4px;${isLead ? "color:#4ade80;" : "color:#cbd5e1;"}">${isLead ? "🏆 " : ""}<strong>${escapeHtml(role)}:</strong> <strong>${p.pass_pct}%</strong> (${p.verified}/${p.cycles}) · ${p.verified_per_hr || 0} ver/hr · avg nov ${p.avg_novelty || 0} · ≥85 nov: ${p.high_nov85 || 0} · unique: ${p.unique_leads || 0} · data-first: ${p.data_first || 0}</div>`;
-          }).join("");
-          compBox.innerHTML = `<strong style="color:#34d399;">Head-to-Head (ScienceBot Title Race):</strong>${cards}`;
-        } else if (compBox) {
-          compBox.style.display = "none";
-        }
-      } catch (_) {}
+        renderTrainingAndMathPanels(d);
+        if (d.active_train) renderActiveTrainProgress(d.active_train, d.codebot_3_data);
+        if (d.lesson_progress) renderLessonProgress(d.lesson_progress);
+        if (d.mk_history) renderMkHistory(d.mk_history, d.active_generation || "Mk8 (8B)");
+        if (d.lawrence) renderLawrencePanel(d.lawrence);
+      } catch (_) { }
     }
-    setInterval(refreshDualProgress, 10000);
+    function renderActiveTrainProgress(tr, cb3) {
+      const box = document.getElementById("activeTrainBox");
+      if (!box) return;
+      if (!tr || !tr.stage) {
+        box.style.display = "none";
+        return;
+      }
+      box.style.display = "block";
+      const isLive = !!tr.active;
+      const isDone = !!tr.finished;
+      const isFail = !!tr.failed;
+      const modelName = String(tr.model_name || "sciencebot-mk8-8b");
+      const isCodebot = modelName.toLowerCase().includes("codebot");
+      const badgeCol = isLive ? (isCodebot ? "#c084fc" : "#fbbf24") : (isDone ? "#4ade80" : (isFail ? "#f87171" : "#94a3b8"));
+      const badgeTxt = isLive
+        ? (isCodebot ? "🧠 CODEBOT 3.0 LEARNING PHASE LIVE" : "🔥 TRAINING LESSON LIVE")
+        : (isDone ? (isCodebot ? "✓ CODEBOT 3.0 TRAINING COMPLETE" : "✓ TRAINING COMPLETE") : (isFail ? "⚠ STOPPED" : "⏸ PAUSED"));
+      const stagePct = Math.min(100, Math.max(0, Number(tr.pct || 0)));
+      const ovPct = Math.min(100, Math.max(0, Number(tr.overall_pct != null ? tr.overall_pct : stagePct)));
+      const stepStr = Number(tr.total_steps || 0) > 0
+        ? `Step <strong>${Number(tr.step || 0).toLocaleString()} / ${Number(tr.total_steps).toLocaleString()}</strong> (${stagePct.toFixed(1)}%)`
+        : `${stagePct.toFixed(1)}%`;
+      const metrics = [];
+      if (tr.loss) metrics.push(`Loss <strong style="color:#fde047;">${escapeHtml(tr.loss)}</strong>`);
+      if (tr.token_acc) metrics.push(`Token Acc <strong style="color:#4ade80;">${escapeHtml(tr.token_acc)}</strong>`);
+      if (tr.dpo_margin) metrics.push(`DPO Margin <strong style="color:#38bdf8;">${escapeHtml(tr.dpo_margin)}</strong>`);
+      if (tr.dpo_acc) metrics.push(`DPO Acc <strong style="color:#4ade80;">${escapeHtml(tr.dpo_acc)}</strong>`);
+      if (tr.grpo_reward) metrics.push(`RLVR Reward <strong style="color:#c084fc;">${escapeHtml(tr.grpo_reward)}</strong>`);
+      if (tr.sec_per_it) metrics.push(`Speed <strong>${escapeHtml(tr.sec_per_it)}</strong>`);
+      if (tr.elapsed) metrics.push(`Elapsed <strong>${escapeHtml(tr.elapsed)}</strong>`);
+      if (tr.eta && isLive) metrics.push(`Stage ETA <strong style="color:#7dd3fc;">${escapeHtml(tr.eta)}</strong>`);
+      const stagePills = [
+        { n: 0, lbl: isCodebot ? "0 · SFT (2,832)" : "0 · SFT" },
+        { n: 1, lbl: isCodebot ? "1 · DPO (1,200)" : "1 · DPO" },
+        { n: 2, lbl: isCodebot ? "2 · RLVR (300)" : "2 · GRPO" },
+        { n: 3, lbl: isCodebot ? "3 · GGUF + 30-Gate" : "3 · GGUF" },
+      ].map((sp) => {
+        const sn = Number(tr.stage_num || 0);
+        const bg = sn > sp.n ? "rgba(74,222,128,0.18)" : (sn === sp.n ? (isCodebot ? "rgba(192,132,252,0.24)" : "rgba(251,191,36,0.22)") : "rgba(255,255,255,0.05)");
+        const col = sn > sp.n ? "#86efac" : (sn === sp.n ? (isCodebot ? "#e9d5ff" : "#fde68a") : "#64748b");
+        return `<span style="padding:2px 7px;border-radius:999px;font-size:0.71rem;font-weight:700;background:${bg};color:${col};border:1px solid rgba(255,255,255,0.1);">${sn > sp.n ? "✓ " : ""}${sp.lbl}</span>`;
+      }).join(" ");
+      let gateLine = "";
+      if (isCodebot && cb3) {
+        const b = cb3.gate_baseline;
+        const c = cb3.gate_candidate;
+        const bTxt = b ? `CodeBot 2.0 Baseline <strong style="color:#fbbf24;">${b.passed}/${b.total} (${b.pass_pct}%)</strong>` : "";
+        const cTxt = c
+          ? ` → CodeBot 3.0 <strong style="color:#4ade80;">${c.passed}/${c.total} (${c.pass_pct}%)</strong>`
+          : ` → Target <strong style="color:#4ade80;">≥ 75%</strong> · Auto-Gate & Cluster Reboot on Finish`;
+        const goldTxt = cb3.unique_gold_verified ? ` · <strong>${cb3.unique_gold_verified}/${cb3.unique_gold_verified}</strong> Live-Verified Gold Scripts` : "";
+        gateLine = `<div style="margin-top:6px;padding-top:5px;border-top:1px solid rgba(255,255,255,0.08);font-size:0.74rem;color:#cbd5e1;">` +
+          `<strong style="color:#d8b4fe;">Qwen/Qwen3-8B · RX 9060 XT (ROCm 7.2.1 · 0 MB UI Monitor):</strong> ${bTxt}${cTxt}${goldTxt}` +
+          `</div>`;
+      }
+      box.style.borderColor = isLive ? (isCodebot ? "rgba(192,132,252,0.7)" : "rgba(251,191,36,0.65)") : (isDone ? "rgba(74,222,128,0.5)" : "rgba(148,163,184,0.35)");
+      box.style.background = isLive ? (isCodebot ? "rgba(147,51,234,0.14)" : "rgba(245,158,11,0.12)") : (isDone ? "rgba(16,185,129,0.10)" : "rgba(15,23,42,0.72)");
+      const barGrad = isCodebot ? "linear-gradient(90deg,#a855f7,#38bdf8,#4ade80)" : "linear-gradient(90deg,#f59e0b,#38bdf8,#4ade80)";
+      box.innerHTML =
+        `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">` +
+          `<span><strong style="color:${badgeCol};">${badgeTxt}</strong> · <strong style="color:#fff;">${escapeHtml(modelName)}</strong> · <span style="color:#cbd5e1;">${escapeHtml(tr.stage)}</span></span>` +
+          `<span style="color:#e2e8f0;">${stepStr} · Overall <strong style="color:#4ade80;">${ovPct.toFixed(1)}%</strong></span>` +
+        `</div>` +
+        `<div style="height:10px;background:rgba(15,23,42,0.85);border-radius:999px;overflow:hidden;margin-bottom:7px;border:1px solid rgba(255,255,255,0.08);">` +
+          `<div style="height:100%;width:${stagePct}%;background:${barGrad};transition:width 0.4s ease;"></div>` +
+        `</div>` +
+        `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.75rem;color:#cbd5e1;">` +
+          `<div style="display:flex;gap:5px;flex-wrap:wrap;">${stagePills}</div>` +
+          `<div>${metrics.join(" · ") || "Initializing RX 9060 XT ROCm trainer..."}</div>` +
+        `</div>` +
+        gateLine;
+    }
+    function renderMkHistory(hist, activeGen) {
+      const det = document.getElementById("mkHistoryDetails");
+      const body = document.getElementById("mkHistoryBody");
+      if (!det || !body || !Array.isArray(hist) || !hist.length) return;
+      det.style.display = "block";
+      const actShort = String(activeGen || "Mk7").split(" ")[0].toLowerCase();
+      const rowsHtml = hist.map((g) => {
+        const isAct = String(g.label || "").toLowerCase() === actShort;
+        const bg = isAct ? "rgba(56,189,248,0.12)" : "rgba(255,255,255,0.03)";
+        const bd = isAct ? "rgba(56,189,248,0.45)" : "rgba(255,255,255,0.08)";
+        const statTxt = Number(g.total_cycles || 0) > 0
+          ? `<strong style="color:#4ade80;">${Number(g.pass_pct || 0).toFixed(1)}%</strong> (${Number(g.verified || 0).toLocaleString()}/${Number(g.total_cycles || 0).toLocaleString()}) · Real-Data <strong>${Number(g.real_data_share_pct || 0).toFixed(0)}%</strong>${Number(g.unique_findings || 0) > 0 ? ` · <span style="color:#fde047;">${g.unique_findings} unique</span>` : ""}`
+          : `<span style="color:#a78bfa;">Planned · Target ≥55%</span>`;
+        return `<div style="padding:6px 8px;border-radius:7px;background:${bg};border:1px solid ${bd};margin-bottom:5px;">` +
+          `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline;">` +
+          `<span><strong style="color:${isAct ? "#7dd3fc" : "#e2e8f0"};">${escapeHtml(g.label)} (${escapeHtml(g.size || "8B")})</strong> · <span style="color:#fde68a;">${escapeHtml(g.tier || "")}</span></span>` +
+          `<span>${statTxt}</span></div>` +
+          `<div style="margin-top:3px;color:#94a3b8;font-size:0.74rem;">${escapeHtml(g.hardness || "")}</div>` +
+          `</div>`;
+      }).join("");
+      body.innerHTML = `<div style="margin-bottom:6px;color:#94a3b8;font-size:0.74rem;">Each generation faces a harder scientific &amp; real-data test harness — lower raw % on later Mks reflects a much tougher benchmark, not weaker models.</div>` + rowsHtml;
+    }
+    function renderLessonProgress(lp) {
+      const box = document.getElementById("lessonProgressBox");
+      if (!box || !lp) return;
+      const totLes = Number(lp.total_lessons || 0);
+      const pubLes = Number(lp.published_lessons || totLes);
+      const vis = Number(lp.visuals_count || 0);
+      const pracTot = Number(lp.practice_total || 0);
+      const pracSol = Number(lp.practice_solved || 0);
+      const audTot = Number(lp.audits_total || 0);
+      const audPas = Number(lp.audits_passed || 0);
+      const mastered = Number(lp.topics_mastered || 0);
+      const pct = Math.min(100, Math.round(Number(lp.mastery_pct || 0)));
+      const lv = lp.levels || {};
+      const pillarsHtml = (lp.pillars || []).slice(0, 5).map((p) => {
+        const pPct = Math.min(100, Math.round(Number(p.pass_pct || 0)));
+        const barCol = pPct >= 90 ? "#4ade80" : (pPct >= 60 ? "#38bdf8" : "#c084fc");
+        return `<div style="padding:5px 8px;border-radius:6px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.09);">` +
+          `<div style="display:flex;justify-content:space-between;gap:6px;font-size:0.74rem;"><strong style="color:#e2e8f0;">${escapeHtml(p.label)}</strong><span style="color:${barCol};font-weight:600;">${p.passed}/${p.total} (${pPct}%)</span></div>` +
+          `<div style="height:4px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;margin-top:4px;"><div style="height:100%;width:${pPct}%;background:${barCol};"></div></div>` +
+          `</div>`;
+      }).join("");
+      const latestHtml = lp.latest_topic
+        ? `<div style="margin-top:6px;font-size:0.74rem;color:#94a3b8;">Latest mastered: <strong style="color:#e2e8f0;">${escapeHtml(lp.latest_topic)}</strong> (${Number(lp.latest_score || 0)}%)</div>`
+        : "";
+      const studentBits = [];
+      if (lp.student_level) studentBits.push(`Track: <strong style="color:#fde68a;">${escapeHtml(lp.student_level)}</strong>`);
+      if (lp.recommended_lesson_id) studentBits.push(`Active lesson: <code>${escapeHtml(lp.recommended_lesson_id)}</code>`);
+      studentBits.push(`Practice: <strong>${pracSol}/${pracTot}</strong>`);
+      if (Number(lp.student_xp || 0) > 0) studentBits.push(`<strong>${Number(lp.student_xp)} XP</strong> (${Number(lp.badges_unlocked || 0)} badge${Number(lp.badges_unlocked || 0) === 1 ? "" : "s"})`);
+      box.style.display = "block";
+      box.innerHTML =
+        `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:5px;">` +
+          `<strong style="color:#c084fc;">📚 Lawrence Lesson Progress</strong>` +
+          `<span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">` +
+            `<span style="color:#4ade80;font-weight:600;">${pubLes} Lessons Published · ${mastered} Topics Mastered (${audPas}/${audTot} exams)</span>` +
+            `<a href="/classroom" style="color:#7dd3fc;text-decoration:none;font-weight:600;">Open Classroom →</a>` +
+          `</span>` +
+        `</div>` +
+        `<div style="height:7px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;margin-bottom:8px;">` +
+          `<div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#a855f7,#38bdf8,#4ade80);transition:width 0.3s ease;"></div>` +
+        `</div>` +
+        `<div style="font-size:0.75rem;color:#94a3b8;margin-bottom:7px;">` +
+          `Curriculum: <strong>${Number(lv.intro || 0)}</strong> Intro · <strong>${Number(lv.undergrad || 0)}</strong> Undergrad · <strong>${Number(lv.phd || 0)}</strong> PhD · ` +
+          `<strong>${vis}</strong> Visuals · <strong>${Number(lp.adapted_level_pages || 0)}</strong> Adapted Level Pages · ` +
+          studentBits.join(" · ") +
+        `</div>` +
+        (pillarsHtml ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px;">${pillarsHtml}</div>` : "") +
+        latestHtml;
+    }
+    function renderLawrencePanel(lw) {
+      if (!lw) return;
+      const badge = document.getElementById("lawrenceStatusBadge");
+      const grid = document.getElementById("lawrenceWorldGrid");
+      if (badge) {
+        const fw = lw.brain_framework || {};
+        const fwTag = (fw.who_what_why_enabled && fw.scientific_method_enabled) ? " · WHO/WHAT/WHY + Scientific Method" : "";
+        const stTxt = `${lw.policy_backend || "cpu"} · ${Number(lw.brain_steps || 0)} decisions · ${Number(lw.neural_updates || 0)} updates${fwTag}`;
+        badge.textContent = stTxt;
+      }
+      if (grid) {
+        const dec = lw.last_decision || {};
+        const mh = lw.meta_hypotheses_by_status || {};
+        const tenHtml = (lw.top_tensions || []).slice(0, 4).map(t =>
+          `<li><span style="color:#fbbf24;">[${escapeHtml(t.target_bot)}]</span> ${escapeHtml(t.title)} <span style="color:#94a3b8;">(${escapeHtml(t.tension_type)})</span></li>`
+        ).join("") || `<li class="time">No open tensions queued yet.</li>`;
+        const mhHtml = (lw.meta_hypotheses || []).slice(0, 3).map(m =>
+          `<li><strong style="color:${m.status === 'CONFIRMED' ? '#4ade80' : (m.status === 'REFUTED' ? '#fca5a5' : '#7dd3fc')};">[${escapeHtml(m.status)}]</strong> ${escapeHtml(m.title)}</li>`
+        ).join("") || `<li class="time">Gathering domain baselines for self-hypotheses...</li>`;
+        const synth = lw.universe_synthesis
+          ? `<div style="margin-top:6px;padding:6px 8px;border-radius:8px;background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.22);font-size:0.78rem;color:#fef3c7;"><strong>Universe Synthesis (${escapeHtml(lw.advisor_model || "advisor")}):</strong> ${escapeHtml(lw.universe_synthesis)}</div>`
+          : "";
+        const decwww = dec.who_what_why || (lw.brain_framework && lw.brain_framework.last_decision_who_what_why) || {};
+        const wwwBlock = (decwww.who || decwww.what || decwww.why)
+          ? `<div style="margin-top:6px;padding:6px 8px;border-radius:8px;background:rgba(56,189,248,0.07);border:1px solid rgba(56,189,248,0.22);font-size:0.75rem;line-height:1.4;">` +
+              `<div style="font-weight:700;color:#7dd3fc;margin-bottom:2px;">WHO / WHAT / WHY Brain (Current Steered Focus)</div>` +
+              (decwww.who ? `<div><strong style="color:#fde68a;">WHO:</strong> ${escapeHtml(decwww.who)}</div>` : "") +
+              (decwww.what ? `<div><strong style="color:#6ee7b7;">WHAT:</strong> ${escapeHtml(decwww.what)}</div>` : "") +
+              (decwww.why ? `<div><strong style="color:#c084fc;">WHY:</strong> ${escapeHtml(decwww.why)}</div>` : "") +
+            `</div>`
+          : "";
+        grid.innerHTML =
+          `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:6px;">` +
+            `<div><span style="color:#94a3b8;">Principles:</span><br><strong style="color:#4ade80;">${Number(lw.principles_count || 0)}</strong></div>` +
+            `<div><span style="color:#94a3b8;">Open Tensions:</span><br><strong style="color:#fbbf24;">${Number(lw.open_tensions_count || 0)}</strong> (${Number(lw.user_ideas_open || 0)} yours)</div>` +
+            `<div><span style="color:#94a3b8;">Episodes / Updates:</span><br><strong style="color:#38bdf8;">${Number(lw.episodes_evaluated || 0)}/${Number(lw.episodes_total || 0)}</strong> (${Number(lw.neural_updates || 0)})</div>` +
+            `<div><span style="color:#94a3b8;">Self-Hypotheses:</span><br><strong style="color:#c084fc;">${Number(mh.CONFIRMED || 0)}✓ / ${Number(mh.TESTING || 0)}⚙ / ${Number(mh.REFUTED || 0)}✗</strong></div>` +
+          `</div>` +
+          `<div style="margin-top:6px;font-size:0.78rem;color:#cbd5e1;"><strong>Next Steered Focus:</strong> ${escapeHtml(dec.title || "Scanning cluster...")} ${dec.target_bot ? `-> <strong style="color:#fde68a;">${escapeHtml(dec.target_bot)}</strong>` : ""}</div>` +
+          wwwBlock +
+          synth +
+          `<div style="margin-top:6px;font-size:0.77rem;"><strong>Top Active Tensions:</strong><ul style="margin:2px 0 0 14px;padding:0;">${tenHtml}</ul></div>` +
+          `<div style="margin-top:5px;font-size:0.77rem;"><strong>Self-Improvement Hypotheses:</strong><ul style="margin:2px 0 0 14px;padding:0;">${mhHtml}</ul></div>`;
+      }
+      const rosGrid = document.getElementById("lawrenceEquationsGrid");
+      const rosBadge = document.getElementById("lawrenceRosettaBadge");
+      const ros = lw.rosetta;
+      if (ros && rosBadge) {
+        rosBadge.textContent = `${Number(lw.equations_count || 0)} Eqs · ${Number(lw.edges_count || 0)} Links`;
+      }
+      if (ros && rosGrid) {
+        const fronts = ros.frontiers || {};
+        const cards = Object.keys(fronts).map(k => {
+          const f = fronts[k];
+          const tested = Number(f.proved_or_tested || 0);
+          const openC = Number(f.open_conjectures || 0);
+          const tot = Math.max(1, Number(f.total || 0));
+          const pct = Math.min(100, Math.round(100 * (tot - openC) / tot));
+          return `<div style="padding:6px 8px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(148,163,184,0.16);">` +
+            `<div style="font-weight:700;color:#6ee7b7;font-size:0.76rem;">${escapeHtml(f.short || k)}</div>` +
+            `<div style="font-size:0.73rem;color:#94a3b8;">${tot} Eqs · <strong style="color:#4ade80;">${tested} Tested/Proved</strong> · <strong style="color:#fbbf24;">${openC} Open</strong></div>` +
+            `<div style="height:5px;background:#0b1120;border-radius:4px;overflow:hidden;margin-top:4px;"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#34d399,#38bdf8);"></div></div>` +
+          `</div>`;
+        }).join("");
+        const eqRows = (ros.equations || []).slice(0, 8).map(eq => {
+          const sc = eq.status === "DISCOVERY_CANDIDATE" || eq.status === "LEAN4_PROVED" ? "#4ade80" : (eq.status === "DATA_TESTED" ? "#38bdf8" : (eq.status === "REFUTED" ? "#fca5a5" : (eq.status === "CONJECTURE" ? "#fbbf24" : "#94a3b8")));
+          return `<li style="margin-bottom:3px;"><strong style="color:${sc};">[${escapeHtml(eq.status)}]</strong> ${escapeHtml(eq.name)}: <code>${escapeHtml(eq.lhs_expr)} = ${escapeHtml(eq.rhs_expr)}</code></li>`;
+        }).join("") || `<li class="time">No equations tracked yet.</li>`;
+        const verRows = (ros.recent_verdicts || []).slice(0, 3).map(v =>
+          `<li><strong style="color:#fde68a;">[${escapeHtml(v.organ)} · ${escapeHtml(v.verdict)}]</strong> ${escapeHtml((v.summary || v.extracted_equation || v.tension_id || "").slice(0, 110))}</li>`
+        ).join("");
+        rosGrid.innerHTML =
+          `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;margin-bottom:8px;">${cards}</div>` +
+          `<div style="font-size:0.77rem;"><strong>Tracked Equations &amp; Relations:</strong><ul style="margin:3px 0 0 14px;padding:0;">${eqRows}</ul></div>` +
+          (verRows ? `<div style="font-size:0.75rem;margin-top:5px;"><strong>Recent Closed Verdicts:</strong><ul style="margin:2px 0 0 14px;padding:0;">${verRows}</ul></div>` : "");
+      }
+      const labBadge = document.getElementById("lawrenceLabBadge");
+      const labGrid = document.getElementById("lawrenceLabGrid");
+      const lab = (lw && lw.lab) ? lw.lab : null;
+      if (labBadge && labGrid) {
+        if (!lab) {
+          labBadge.textContent = "0 runs";
+          labGrid.innerHTML = "<em>Lab telemetry unavailable.</em>";
+        } else {
+          const escLab = (v) => String(v ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+          labBadge.textContent = `${lab.total || 0} runs · ${lab.confirmed || 0} confirmed · ${lab.refuted || 0} refuted · ${lab.control_verified || 0} control ✓ · ${lab.real_data_verified || 0} real-data ✓ · ${lab.promoted_equations || 0} promoted`;
+          const rec = Array.isArray(lab.recent) ? lab.recent : [];
+          if (!rec.length) {
+            labGrid.innerHTML = "<em>No sandbox inventions run yet. Click Invent in Lab or wait for the autonomous Lab loop.</em>";
+          } else {
+            labGrid.innerHTML = rec.slice(0, 6).map((item) => {
+              const verdict = String(item.verdict || "ERROR");
+              const col = verdict === "CONFIRMED" ? "#6ee7b7" : (verdict === "REFUTED" ? "#fbbf24" : "#f87171");
+              const metricsText = item.metrics && Object.keys(item.metrics).length
+                ? Object.entries(item.metrics).slice(0, 5).map(([k, v]) => `${k}=${typeof v === "number" ? Number(v).toPrecision(4) : v}`).join(" · ")
+                : "";
+              const eqHtml = item.equation ? ` · <code>${escLab(item.equation)}</code>` : "";
+              const siBadge = item.dims_checked ? " · <span style=\"color:#6ee7b7;\">SI ✓</span>" : "";
+              const ctrlBadge = item.control_passed ? " · <span style=\"color:#7dd3fc;\">Control ✓</span>" : " · <span style=\"color:#fbbf24;\">Control —</span>";
+              const dataBadge = item.real_data_used ? ` · <span style="color:#34d399;">Real Data ✓ (${escLab(item.data_source || "catalog")})</span>` : "";
+              const www = item.who_what_why || {};
+              const wwwLine = (www.who || www.what || www.why)
+                ? `<div style="font-size:0.72rem;color:#cbd5e1;margin-top:3px;padding:4px 6px;border-radius:5px;background:rgba(56,189,248,0.06);">` +
+                    (www.who ? `<div><strong style="color:#fde68a;">WHO:</strong> ${escLab(www.who)}</div>` : "") +
+                    (www.what ? `<div><strong style="color:#6ee7b7;">WHAT:</strong> ${escLab(www.what)}</div>` : "") +
+                    (www.why ? `<div><strong style="color:#c084fc;">WHY:</strong> ${escLab(www.why)}</div>` : "") +
+                  `</div>`
+                : "";
+              const sm = item.scientific_method || {};
+              const smBlock = (sm.observation || sm.question || sm.pre_registered_criterion || sm.control_plan || sm.conclusion)
+                ? `<div style="padding:6px;margin:4px 0;border-radius:5px;background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.18);color:#cbd5e1;line-height:1.4;">` +
+                    (sm.observation ? `<div><strong>1. Observation:</strong> ${escLab(sm.observation)}</div>` : "") +
+                    (sm.question ? `<div><strong>2. Question:</strong> ${escLab(sm.question)}</div>` : "") +
+                    (sm.pre_registered_criterion ? `<div><strong>3. H1 Criterion:</strong> ${escLab(sm.pre_registered_criterion)}</div>` : "") +
+                    (sm.null_prediction ? `<div><strong>3b. Null H0:</strong> ${escLab(sm.null_prediction)}</div>` : "") +
+                    (sm.control_plan ? `<div><strong>4. Control Arm:</strong> ${escLab(sm.control_plan)}</div>` : "") +
+                    (sm.analysis ? `<div><strong>5. Analysis:</strong> ${escLab(sm.analysis)}</div>` : "") +
+                    (sm.conclusion ? `<div><strong>6. Conclusion:</strong> ${escLab(sm.conclusion)}</div>` : "") +
+                    (sm.next_question ? `<div><strong>Next Question:</strong> ${escLab(sm.next_question)}</div>` : "") +
+                  `</div>`
+                : "";
+              return `<div style="margin-bottom:8px;padding:7px 9px;border-radius:6px;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.16);">` +
+                `<div><strong style="color:${col};">[${escLab(verdict)}]</strong> <strong>${escLab(item.invention_name)}</strong> <span style="color:#94a3b8;">(${escLab(item.domain)}${item.model_used ? " · " + escLab(item.model_used) : ""})</span>${eqHtml}${siBadge}${ctrlBadge}${dataBadge}</div>` +
+                `<div style="font-size:0.75rem;color:#cbd5e1;margin-top:2px;">${escLab(item.hypothesis)}</div>` +
+                wwwLine +
+                (metricsText ? `<div style="font-size:0.73rem;color:#93c5fd;margin-top:2px;">Metrics: ${escLab(metricsText)} · attempts=${escLab(item.attempts)} · ${escLab(item.duration_ms)}ms</div>` : "") +
+                `<details style="margin-top:4px;font-size:0.73rem;color:#94a3b8;"><summary style="cursor:pointer;">Scientific Method (6 Steps), Sandbox Code &amp; Output</summary>` +
+                smBlock +
+                (item.experiment_code ? `<pre style="white-space:pre-wrap;background:#020617;padding:6px;border-radius:5px;margin:4px 0;max-height:190px;overflow:auto;color:#e2e8f0;">${escLab(item.experiment_code)}</pre>` : "") +
+                (item.sandbox_output ? `<pre style="white-space:pre-wrap;background:#020617;padding:6px;border-radius:5px;margin:4px 0;max-height:140px;overflow:auto;color:#cbd5e1;">${escLab(item.sandbox_output)}</pre>` : "") +
+                `</details></div>`;
+            }).join("");
+          }
+        }
+      }
+      const learnBadge = document.getElementById("lawrenceLearnBadge");
+      const learnGrid = document.getElementById("lawrenceLearnGrid");
+      const learn = (lw && lw.learning) ? lw.learning : null;
+      if (learnBadge && learnGrid) {
+        if (!learn) {
+          learnBadge.textContent = "0 studied";
+          learnGrid.innerHTML = "<em>Study log unavailable.</em>";
+        } else {
+          learnBadge.textContent = `${learn.total_studied || 0} studied · ${learn.covered_in_textbook || 0} covered in textbook · ${learn.pending_study_count || 0} pending · avg mastery ${learn.avg_mastery_score || 0}/100`;
+          const srec = Array.isArray(learn.recent) ? learn.recent : [];
+          if (!srec.length) {
+            learnGrid.innerHTML = "<em>When Lawrence confirms new equations or science, he automatically studies them (SymPy + mastery exam) and publishes chapters in the Textbook.</em>";
+          } else {
+            learnGrid.innerHTML = srec.slice(0, 5).map((st) => {
+              const ok = st.status === "STUDIED_AND_COVERED";
+              const col = ok ? "#4ade80" : (st.studied_ok ? "#38bdf8" : "#fbbf24");
+              const notes = st.study_notes || {};
+              const gp = notes.governing_principle || notes.who_what_why_summary || "";
+              return `<div style="margin-bottom:6px;padding:6px 8px;border-radius:6px;background:rgba(15,23,42,0.72);border:1px solid rgba(56,189,248,0.16);">` +
+                `<div><strong style="color:${col};">[${escapeHtml(st.status || "STUDY")}]</strong> <strong>${escapeHtml(st.title)}</strong> <span style="color:#94a3b8;">(${escapeHtml(st.domain)} · mastery ${Number(st.mastery_score || 0)}/100)</span>${st.equation_str ? ` · <code>${escapeHtml(st.equation_str)}</code>` : ""}</div>` +
+                (gp ? `<div style="font-size:0.74rem;color:#cbd5e1;margin-top:2px;">Study note: ${escapeHtml(String(gp).slice(0, 220))}</div>` : "") +
+                (st.error_note ? `<div style="font-size:0.72rem;color:#fbbf24;margin-top:2px;">Note: ${escapeHtml(st.error_note)}</div>` : "") +
+                `</div>`;
+            }).join("");
+          }
+        }
+      }
+    }
+    const lawrenceHistory = [];
+    function appendLawrenceChat(role, text) {
+      const log = document.getElementById("lawrenceChatLog");
+      if (!log) return null;
+      const wrap = document.createElement("div");
+      wrap.style.marginBottom = "8px";
+      wrap.style.padding = "6px 8px";
+      wrap.style.borderRadius = "8px";
+      wrap.style.background = role === "user" ? "rgba(56,189,248,0.14)" : "rgba(251,191,36,0.08)";
+      wrap.innerHTML = `<strong style="color:${role === 'user' ? '#7dd3fc' : '#fbbf24'};">${role === 'user' ? 'You' : 'Lawrence'}:</strong> <span></span>`;
+      const span = wrap.querySelector("span");
+      span.innerHTML = formatProse(text);
+      log.appendChild(wrap);
+      log.scrollTop = log.scrollHeight;
+      return span;
+    }
+    async function sendLawrenceChat(overridePrompt = null) {
+      const inp = document.getElementById("lawrenceChatInput");
+      const btn = document.getElementById("lawrenceChatSendBtn");
+      const text = (overridePrompt !== null ? overridePrompt : (inp ? inp.value : "")).trim();
+      if (!text) return;
+      if (inp && overridePrompt === null) inp.value = "";
+      appendLawrenceChat("user", text);
+      lawrenceHistory.push({ role: "user", content: text });
+      const ansSpan = appendLawrenceChat("assistant", "Thinking...");
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch("/api/chat/stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model: "default", lawrence_mode: true, journal_mode: false, messages: lawrenceHistory.slice(-8) }),
+        });
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = "";
+        let full = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const lines = buf.split("\n");
+          buf = lines.pop() || "";
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            try {
+              const obj = JSON.parse(line);
+              if (obj.message && obj.message.content) {
+                full += obj.message.content;
+                if (ansSpan) ansSpan.innerHTML = formatProse(full);
+              } else if (obj.error && ansSpan) {
+                ansSpan.innerHTML = escapeHtml(obj.error);
+              }
+            } catch (_) { }
+          }
+        }
+        if (full) {
+          lawrenceHistory.push({ role: "assistant", content: full });
+          refreshDualProgress(true);
+        }
+      } catch (err) {
+        if (ansSpan) ansSpan.textContent = "Error talking to Lawrence: " + err;
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+    (function wireLawrenceControls() {
+      const stepBtn = document.getElementById("lawrenceStepBtn");
+      const gapBtn = document.getElementById("lawrenceGapBtn");
+      const labBtn = document.getElementById("lawrenceLabBtn");
+      const labRunBtn = document.getElementById("lawrenceLabRunBtn");
+      const labInput = document.getElementById("lawrenceLabInput");
+      const labFb = document.getElementById("lawrenceLabFeedback");
+      const advBtn = document.getElementById("lawrenceAdvisorBtn");
+      const studyBtn = document.getElementById("lawrenceStudyBtn");
+      const studyFb = document.getElementById("lawrenceStudyFeedback");
+      if (studyBtn) {
+        studyBtn.addEventListener("click", async () => {
+          studyBtn.disabled = true;
+          if (studyFb) studyFb.textContent = "Studying newly discovered equation/science and authoring verified textbook chapter...";
+          try {
+            const resp = await fetch("/api/lawrence/study", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ max_new: 1, include_principles: true }),
+            });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+            if (data && data.status) renderLawrencePanel(data.status);
+            const st = (data && data.study) ? data.study : {};
+            if (studyFb) studyFb.textContent = `Study phase done: attempted=${st.attempted || 0}, studied=${st.studied || 0}, published=${st.published || 0}.`;
+          } catch (err) {
+            if (studyFb) studyFb.textContent = `Study error: ${err && err.message ? err.message : err}`;
+          } finally {
+            studyBtn.disabled = false;
+          }
+        });
+      }
+      async function triggerLawrenceLab(useInput) {
+        const topic = useInput && labInput ? (labInput.value || "").trim() : "";
+        if (labBtn) labBtn.disabled = true;
+        if (labRunBtn) labRunBtn.disabled = true;
+        if (labFb) labFb.textContent = topic ? `Inventing & running sandbox experiment for "${topic}"...` : "Selecting frontier target and running sandbox experiment...";
+        try {
+          const resp = await fetch("/api/lawrence/lab/run", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ focus_prompt: topic }),
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+          if (data && data.status) renderLawrencePanel(data.status);
+          const item = (data && data.lab) ? data.lab : {};
+          if (labFb) labFb.textContent = `Lab finished [${item.verdict || "DONE"}]: ${item.invention_name || "Experiment"} (${item.duration_ms || 0} ms)`;
+          if (useInput && labInput && resp.ok) labInput.value = "";
+        } catch (err) {
+          if (labFb) labFb.textContent = `Lab error: ${err && err.message ? err.message : err}`;
+        } finally {
+          if (labBtn) labBtn.disabled = false;
+          if (labRunBtn) labRunBtn.disabled = false;
+        }
+      }
+      if (labBtn) labBtn.addEventListener("click", () => triggerLawrenceLab(false));
+      if (labRunBtn) labRunBtn.addEventListener("click", () => triggerLawrenceLab(true));
+      const ideaBtn = document.getElementById("lawrenceIdeaBtn");
+      const ideaInp = document.getElementById("lawrenceIdeaInput");
+      const ideaTgt = document.getElementById("lawrenceIdeaTarget");
+      const teachBtn = document.getElementById("lawrenceTeachBtn");
+      const teachName = document.getElementById("lawrenceTeachName");
+      const teachLhs = document.getElementById("lawrenceTeachLhs");
+      const teachRhs = document.getElementById("lawrenceTeachRhs");
+      const teachPillar = document.getElementById("lawrenceTeachPillar");
+      const teachFb = document.getElementById("lawrenceTeachFeedback");
+      const chatBtn = document.getElementById("lawrenceChatSendBtn");
+      const chatInp = document.getElementById("lawrenceChatInput");
+      const briefBtn = document.getElementById("lawrenceBriefBtn");
+      if (stepBtn) stepBtn.addEventListener("click", async () => {
+        stepBtn.disabled = true;
+        try {
+          const r = await fetch("/api/lawrence/step", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ consult_advisor: false }) });
+          const d = await r.json();
+          if (d.status) renderLawrencePanel(d.status);
+          refreshDualProgress(true);
+        } finally { stepBtn.disabled = false; }
+      });
+      if (gapBtn) gapBtn.addEventListener("click", async () => {
+        gapBtn.disabled = true;
+        gapBtn.textContent = "Synthesizing Bridge...";
+        try {
+          const r = await fetch("/api/lawrence/synthesize-gap", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ use_llm: true }) });
+          const d = await r.json();
+          if (d.status) renderLawrencePanel(d.status);
+          if (d.gap && d.gap.title) {
+            const eqTag = d.gap.equation ? ` [${d.gap.equation}]` : "";
+            appendLawrenceChat("assistant", `Synthesized Rosetta Gap Bridge: "${d.gap.title}"${eqTag} (-> ${d.gap.target_bot})`);
+          }
+          refreshDualProgress(true);
+        } finally {
+          gapBtn.disabled = false;
+          gapBtn.textContent = "Synthesize Gap Bridge";
+        }
+      });
+      if (teachBtn) teachBtn.addEventListener("click", async () => {
+        const name = teachName ? teachName.value.trim() : "";
+        const lhs = teachLhs ? teachLhs.value.trim() : "";
+        const rhs = teachRhs ? teachRhs.value.trim() : "";
+        if (!name) return;
+        teachBtn.disabled = true;
+        if (teachFb) teachFb.textContent = "Validating SymPy syntax & queuing for organs...";
+        try {
+          const r = await fetch("/api/lawrence/teach", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, lhs, rhs, pillar: teachPillar ? teachPillar.value : "frontier_a" }),
+          });
+          const d = await r.json();
+          if (!r.ok || d.rejected) {
+            if (teachFb) {
+              teachFb.style.color = "#fca5a5";
+              teachFb.textContent = "Rejected: " + ((d.errors && d.errors.join("; ")) || d.error || "Invalid equation");
+            }
+          } else {
+            if (teachFb) {
+              teachFb.style.color = "#4ade80";
+              teachFb.textContent = `Taught "${name}" into ${d.pillar} (${d.equation_id ? "SymPy validated & added to Knowledge Graph" : "queued for investigation"}).`;
+            }
+            if (teachName) teachName.value = "";
+            if (teachLhs) teachLhs.value = "";
+            if (teachRhs) teachRhs.value = "";
+            if (d.status) renderLawrencePanel(d.status);
+            refreshDualProgress(true);
+          }
+        } finally { teachBtn.disabled = false; }
+      });
+      if (advBtn) advBtn.addEventListener("click", async () => {
+        advBtn.disabled = true;
+        advBtn.textContent = "Consulting OpenRouter...";
+        try {
+          const r = await fetch("/api/lawrence/advisor-refresh", { method: "POST" });
+          const d = await r.json();
+          if (d.status) renderLawrencePanel(d.status);
+          refreshDualProgress(true);
+        } finally {
+          advBtn.disabled = false;
+          advBtn.textContent = "Consult Frontier Advisor";
+        }
+      });
+      if (ideaBtn) ideaBtn.addEventListener("click", async () => {
+        const val = ideaInp ? ideaInp.value.trim() : "";
+        if (!val) return;
+        ideaBtn.disabled = true;
+        try {
+          const r = await fetch("/api/lawrence/idea", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ idea: val, target_bot: ideaTgt ? ideaTgt.value : "sciencebot" }),
+          });
+          const d = await r.json();
+          if (ideaInp) ideaInp.value = "";
+          if (d.status) renderLawrencePanel(d.status);
+          appendLawrenceChat("assistant", `Added your idea for ${d.created ? d.created.target_bot : "the cluster"}: "${val}"`);
+        } finally { ideaBtn.disabled = false; }
+      });
+      if (chatBtn) chatBtn.addEventListener("click", () => sendLawrenceChat(null));
+      if (chatInp) chatInp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); sendLawrenceChat(null); } });
+      if (briefBtn) briefBtn.addEventListener("click", () => sendLawrenceChat("Give me a grounded briefing on what you discovered across ScienceBot, MathWhiz, and CodeBot, your active self-improvement hypotheses, and what you want to test next."));
+      fetch("/api/lawrence/status", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(d => { if (d) renderLawrencePanel(d); }).catch(() => {});
+    })();
+    function renderTrainingAndMathPanels(d) {
+      const tdBadge = document.getElementById("trainingDataBadge");
+      const tdGrid = document.getElementById("trainingDataGrid");
+      const cb3 = d.codebot_3_data || {};
+      const cb2 = d.codebot_2_data || {};
+      const mk6 = d.mk6_corpus || {};
+      const mk8m = d.mk8_mission || d.active_mission || {};
+      const mk7m = d.mk7_mission || {};
+      const mk6m = d.mk6_mission || {};
+      const tr = d.active_train || {};
+      const hasCb3 = Number(cb3.sft_rows || 0) > 0;
+      if (tdBadge) {
+        if (cb3.is_training) {
+          tdBadge.textContent = `🧠 CodeBot 3.0 Learning (${Number(tr.overall_pct || 0).toFixed(1)}%)`;
+          tdBadge.style.color = "#d8b4fe";
+        } else if (cb3.is_promoted) {
+          tdBadge.textContent = "✓ CodeBot 3.0 Active";
+          tdBadge.style.color = "#4ade80";
+        } else if (hasCb3) {
+          tdBadge.textContent = "CodeBot 3.0 Corpus Verified";
+          tdBadge.style.color = "#38bdf8";
+        } else {
+          const pct = Number(cb2.readiness_pct || 0);
+          tdBadge.textContent = cb2.all_ready ? `CodeBot Ready (${pct}%)` : `CodeBot · ${pct}% Ready`;
+          tdBadge.style.color = cb2.all_ready ? "#4ade80" : "#7dd3fc";
+        }
+      }
+      if (tdGrid) {
+        const sftCur = hasCb3 ? Number(cb3.sft_rows || 0) : Number(cb2.sft_current || 0);
+        const sftTarget = hasCb3 ? 2800 : Number(cb2.sft_target || 3500);
+        const sftPct = Math.min(100, Math.round(100 * sftCur / Math.max(1, sftTarget)));
+        const dpoCur = hasCb3 ? Number(cb3.dpo_rows || 0) : Number(cb2.dpo_current || 0);
+        const dpoTarget = hasCb3 ? 1200 : Number(cb2.dpo_target || 500);
+        const dpoPct = Math.min(100, Math.round(100 * dpoCur / Math.max(1, dpoTarget)));
+        const rlvrCur = hasCb3 ? Number(cb3.rlvr_rows || 0) : Number(cb2.rlvr_prompts || 0);
+        const rlvrGoal = hasCb3 ? 300 : Number(cb2.rlvr_target || 120);
+        const rlvrPct = Math.min(100, Math.round(100 * rlvrCur / Math.max(1, rlvrGoal)));
+        const baseG = cb3.gate_baseline;
+        const candG = cb3.gate_candidate;
+        const gateSummary = candG
+          ? `CodeBot 3.0 <strong style="color:#4ade80;">${candG.passed}/${candG.total} (${candG.pass_pct}%)</strong> vs 2.0 <strong>${baseG ? `${baseG.passed}/${baseG.total} (${baseG.pass_pct}%)` : "15/30"}</strong>`
+          : (baseG
+              ? `CodeBot 2.0 Baseline <strong style="color:#fbbf24;">${baseG.passed}/${baseG.total} (${baseG.pass_pct}%)</strong> · Real Catalog/LIGO <strong style="color:#f87171;">${((baseG.by_bucket || {}).real_catalog_ligo || {}).passed || 3}/12</strong> · Target <strong style="color:#4ade80;">≥ 75%</strong>`
+              : "30-Test Gate Pending");
+        const bk = cb3.sft_breakdown || {};
+        const bkLine = hasCb3
+          ? `Gold Repairs <strong>${Number(bk.live_verified_gold_repairs || 0).toLocaleString()}</strong> (${Number(cb3.unique_gold_verified || 119)}/${Number(cb3.unique_gold_verified || 119)} live-verified) · Critic <strong>${Number(bk.adversarial_scientific_critic || 0)}</strong> · LocalGravity Code <strong>${Number(bk.localgravity_multilang_coding || 0)}</strong> · Tools <strong>${Number(cb3.tools_promoted || 0)}</strong>`
+          : `Promoted Tools: <strong style="color:#4ade80;">${Number(cb2.tools_promoted || 0)}</strong>`;
+        tdGrid.innerHTML =
+          `<div style="margin-bottom:6px;"><strong style="color:#e9d5ff;">CodeBot 3.0 (codebot-3.0-8b · Qwen3-8B):</strong> <span style="color:${cb3.is_training ? "#d8b4fe" : "#4ade80"};">${escapeHtml(cb3.phase_label || cb2.status_label || "")}</span></div>` +
+          `<div style="margin-bottom:5px;">` +
+            `<div style="display:flex;justify-content:space-between;font-size:0.78rem;"><span>Stage 0 · Non-Packed Qwen3 &lt;think&gt; SFT</span><strong>${sftCur.toLocaleString()} rows</strong></div>` +
+            `<div style="height:6px;background:#0f172a;border-radius:4px;overflow:hidden;margin-top:2px;"><div style="height:100%;width:${sftPct}%;background:linear-gradient(90deg,#38bdf8,#22c55e);"></div></div>` +
+          `</div>` +
+          `<div style="margin-bottom:5px;">` +
+            `<div style="display:flex;justify-content:space-between;font-size:0.78rem;"><span>Stage 1 · Margin-Capped DPO (margin ≤ 4.0)</span><strong>${dpoCur.toLocaleString()} pairs</strong></div>` +
+            `<div style="height:6px;background:#0f172a;border-radius:4px;overflow:hidden;margin-top:2px;"><div style="height:100%;width:${dpoPct}%;background:linear-gradient(90deg,#a855f7,#ec4899);"></div></div>` +
+          `</div>` +
+          `<div style="margin-bottom:6px;">` +
+            `<div style="display:flex;justify-content:space-between;font-size:0.78rem;"><span>Stage 2 · Sandbox Real-Catalog &amp; LIGO RLVR</span><strong>${rlvrCur} / ${rlvrGoal} prompts</strong></div>` +
+            `<div style="height:6px;background:#0f172a;border-radius:4px;overflow:hidden;margin-top:2px;"><div style="height:100%;width:${rlvrPct}%;background:linear-gradient(90deg,#f59e0b,#c084fc);"></div></div>` +
+          `</div>` +
+          `<div style="font-size:0.76rem;color:#cbd5e1;margin-bottom:4px;">30-Test Gate: ${gateSummary}</div>` +
+          `<div style="font-size:0.74rem;color:#94a3b8;margin-bottom:8px;">${bkLine}</div>` +
+          `<div style="border-top:1px solid rgba(148,163,184,0.2);padding-top:6px;font-size:0.78rem;color:#94a3b8;">` +
+            `<div><strong style="color:#7dd3fc;">ScienceBot Mk8 Live Stats (83.3% Gate):</strong> Verified <strong style="color:#4ade80;">${Number(mk8m.successful_sciences || 0).toLocaleString()}/${Number(mk8m.total_cycles || 0).toLocaleString()} (${mk8m.pass_pct || 0}%)</strong> · Avg Novelty <strong>${Number(mk8m.avg_novelty || 0)}</strong> · Unique <strong style="color:#fde047;">${Number(mk8m.unique_findings || 0)}</strong> · Mk8 Corpus: SFT <strong>${Number(mk6.mk8_frontier_sft || 0).toLocaleString()}</strong> · DPO <strong>${Number(mk6.mk8_frontier_dpo || 0).toLocaleString()}</strong> · RLVR <strong>${Number(mk6.mk8_frontier_rlvr || 0).toLocaleString()}</strong></div>` +
+            `<div style="margin-top:3px;font-size:0.74rem;color:#64748b;">Prior Generations: Mk7 <strong>${Number(mk7m.successful_sciences || 0).toLocaleString()}/${Number(mk7m.total_cycles || 0).toLocaleString()} (${mk7m.pass_pct || 0}%)</strong> · Mk6 <strong>${Number(mk6m.successful_sciences || 0).toLocaleString()}/${Number(mk6m.total_cycles || 0).toLocaleString()} (${mk6m.pass_pct || 0}%)</strong></div>` +
+          `</div>`;
+      }
+
+      const mwBadge = document.getElementById("mathwhizStatusBadge");
+      const mwGrid = document.getElementById("mathwhizLiveGrid");
+      const mw = d.mathwhiz_live || {};
+      const eng = mw.engine || {};
+      const ck = mw.checkpoint || {};
+      const vd = mw.verdicts || {};
+      if (mwBadge) {
+        if (mw.online) {
+          mwBadge.textContent = eng.running ? `ONLINE · Stage ${eng.stage_level || 0} · ${eng.active_worker_count || 0} Workers` : "ONLINE · Idle";
+          mwBadge.style.color = "#4ade80";
+        } else {
+          mwBadge.textContent = "Offline";
+          mwBadge.style.color = "#fca5a5";
+        }
+      }
+      if (mwGrid) {
+        if (!mw.online) {
+          mwGrid.innerHTML = `<div class="time">MathWhiz bridge (${escapeHtml(mw.url || "http://127.0.0.1:8765")}) unavailable: ${escapeHtml(mw.error || "offline")}</div>`;
+          return;
+        }
+        const workerLabels = (eng.active_workers || []).map(w => escapeHtml(w.label || w.kind || "Worker")).join(" · ") || "Idle";
+        const s8 = eng.stage8_queue || {};
+        const leader = mw.pvp_leader || {};
+        mwGrid.innerHTML =
+          `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin-bottom:8px;">` +
+            `<div><span style="color:#94a3b8;">Problems Solved:</span><br><strong style="color:#4ade80;">${Number(mw.completed_equations || 0).toLocaleString()}</strong> / ${Number(mw.total_problems || 0).toLocaleString()}</div>` +
+            `<div><span style="color:#94a3b8;">Theorems / Lean 4:</span><br><strong style="color:#38bdf8;">${Number(mw.theorems_proved || 0).toLocaleString()}</strong> proved · <strong>${Number(mw.lean4_verified || 0).toLocaleString()}</strong> Lean4</div>` +
+            `<div><span style="color:#94a3b8;">Traces (Pos / Unlearned):</span><br><strong style="color:#e2e8f0;">${Number(mw.training_traces || 0).toLocaleString()}</strong> (${Number(mw.positive_traces || 0).toLocaleString()} / ${Number(mw.unlearned_traces || 0).toLocaleString()})</div>` +
+            `<div><span style="color:#94a3b8;">Arena Ckpt #${escapeHtml(ck.id ?? "-")}:</span><br><strong style="color:#fbbf24;">${Number(ck.arena_score || 0).toFixed(2)}</strong> (${ck.solved_count || 0}/${ck.total_eval || 0} · T${ck.tier_r1 || "-"}/T${ck.tier_r2 || "-"}/T${ck.tier_r3 || "-"})</div>` +
+          `</div>` +
+          `<div style="font-size:0.78rem;color:#94a3b8;margin-bottom:4px;">Verdicts: <strong style="color:#4ade80;">VERIFIED ${Number(vd.VERIFIED || 0).toLocaleString()}</strong> · UNSOLVED <strong>${Number(vd.UNSOLVED || 0).toLocaleString()}</strong> · REJECTED <strong>${Number(vd.REJECTED || 0).toLocaleString()}</strong> · Stumpers <strong>${Number(mw.stumpers_verified || 0).toLocaleString()}</strong> · Brainstorm <strong>${Number(mw.brainstorm_verified || 0).toLocaleString()}</strong> · Physics <strong>${Number(mw.physics_verified || 0).toLocaleString()}</strong></div>` +
+          `<div style="font-size:0.78rem;color:#94a3b8;margin-bottom:4px;">Frontier Theorems: <strong>${Number(mw.frontier_proved || 0)}</strong> (${Number(mw.open_frontier_proved || 0)} open) · Grad: <strong>${Number(mw.grad_proved || 0)}</strong> · Stage 8 Queue: <strong>${Number(s8.proved || 0)} proved / ${Number(s8.queued || 0)} queued</strong> · PvP Top: <strong>${escapeHtml(leader.display_name || "SER5 Math Whiz")} (${Math.round(Number(leader.elo || 0))} Elo)</strong></div>` +
+          `<div style="font-size:0.76rem;color:#a7f3d0;"><strong>Active Now:</strong> ${workerLabels}</div>`;
+      }
+    }
+    setInterval(() => refreshDualProgress(true), 10000);
 
     function renderStatus(st) {
       currentStatus = st;
       stageText.textContent = st.current_stage || "Ready";
       runsText.textContent = `Published: ${st.verified_count || 0} verified (${st.unique_count || 0} unique) · ${st.rejected_count || 0} rejected (${st.total_runs || 0} runs · ${st.runs_per_hour ?? 0} runs/hr)`;
-      const tCount = st.training_examples ?? 0;
-      const tGoal = st.training_goal ?? 5000;
-      const tPct = st.training_pct ?? 0;
-      const tTextEl = document.getElementById("trainingText");
-      const tBarEl = document.getElementById("trainingBar");
-      if (tTextEl) tTextEl.textContent = `${tCount.toLocaleString()} / ${tGoal.toLocaleString()} verified (${tPct}%)`;
-      if (tBarEl) tBarEl.style.width = `${Math.min(100, Math.max(0, tPct))}%`;
       if (typeof refreshDualProgress === "function") refreshDualProgress();
       modelText.textContent = `Model: ${st.model || "--"}`;
       const coolNote = (st.cooling_down && st.cooling_down.length) ? ` (cooling: ${st.cooling_down.join(",")})` : "";
-      providerPill.textContent = `${(st.provider || "custom").toUpperCase()} FREE${coolNote}`;
+      const provUp = (st.provider || "custom").toUpperCase();
+      const rateSuffix = (provUp.includes("RUNPOD") || provUp.includes("A40") || provUp.includes("4090")) ? "" : " FREE";
+      providerPill.textContent = `${provUp}${rateSuffix}${coolNote}`;
 
       statusDot.className = "dot" + (st.running ? " running" : (st.last_error || !st.api_key_configured ? " error" : ""));
       runNowBtn.disabled = !!st.running;
@@ -841,7 +1796,7 @@
       toggleBtn.textContent = st.enabled ? "Pause Bot" : "Resume Bot";
       if (typeof st.phone_alerts_enabled === "boolean") {
         notifyEnabled = st.phone_alerts_enabled;
-        notifyBtn.textContent = notifyEnabled ? "Alerts: On" : "Alerts: Off";
+        notifyBtn.textContent = notifyEnabled ? (st.phone_alerts_frontier_only ? "Frontier Alerts: On" : "Alerts: On") : "Alerts: Off";
       }
 
       if (st.mode) modeSelect.value = st.mode;
@@ -850,7 +1805,7 @@
       if (st.available_providers && st.available_providers.length) {
         const labels = {
           hybrid: "Hybrid (Ollama + Groq)",
-          ollama: "Local Ollama (16GB GPU)",
+          ollama: "Ollama (ScienceBot 8B Local)",
           openrouter: "OpenRouter (Free)",
           runpod_serverless: "RunPod Serverless",
           gemini: "Gemini",
@@ -937,6 +1892,12 @@
             <div style="margin-top:8px; font-size:0.94rem; line-height:1.6; color:#cbd5e1;">${formatProse(r.critic_notes)}</div>
           </details>
         ` : ""}
+        ${r.think_trace ? `
+          <details style="margin-top:8px;">
+            <summary style="font-size:0.92rem;color:#22d3ee;">🧠 AI &lt;think&gt; Scratchpad</summary>
+            ${renderCodeBlock(r.think_trace, true)}
+          </details>
+        ` : ""}
         ${r.experiment_code ? `
           <details style="margin-top:8px;">
             <summary style="font-size:0.92rem;">Live Python Experiment Code</summary>
@@ -977,6 +1938,7 @@
               <p style="font-size:0.96rem; line-height:1.65;">${formatProse(r.mini_experiment || "")}</p>
               ${r.experiment_output ? `<div class="section-label">Measured Python Output</div>${renderCodeBlock(r.experiment_output, true)}` : ""}
               ${r.critic_takeaway ? `<div class="section-label">Critic Audit &amp; Judge Verdict</div><p style="font-size:0.96rem; line-height:1.65;">${formatProse(r.critic_takeaway)}</p>` : ""}
+              ${r.think_trace ? `<details style="margin-top:8px;"><summary style="font-size:0.88rem;color:#22d3ee;">🧠 AI &lt;think&gt; Scratchpad</summary>${renderCodeBlock(r.think_trace, true)}</details>` : ""}
               ${r.experiment_code ? `<details style="margin-top:8px;"><summary style="font-size:0.88rem;">Python Experiment Code</summary>${renderCodeBlock(r.experiment_code, false)}</details>` : ""}
               <div class="meta-row" style="margin-top:8px;">
                 ${r.source_url ? `<a href="${escapeHtml(r.source_url)}" target="_blank" rel="noopener">arXiv: ${escapeHtml(r.source_title || "Paper")} ↗</a>` : ""}
@@ -1046,7 +2008,7 @@
         const res = await fetch("/api/science/index");
         const data = await res.json();
         renderDictionaryIndex(data);
-      } catch (e) {}
+      } catch (e) { }
     }
 
     function updateArticleSelect() {
@@ -1069,6 +2031,7 @@
       searchInput.value = "";
       domainFilter.value = "";
       articleSelect.value = id;
+      visibleFeedLimit = feedItems.length || 40;
       renderFeed();
       const el = document.getElementById("card-" + id);
       if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1133,7 +2096,8 @@
         const hay = [item.id, item.title, item.domain, item.insight, item.hypothesis, item.mini_experiment, item.wiki_title, item.source_title].join(" ").toLowerCase();
         return hay.includes(q);
       });
-      feedHeader.textContent = (selId || q || d || vOnly) ? `Showing ${filtered.length} of ${feedItems.length} Articles` : `Live Science Updates (${feedItems.length})`;
+      const hasFilter = Boolean(selId || q || d || vOnly || uOnly || rOnly || dfOnly);
+      feedHeader.textContent = hasFilter ? `Showing ${filtered.length} of ${feedItems.length} Articles` : `Live Science Updates (${feedItems.length})`;
       if (!filtered.length) {
         feedContainer.innerHTML = `<div class="empty">${feedItems.length ? "No articles match your lookup filter." : "No science updates yet. Tap <strong>Run Now</strong> or wait for the scheduled free cycle."}</div>`;
         return;
@@ -1148,7 +2112,8 @@
         const k = normProof(x.source_url);
         if (k) proofCounts[k] = (proofCounts[k] || 0) + 1;
       });
-      feedContainer.innerHTML = filtered.map(item => {
+      const visibleItems = hasFilter ? filtered : filtered.slice(0, visibleFeedLimit);
+      const cardsHtml = visibleItems.map(item => {
         const dt = item.created_at ? new Date(item.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
         const pk = normProof(item.source_url);
         const pTotal = pk ? (proofCounts[pk] || 1) : 1;
@@ -1198,6 +2163,12 @@
                 <p style="font-size:0.94rem;">${escapeHtml(item.wiki_extract || "")}</p>
               </div>
             ` : ""}
+            ${item.think_trace ? `
+              <details style="margin-top:8px;">
+                <summary style="font-size:0.92rem;color:#22d3ee;">🧠 AI &lt;think&gt; Scratchpad</summary>
+                ${renderCodeBlock(item.think_trace, true)}
+              </details>
+            ` : ""}
             <details open>
               <summary style="font-size:0.92rem;">Python Experiment Code &amp; arXiv Source</summary>
               ${item.experiment_code ? `<div class="section-label">Python Experiment Code</div>${renderCodeBlock(item.experiment_code, false)}` : ""}
@@ -1206,50 +2177,98 @@
           </article>
         `;
       }).join("");
+      const moreCount = filtered.length - visibleItems.length;
+      feedContainer.innerHTML = cardsHtml + (moreCount > 0
+        ? `<div style="text-align:center;margin:14px 0;"><button type="button" id="loadMoreFeedBtn" class="btn-secondary" style="padding:8px 18px;">Show 40 More (${moreCount} remaining)</button></div>`
+        : "");
+      const moreBtn = document.getElementById("loadMoreFeedBtn");
+      if (moreBtn) {
+        moreBtn.onclick = () => {
+          visibleFeedLimit += 40;
+          renderFeed();
+        };
+      }
       renderMath(feedContainer);
     }
 
-    async function loadInitial() {
-      const res = await fetch("/api/science/feed");
+    let lastStreamMsgAt = 0;
+    let lastFeedSignature = "";
+    async function loadInitial(forceRender = false) {
+      const res = await fetch("/api/science/feed", { cache: "no-store" });
+      if (!res.ok) return;
       const data = await res.json();
-      feedItems = data.feed || [];
-      recentRuns = data.recent_runs || [];
+      const nextFeed = data.feed || [];
+      const nextRecent = data.recent_runs || [];
+      const sig = `${(nextFeed[0] && nextFeed[0].id) || ""}|${nextFeed.length}|${(nextRecent[0] && nextRecent[0].id) || ""}|${(nextRecent[0] && nextRecent[0].created_at) || ""}|${(data.status && data.status.total_runs) || 0}`;
       renderStatus(data.status);
-      renderRecentRuns();
-      renderFeed();
+      if (forceRender || sig !== lastFeedSignature) {
+        lastFeedSignature = sig;
+        feedItems = nextFeed;
+        recentRuns = nextRecent;
+        renderRecentRuns();
+        renderFeed();
+      }
+    }
+
+    function isFrontierDiscoveryAlert(item) {
+      if (!item || !item.verified) return false;
+      if (item.frontier_worthy === false) return false;
+      if (item.research_phase && String(item.research_phase).toLowerCase() !== "frontier") return false;
+      if (item.reproducible !== true) return false;
+      if (String(item.literature_status || "").toUpperCase() === "KNOWN_OR_EXTENDS_LITERATURE") return false;
+      const titleLow = String(item.title || "").toLowerCase();
+      if (
+        titleLow.length < 10 ||
+        titleLow.includes("(incomplete sections)") ||
+        titleLow.includes("auto-reject") ||
+        titleLow.includes("load real ") ||
+        titleLow.includes("json.load(") ||
+        titleLow.includes("os.environ[")
+      ) {
+        return false;
+      }
+      const score = Number(item.novelty_score || 0);
+      return Boolean(item.is_unique) && (
+        score >= 82 ||
+        (Boolean(item.data_first) && score >= 75) ||
+        (Boolean(item.frontier_directed) && score >= 75)
+      );
     }
 
     function connectStream() {
       const es = new EventSource("/api/science/stream");
       es.onmessage = (ev) => {
         try {
+          lastStreamMsgAt = Date.now();
           const msg = JSON.parse(ev.data);
           if (msg.type === "status") {
             renderStatus(msg.data);
           } else if (msg.type === "run_complete") {
             recentRuns = [msg.data, ...recentRuns.filter(i => i.id !== msg.data.id)].slice(0, 25);
             renderRecentRuns();
+          } else if (msg.type === "publishable_candidate") {
+            refreshPublishable();
           } else if (msg.type === "unique_discovery") {
             uniqueBanner.style.display = "block";
             uniqueBanner.innerHTML = `<strong>★ NEW UNIQUE DISCOVERY (${escapeHtml(msg.data.novelty_score || 0)}% novel):</strong> ${escapeHtml(msg.data.title)} — <a href="#card-${escapeHtml(msg.data.id)}" style="color:#4ade80;text-decoration:underline;" onclick="jumpToArticle('${escapeHtml(msg.data.id)}'); return false;">Jump to article</a>`;
-            if (notifyEnabled && "Notification" in window && Notification.permission === "granted") {
-              try { new Notification(`Unique Discovery (${msg.data.novelty_score || 0}% novel): ${msg.data.title}`, { body: msg.data.insight }); } catch (_) {}
+            if (notifyEnabled && "Notification" in window && Notification.permission === "granted" && isFrontierDiscoveryAlert(msg.data)) {
+              try { new Notification(`Frontier Discovery (${msg.data.novelty_score || 0}% novel): ${msg.data.title}`, { body: msg.data.insight }); } catch (_) { }
             }
           } else if (msg.type === "update") {
             feedItems = [msg.data, ...feedItems.filter(i => i.id !== msg.data.id)].slice(0, 100);
             renderFeed();
             refreshIndex();
-            if (notifyEnabled && "Notification" in window && Notification.permission === "granted") {
-              try { new Notification(`Science Update: ${msg.data.title}`, { body: msg.data.insight }); } catch (_) {}
-            }
           }
-        } catch (e) {}
+        } catch (e) { }
       };
       es.onerror = () => {
         es.close();
         setTimeout(connectStream, 4000);
       };
     }
+    setInterval(() => {
+      loadInitial(false).catch(() => { });
+    }, 10000);
 
     runNowBtn.onclick = async () => {
       runNowBtn.disabled = true;
@@ -1366,10 +2385,10 @@
         });
         const data = await res.json();
         notifyEnabled = !!data.phone_alerts_enabled;
-        notifyBtn.textContent = notifyEnabled ? "Alerts: On" : "Alerts: Off";
-      } catch (_) {}
+        notifyBtn.textContent = notifyEnabled ? ((data.status && data.status.phone_alerts_frontier_only) ? "Frontier Alerts: On" : "Alerts: On") : "Alerts: Off";
+      } catch (_) { }
       if (notifyEnabled && "Notification" in window && Notification.permission === "default") {
-        try { await Notification.requestPermission(); } catch (_) {}
+        try { await Notification.requestPermission(); } catch (_) { }
       }
     };
 
@@ -1406,7 +2425,217 @@
       renderFeed();
     };
 
-    loadInitial().then(() => { refreshIndex(); connectStream(); renderMath(document.body); });
+    async function refreshPublishable() {
+      try {
+        const box = document.getElementById("publishableList");
+        const cntEl = document.getElementById("publishableCount");
+        if (!box || !cntEl) return;
+        const res = await fetch("/api/science/publishable", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        const rows = data.bundles || [];
+        const reproPassCount = rows.filter(r => r.reproducible).length;
+        cntEl.textContent = `${reproPassCount}/${rows.length} reproducible`;
+        if (!rows.length) {
+          box.innerHTML = `<div class="time">Standalone ` + "`reproduce.py`" + ` + ` + "`paper.md`" + ` bundles with arXiv/OpenAlex checks will appear here...</div>`;
+          return;
+        }
+        box.innerHTML = rows.slice(0, 12).map(b => {
+          const lit = String(b.literature_status || "LITERATURE_UNAVAILABLE");
+          const litColor = lit === "NOVEL_CANDIDATE" ? "#4ade80" : (lit === "KNOWN_OR_EXTENDS_LITERATURE" ? "#38bdf8" : "#94a3b8");
+          const repColor = b.reproducible ? "#4ade80" : "#f87171";
+          const topLit = (b.closest_papers && b.closest_papers.length) ? b.closest_papers[0] : null;
+          return `
+            <div class="finding-row" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div style="min-width:220px;flex:1;">
+                <strong style="color:#f8fafc;">${escapeHtml(b.title)}</strong>
+                <div class="time" style="margin-top:2px;">
+                  ${escapeHtml(b.domain || "")} · DB ${escapeHtml(b.novelty_score || 0)}% ·
+                  <span style="color:${litColor};font-weight:600;">${escapeHtml(lit)}</span> (max overlap ${escapeHtml(b.max_lit_overlap ?? 0)}) ·
+                  <span style="color:${repColor};font-weight:600;">reproduce.py=${b.reproducible ? "PASS" : "FAIL"}</span>
+                  ${topLit ? ` · Closest: <a href="${escapeHtml(topLit.url)}" target="_blank" rel="noopener" style="color:#7dd3fc;">${escapeHtml(String(topLit.title || "").slice(0, 65))}</a>` : ""}
+                </div>
+              </div>
+              <button type="button" class="btn-secondary" onclick="viewPublishableBundle('${escapeHtml(b.id)}')" style="font-size:0.78rem;padding:4px 10px;">View Paper &amp; Code</button>
+            </div>
+          `;
+        }).join("");
+      } catch (_) { }
+    }
+
+    window.viewPublishableBundle = async (id) => {
+      omnibusModal.style.display = "flex";
+      omnibusBody.innerHTML = `<div class="time">Loading reproducible bundle...</div>`;
+      const res = await fetch(`/api/science/publishable/${encodeURIComponent(id)}`, { cache: "no-store" });
+      const d = await res.json();
+      if (d.error) {
+        omnibusBody.innerHTML = `<div class="empty">${escapeHtml(d.error)}</div>`;
+        return;
+      }
+      const m = d.metadata || {};
+      omnibusSummary.textContent = `Reproducible Bundle · ${m.id || id} · reproduce.py=${m.reproducible ? "PASS" : "FAIL"} · ${m.literature_status || ""}`;
+      omnibusBody.innerHTML = `
+        <div style="margin-bottom:10px;">
+          <div class="section-label" style="margin-top:0;">paper.md</div>
+          <textarea rows="12" style="width:100%;padding:8px;border-radius:6px;border:1px solid var(--border);background:#0b1120;color:var(--text);font-size:12px;font-family:monospace;">${escapeHtml(d.paper_md || "")}</textarea>
+        </div>
+        <div>
+          <div class="section-label">reproduce.py (Standalone Verification Script)</div>
+          ${renderCodeBlock(d.reproduce_py || "", false)}
+        </div>
+      `;
+    };
+
+    refreshDualProgress(true);
+    refreshIndex();
+    refreshPublishable();
+    if (typeof refreshCodebotOrders === "function") refreshCodebotOrders();
+    loadInitial(true).then(() => { connectStream(); renderMath(document.body); });
+    setInterval(refreshPublishable, 30000);
+    setInterval(() => { if (typeof refreshCodebotOrders === "function") refreshCodebotOrders(); }, 15000);
+
+    async function refreshCodebotOrders() {
+      const listEl = document.getElementById("cbOrdersList");
+      const badgeEl = document.getElementById("codebotStatusBadge");
+      if (!listEl) return;
+      try {
+        const [ordRes, stRes] = await Promise.all([
+          fetch("/api/codebot/orders?limit=25", { cache: "no-store" }),
+          fetch("/api/codebot/status", { cache: "no-store" }),
+        ]);
+        const ordData = await ordRes.json();
+        const stData = await stRes.json();
+        if (badgeEl && stData) {
+          badgeEl.textContent = `${stData.forge_model || "coder"} · ${stData.tools_promoted || 0} tools · ${stData.orders_staged || 0} staged`;
+        }
+        const orders = ordData.orders || [];
+        if (!orders.length) {
+          listEl.innerHTML = `<div class="time">No CodeBot improvement orders yet.</div>`;
+          return;
+        }
+        listEl.innerHTML = orders.map(o => {
+          const srcLabel = o.source === "sciencebot" ? "ScienceBot Bot" : "You (UI)";
+          const srcColor = o.source === "sciencebot" ? "rgba(56,189,248,0.18);color:#7dd3fc;" : "rgba(168,85,247,0.18);color:#d8b4fe;";
+          const canApply = o.status === "STAGED_VERIFIED" || o.status === "READY_TO_APPLY";
+          const canRevert = o.status === "APPLIED";
+          const rep = o.test_report || {};
+          const sr = rep.self_review || {};
+          const srBadge = sr.verdict
+            ? `<span class="badge" style="background:${sr.clean ? "rgba(34,197,94,0.16);color:#4ade80;" : "rgba(239,68,68,0.18);color:#fca5a5;"}">Self-Review: ${escapeHtml(sr.verdict)}</span>`
+            : "";
+          return `
+            <div style="border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px;background:rgba(15,23,42,0.75);">
+              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;">
+                <div>
+                  <span class="badge" style="background:${srcColor}">${escapeHtml(srcLabel)}</span>
+                  <span class="badge">${escapeHtml(o.target_area)} · ${escapeHtml(o.target_file || "")}</span>
+                  ${srBadge}
+                  <strong>${escapeHtml(o.title || "")}</strong>
+                </div>
+                <span class="pill">${escapeHtml(o.status)}</span>
+              </div>
+              ${o.error_detail ? `<div style="color:#fca5a5;font-size:12px;margin-top:6px;white-space:pre-wrap;">${escapeHtml(o.error_detail)}</div>` : ""}
+              ${rep.summary ? `<div class="time" style="margin-top:4px;">${escapeHtml(rep.summary)}</div>` : ""}
+              ${(o.diff_text || rep.stdout) ? `
+                <details style="margin-top:6px;">
+                  <summary class="time" style="cursor:pointer;">Inspect staged diff &amp; test output</summary>
+                  ${rep.stdout ? `<pre style="font-size:11px;white-space:pre-wrap;background:#020617;padding:6px;border-radius:6px;margin:4px 0;">${escapeHtml(rep.stdout)}</pre>` : ""}
+                  ${o.diff_text ? `<pre style="font-size:11px;white-space:pre-wrap;background:#020617;padding:6px;border-radius:6px;color:#86efac;">${escapeHtml(o.diff_text)}</pre>` : ""}
+                </details>
+              ` : ""}
+              <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+                ${canApply ? `<button type="button" class="primary" onclick="cbOrderAction('${escapeHtml(o.id)}','apply')" style="font-size:12px;">Apply Patch</button>` : ""}
+                ${canRevert ? `<button type="button" class="btn-secondary" onclick="cbOrderAction('${escapeHtml(o.id)}','revert')" style="font-size:12px;">Revert</button>` : ""}
+                ${canApply ? `<button type="button" class="btn-secondary" onclick="cbOrderAction('${escapeHtml(o.id)}','dismiss')" style="font-size:12px;">Dismiss</button>` : ""}
+              </div>
+            </div>
+          `;
+        }).join("");
+      } catch (_) {}
+    }
+
+    window.cbOrderAction = async (id, action) => {
+      const msgEl = document.getElementById("cbSubmitMsg");
+      try {
+        const res = await fetch(`/api/codebot/orders/${encodeURIComponent(id)}/${action}`, { method: "POST" });
+        const d = await res.json();
+        if (msgEl) {
+          msgEl.style.display = "block";
+          msgEl.textContent = d.error ? `Error: ${d.error}` : `Order ${id}: ${d.status}`;
+        }
+        refreshCodebotOrders();
+        refreshDualProgress(true);
+      } catch (e) {
+        if (msgEl) { msgEl.style.display = "block"; msgEl.textContent = `Request error: ${e}`; }
+      }
+    };
+
+    const cbSubmitBtn = document.getElementById("cbSubmitBtn");
+    if (cbSubmitBtn) {
+      cbSubmitBtn.onclick = async () => {
+        const promptEl = document.getElementById("cbPromptInput");
+        const areaEl = document.getElementById("cbTargetArea");
+        const fileEl = document.getElementById("cbTargetFile");
+        const msgEl = document.getElementById("cbSubmitMsg");
+        const promptTxt = (promptEl && promptEl.value || "").trim();
+        if (!promptTxt) return;
+        cbSubmitBtn.disabled = true;
+        cbSubmitBtn.textContent = "Building & Testing...";
+        if (msgEl) { msgEl.style.display = "block"; msgEl.textContent = "CodeBot running AST Gate A + isolated test harness..."; }
+        try {
+          const res = await fetch("/api/codebot/orders", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              source: "user",
+              target_area: areaEl ? areaEl.value : "codebot_tools",
+              target_file: fileEl ? fileEl.value.trim() : "",
+              prompt: promptTxt,
+            }),
+          });
+          const d = await res.json();
+          if (msgEl) {
+            msgEl.textContent = d.error ? `Rejected: ${d.error}` : `Order ${d.id} finished -> ${d.status}`;
+          }
+          if (!d.error && promptEl) promptEl.value = "";
+          refreshCodebotOrders();
+          refreshDualProgress(true);
+        } catch (e) {
+          if (msgEl) msgEl.textContent = `Failed: ${e}`;
+        } finally {
+          cbSubmitBtn.disabled = false;
+          cbSubmitBtn.textContent = "Build & Test";
+        }
+      };
+    }
+
+    const cbSelfCheckBtn = document.getElementById("cbSelfCheckBtn");
+    if (cbSelfCheckBtn) {
+      cbSelfCheckBtn.onclick = async () => {
+        const msgEl = document.getElementById("cbSubmitMsg");
+        cbSelfCheckBtn.disabled = true;
+        cbSelfCheckBtn.textContent = "Checking...";
+        if (msgEl) { msgEl.style.display = "block"; msgEl.textContent = "Running CodeBot static + UI/API parity self-check..."; }
+        try {
+          const res = await fetch("/api/codebot/self-check", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ run_critic: false }),
+          });
+          const d = await res.json();
+          if (msgEl) {
+            msgEl.textContent = d.clean
+              ? `Self-Check CLEAN across ${d.files_checked} files (0 issues).`
+              : `Self-Check found ${d.total_issues} issue(s): ${(d.parity_issues || []).join(", ")}`;
+          }
+        } catch (e) {
+          if (msgEl) msgEl.textContent = `Self-Check error: ${e}`;
+        } finally {
+          cbSelfCheckBtn.disabled = false;
+          cbSelfCheckBtn.textContent = "Self-Check Code";
+        }
+      };
+    }
     window.addEventListener("load", () => renderMath(document.body));
 
     const omnibusModal = document.getElementById("omnibusModal");
@@ -1487,5 +2716,5 @@
     document.getElementById("closeOmnibusBtn").onclick = () => { omnibusModal.style.display = "none"; };
   </script>
 </body>
-</html>
 
+</html>

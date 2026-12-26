@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0e14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png" />
+  <link rel="apple-touch-icon" href="/static/icon-192.png" />
+  <title>LocalGravity — Self-Hosted Agentic PC Portal</title>
+  <link rel="stylesheet" href="/static/styles.css?v=22" />
+</head>
+<body>
+  <!-- Passcode Lock Gate -->
+  <div class="auth-gate hidden" id="authGate">
+    <div class="auth-card">
+      <div class="auth-badge">Tailscale Remote Portal</div>
+      <h1>Unlock LocalGravity</h1>
+      <p class="muted small">Enter the access passcode shown in your PC terminal to unlock full AI &amp; computer control.</p>
+      <form id="loginForm" class="auth-form">
+        <input type="password" id="passcodeInput" placeholder="e.g. LG-123456" autocomplete="current-password" required />
+        <button type="submit" class="btn-primary auth-submit">Unlock PC Portal</button>
+      </form>
+      <div class="auth-error hidden" id="authError"></div>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand-header">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" stroke="url(#lgGrad)" stroke-width="2" />
+            <ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(-28 12 12)" stroke="url(#lgGrad)" stroke-width="1.6" />
+            <circle cx="12" cy="12" r="2.6" fill="#38bdf8" />
+            <defs>
+              <linearGradient id="lgGrad" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#818cf8" />
+                <stop offset="1" stop-color="#38bdf8" />
+              </linearGradient>
+            </defs>
+          </svg>
+          <div>
+            <div class="brand-name">LocalGravity</div>
+            <div class="brand-sub">RX 9060 XT · Full PC</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="icon-btn" id="newChatBtn" title="New conversation">＋</button>
+          <button class="icon-btn mobile-only" id="closeSidebarBtn" title="Close menu">✕</button>
+        </div>
+      </div>
+
+      <div class="workspace-box">
+        <div class="workspace-label">ACTIVE WORKSPACE</div>
+        <div class="workspace-row">
+          <span class="workspace-path" id="workspacePathLabel" title="">Loading…</span>
+          <button class="mini-btn" id="changeWorkspaceBtn" title="Switch folder">Edit</button>
+        </div>
+      </div>
+
+      <div class="sidebar-tabs">
+        <button class="tab-pill active" data-side-tab="chats">Conversations</button>
+        <button class="tab-pill" data-side-tab="files">Files</button>
+      </div>
+
+      <div class="sidebar-body" id="sideChatsPane">
+        <div class="conv-list" id="convList"></div>
+      </div>
+
+      <div class="sidebar-body hidden" id="sideFilesPane">
+        <div class="files-toolbar">
+          <span class="muted small">Workspace Tree</span>
+          <button class="mini-btn" id="refreshTreeBtn">Refresh</button>
+        </div>
+        <div class="file-tree" id="fileTree"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="provider-chip" id="providerStatusChip" title="Configure Ollama / LM Studio & Tailscale">
+          <span class="status-dot" id="providerDot"></span>
+          <span id="providerStatusText">Checking Ollama…</span>
+        </div>
+        <button class="icon-btn" id="openSettingsBtn" title="Settings, Tailscale & 9060 XT">⚙</button>
+      </div>
+    </aside>
+
+    <!-- Main Center Agent Canvas -->
+    <main class="main-pane">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-only" id="toggleSidebarBtn" title="Menu">☰</button>
+          <h1 class="conv-title" id="convTitle">New Conversation</h1>
+          <div class="focus-pill hidden" id="focusPill">
+            <span class="pulse-dot"></span>
+            <span id="focusText">Working…</span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="vram-pill desktop-only" id="vramPill" title="Active GPU VRAM (Ollama)">
+            <span class="vram-label">VRAM</span>
+            <span id="vramText">— / 16 GB</span>
+          </div>
+          <select class="model-select" id="quickModelSelect" title="Active model"></select>
+          <button class="pill-btn" id="cpuOnlyBtn" title="Force Ollama to run 100% on CPU (0 VRAM — safe while fine-tuning)">GPU</button>
+          <button class="pill-btn desktop-only" id="approvalModeBtn" title="Cycle command approval mode">Ask Commands</button>
+          <button class="pill-btn desktop-only" id="toggleInspectorBtn" title="Toggle Inspector Panel">Inspector</button>
+          <button class="pill-btn hidden" id="installPwaBtn" title="Install LocalGravity as a phone app">📲 Install</button>
+          <button class="icon-btn mobile-only" id="mobileSettingsBtn" title="Settings & Tailscale">⚙</button>
+        </div>
+      </header>
+
+      <!-- Pinned Live Task Checklist -->
+      <section class="steps-bar hidden" id="stepsBar">
+        <div class="steps-header" id="stepsHeader">
+          <div class="steps-header-left">
+            <span class="steps-icon">☑</span>
+            <span class="steps-heading">Task Progress</span>
+            <span class="steps-count" id="stepsCount">0/0</span>
+          </div>
+          <div class="steps-progress-wrap">
+            <div class="steps-progress-track">
+              <div class="steps-progress-fill" id="stepsProgressFill"></div>
+            </div>
+            <span class="chevron" id="stepsChevron">▾</span>
+          </div>
+        </div>
+        <ul class="steps-list" id="stepsList"></ul>
+      </section>
+
+      <!-- Chat & Tool Activity Stream -->
+      <section class="chat-stream" id="chatStream">
+        <div class="empty-state" id="emptyState">
+          <div class="empty-badge">⚡ Lawrence 4-Brain Cluster · Tailscale PC Agent</div>
+          <h2>Lawrence + CodeBot + ScienceBot + MathBot.</h2>
+          <p>
+            Co-resident on your <strong>RX 9060 XT (16GB)</strong>. One unified agent that controls your Windows PC,
+            delegates code to <strong>CodeBot 8B</strong>, physics to <strong>ScienceBot Mk8</strong>, and proofs to <strong>MathBot</strong>.
+          </p>
+          <div class="cluster-status-bar" id="clusterStatusBar">
+            <span class="cluster-chip" id="chipLawrence">🧠 Lawrence</span>
+            <span class="cluster-chip" id="chipScienceBot">🧬 ScienceBot Mk8</span>
+            <span class="cluster-chip" id="chipCodeBot">💻 CodeBot 8B</span>
+            <span class="cluster-chip" id="chipMathBot">📐 MathBot</span>
+          </div>
+          <div class="starter-grid">
+            <button class="starter-card" data-prompt="Check system_status, list the top running processes, and capture a live screenshot of my desktop.">
+              <strong>Inspect My PC</strong>
+              <span>CPU/RAM telemetry, processes &amp; live screenshot</span>
+            </button>
+            <button class="starter-card" data-plan="true" data-prompt="Inspect this workspace and draft an implementation_plan.md artifact. Ask for my approval before making edits.">
+              <strong>Plan First (/plan)</strong>
+              <span>Draft implementation_plan.md with Proceed button</span>
+            </button>
+            <button class="starter-card" data-prompt="List my currently open desktop windows and tell me what's running on this computer.">
+              <strong>Desktop &amp; Apps</strong>
+              <span>View windows, launch apps, or automate tasks</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Composer -->
+      <footer class="composer-wrap">
+        <div class="composer-box" style="position:relative;">
+          <div class="slash-menu hidden" id="slashMenu"></div>
+          <div class="attach-strip hidden" id="attachStrip"></div>
+          <input type="file" id="imageFileInput" accept="image/*" multiple class="hidden" />
+          <textarea
+            id="promptInput"
+            rows="1"
+            placeholder="Message your PC agent… (type / for commands, or attach photo / PC screen)"
+          ></textarea>
+          <div class="composer-actions">
+            <div class="composer-left">
+              <button class="icon-btn composer-icon-btn" id="attachPhotoBtn" title="Attach photo from phone camera or gallery">📷</button>
+              <button class="icon-btn composer-icon-btn" id="attachPcScreenBtn" title="Capture live PC screen and attach to chat">🖥️</button>
+              <button class="toggle-chip" id="planModeToggle" title="Create implementation_plan.md for review before edits">
+                <span class="chip-dot"></span> Plan
+              </button>
+              <button class="ctx-meter-btn hidden" id="ctxMeterBtn" title="Context window usage — click to /compact conversation"></button>
+              <span class="composer-hint" id="metricsHint"></span>
+            </div>
+            <div class="composer-right">
+              <button class="stop-btn hidden" id="stopBtn">■ Stop</button>
+              <button class="send-btn" id="sendBtn">Send ↵</button>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </main>
+
+    <!-- Right Inspector Panel -->
+    <aside class="inspector" id="inspector">
+      <div class="inspector-tabs">
+        <button class="ins-tab active" data-ins-tab="artifacts">
+          Artifacts <span class="badge" id="artifactCountBadge">0</span>
+        </button>
+        <button class="ins-tab" data-ins-tab="remote">PC Remote</button>
+        <button class="ins-tab" data-ins-tab="science">🧬 Science</button>
+        <button class="ins-tab" data-ins-tab="classroom">🎓 Class</button>
+        <button class="ins-tab" data-ins-tab="tasks">
+          Tasks <span class="badge" id="tasksCountBadge">0</span>
+        </button>
+        <button class="ins-tab" data-ins-tab="file">File</button>
+        <button class="ins-tab" data-ins-tab="diffs">
+          Diffs <span class="badge" id="diffCountBadge">0</span>
+        </button>
+      </div>
+
+      <!-- Artifacts Tab -->
+      <div class="inspector-pane" id="insArtifactsPane">
+        <div class="artifact-bar" id="artifactListBar"></div>
+
+        <div class="artifact-approval-banner hidden" id="artifactApprovalBanner">
+          <div class="banner-title">Review Required — Ready to Proceed?</div>
+          <p class="banner-sub">Inspect the plan below, then approve to begin implementation or request changes.</p>
+          <div class="banner-controls">
+            <input type="text" id="artifactCommentInput" placeholder="Optional note or requested changes…" />
+            <div class="banner-btns">
+              <button class="btn-primary" id="proceedPlanBtn">✓ Proceed</button>
+              <button class="btn-secondary" id="revisePlanBtn">Request Changes</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="artifact-toolbar hidden" id="artifactToolbar">
+          <div class="artifact-meta">
+            <span class="artifact-filename" id="activeArtifactName"></span>
+            <span class="status-tag" id="activeArtifactStatus"></span>
+          </div>
+          <div class="artifact-actions">
+            <button class="mini-btn hidden" id="sendArtifactCommentsBtn">Send Comments</button>
+            <button class="mini-btn" id="toggleArtifactRawBtn">Edit Raw</button>
+            <button class="mini-btn hidden" id="saveArtifactBtn">Save</button>
+            <button class="mini-btn" id="copyArtifactBtn">Copy</button>
+          </div>
+        </div>
+
+        <div class="artifact-content markdown-body" id="artifactPreview">
+          <div class="inspector-empty">
+            No artifacts yet.<br />
+            Turn on <strong>Plan Mode</strong> or ask the agent to write a plan, analysis, or walkthrough.
+          </div>
+        </div>
+        <textarea class="raw-editor hidden" id="artifactRawEditor"></textarea>
+      </div>
+
+      <!-- PC Remote Control Tab (Phone-friendly direct control!) -->
+      <div class="inspector-pane hidden" id="insRemotePane">
+        <div class="remote-scroll">
+          <!-- Telemetry -->
+          <div class="remote-card">
+            <div class="remote-card-head">
+              <strong>System Telemetry</strong>
+              <button class="mini-btn" id="refreshTelemetryBtn">Refresh</button>
+            </div>
+            <div class="telemetry-grid" id="telemetryGrid">
+              <div class="tele-item"><span class="muted small">CPU</span><strong id="teleCpu">—</strong></div>
+              <div class="tele-item"><span class="muted small">RAM</span><strong id="teleRam">—</strong></div>
+              <div class="tele-item"><span class="muted small">GPU VRAM</span><strong id="teleVram">—</strong></div>
+              <div class="tele-item"><span class="muted small">Uptime</span><strong id="teleUptime">—</strong></div>
+            </div>
+            <div class="disk-list" id="teleDisks"></div>
+          </div>
+
+          <!-- Interactive Live Desktop Screen -->
+          <div class="remote-card">
+            <div class="remote-card-head">
+              <strong>Live Desktop</strong>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                <select class="mini-select" id="tapActionMode" title="Action when tapping screenshot">
+                  <option value="click">Left Click</option>
+                  <option value="double_click">Double Click</option>
+                  <option value="right_click">Right Click</option>
+                </select>
+                <button class="mini-btn" id="captureScreenBtn">📸</button>
+                <button class="mini-btn" id="autoScreenBtn">Auto: Off</button>
+                <button class="btn-primary" id="openFullscreenBtn" style="padding:4px 10px;font-size:12px;">⛶ Full Screen</button>
+              </div>
+            </div>
+            <div class="screen-stage" id="screenStage">
+              <div class="muted small" id="screenPlaceholder">Tap <strong>📸 Capture</strong> to view &amp; tap-control your Windows screen.</div>
+              <img id="screenImg" class="screen-img hidden" alt="Live PC desktop" />
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;">
+              <div class="small muted" id="screenCoordHint"></div>
+              <button class="mini-btn hidden" id="askAiScreenBtn">🤖 Ask AI About Screen</button>
+            </div>
+
+            <!-- Type & Keys -->
+            <div class="remote-input-row" style="margin-top:8px;">
+              <input type="text" id="remoteTypeInput" placeholder="Type text to active PC window…" />
+              <button class="mini-btn" id="remoteTypeBtn">Type</button>
+              <button class="mini-btn" id="remoteTypeEnterBtn">↵</button>
+            </div>
+            <div class="quick-keys">
+              <button class="mini-btn" data-key="media_play_pause">⏯ Play</button>
+              <button class="mini-btn" data-key="volume_down">🔉 Vol-</button>
+              <button class="mini-btn" data-key="volume_up">🔊 Vol+</button>
+              <button class="mini-btn" data-key="volume_mute">🔇 Mute</button>
+              <button class="mini-btn" data-key="enter">Enter</button>
+              <button class="mini-btn" data-key="escape">Esc</button>
+              <button class="mini-btn" data-key="win">⊞ Win</button>
+              <button class="mini-btn" data-key="alt+tab">Alt+Tab</button>
+              <button class="mini-btn" data-key="alt+f4">Alt+F4</button>
+            </div>
+          </div>
+
+          <!-- Backbone / Gamepad Passthrough Card -->
+          <div class="remote-card">
+            <div class="remote-card-head">
+              <strong>🎮 Backbone Controller</strong>
+              <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+                <select class="mini-select" id="gamepadModeSelect" title="Virtual controller output mode">
+                  <option value="auto">Auto (PS4 DS4 / Xbox 360)</option>
+                  <option value="ds4">PlayStation (DualShock 4)</option>
+                  <option value="xinput">Xbox 360 (XInput)</option>
+                  <option value="desktop">Desktop Mouse + Arrows</option>
+                  <option value="wasd">Game WASD + Mouse</option>
+                </select>
+                <button class="mini-btn active" id="gamepadToggleBtn">Pass: On</button>
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
+              <select class="mini-select" id="gamepadMapSelect" title="Input button mapping profile">
+                <option value="auto">Map: Auto</option>
+                <option value="standard">Map: Standard (W3C)</option>
+                <option value="android_backbone">Map: Android Backbone USB-C</option>
+                <option value="ps_raw">Map: PS Raw HID</option>
+                <option value="custom">Map: Custom Calibrated</option>
+              </select>
+              <button class="mini-btn" id="gamepadCalibBtn">⚙ Map Buttons</button>
+              <button class="mini-btn hidden" id="gamepadCalibSkipBtn">Skip</button>
+              <button class="mini-btn hidden" id="gamepadCalibResetBtn">Reset</button>
+            </div>
+            <div class="small" id="gamepadCalibPrompt" style="color:#38bdf8;font-weight:600;margin-bottom:4px;"></div>
+            <div class="small muted" id="gamepadStatusText">Plug in Backbone (Xbox or PlayStation) &amp; press any button…</div>
+            <div class="small muted" id="gamepadLiveReadout" style="margin-top:3px;font-family:var(--font-mono);word-break:break-all;"></div>
+            <div class="small" id="gamepadDriverHint" style="margin-top:4px;color:#fcd34d;"></div>
+          </div>
+
+          <!-- Launch App / URL & Active Windows -->
+          <div class="remote-card">
+            <div class="remote-card-head">
+              <strong>Apps &amp; Open Windows</strong>
+              <button class="mini-btn" id="refreshWindowsBtn">Refresh</button>
+            </div>
+            <div class="remote-input-row">
+              <input type="text" id="launchTargetInput" placeholder="App, folder, or URL (e.g. notepad, https://…)" />
+              <button class="mini-btn" id="launchTargetBtn">Open</button>
+            </div>
+            <div class="windows-list" id="windowsList"></div>
+          </div>
+
+          <!-- Direct PowerShell Runner -->
+          <div class="remote-card">
+            <div class="remote-card-head">
+              <strong>Quick PowerShell</strong>
+            </div>
+            <div class="remote-input-row">
+              <input type="text" id="directCmdInput" placeholder="e.g. nvidia-smi, winget list, dir C:\" />
+              <button class="btn-primary" id="runDirectCmdBtn" style="padding:5px 12px;">Run</button>
+            </div>
+            <pre class="remote-cmd-out hidden" id="directCmdOut"></pre>
+          </div>
+
+          <!-- Top Processes -->
+          <div class="remote-card">
+            <div class="remote-card-head">
+              <strong>Top Processes</strong>
+              <button class="mini-btn" id="refreshProcsBtn">Refresh</button>
+            </div>
+            <div class="procs-list" id="procsList"></div>
+          </div>
+
+          <!-- Power Controls -->
+          <div class="remote-card">
+            <div class="remote-card-head">
+              <strong>PC Power</strong>
+            </div>
+            <div class="quick-keys">
+              <button class="mini-btn" data-power="lock">🔒 Lock PC</button>
+              <button class="mini-btn" data-power="sleep">🌙 Sleep</button>
+              <button class="btn-danger" data-power="restart" style="padding:4px 10px;font-size:12px;">↻ Restart</button>
+              <button class="btn-danger" data-power="shutdown" style="padding:4px 10px;font-size:12px;">⏻ Shutdown</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Background Tasks, Scheduled Automations & Subagents Tab -->
+      <div class="inspector-pane hidden" id="insTasksPane">
+        <div class="remote-scroll">
+          <!-- Background Tasks -->
+          <div class="remote-card">
+            <div class="remote-card-head">
+              <strong>Background Tasks</strong>
+              <button class="mini-btn" id="refreshTasksBtn">Refresh</button>
+            </div>
+            <div class="remote-input-row">
+              <input type="text" id="bgTaskCmdInput" placeholder="Start background PowerShell command…" />
+              <button class="mini-btn" id="startBgTaskBtn">Start</button>
+            </div>
+            <div class="tasks-list" id="bgTasksList"></div>
+          </div>
+
+          <!-- Scheduled Automations -->
+          <div class="remote-card">
+            <div class="remote-card-head">
+              <strong>Scheduled Automations</strong>
+              <button class="mini-btn" id="refreshAutosBtn">Refresh</button>
+            </div>
+            <div class="auto-form">
+              <input type="text" id="autoNameInput" placeholder="Name (e.g. Check Fine-Tune)" />
+              <div class="remote-input-row">
+                <input type="text" id="autoPromptInput" placeholder="Prompt to run automatically…" />
+                <input type="number" id="autoIntervalInput" value="15" min="1" max="1440" style="width:72px;" title="Every N minutes" />
+                <button class="mini-btn" id="createAutoBtn">Add</button>
+              </div>
+            </div>
+            <div class="tasks-list" id="autosList"></div>
+          </div>
+
+          <!-- Subagents -->
+          <div class="remote-card">
+            <div class="remote-card-head">
+              <strong>Subagent Runs</strong>
+              <button class="mini-btn" id="refreshSubagentsBtn">Refresh</button>
+            </div>
+            <div class="tasks-list" id="subagentsList"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Workspace File Tab -->
+      <div class="inspector-pane hidden" id="insFilePane">
+        <div class="artifact-toolbar" id="fileViewerToolbar">
+          <div class="artifact-meta">
+            <span class="artifact-filename" id="openFileName">No file open</span>
+            <span class="badge hidden" id="openFileLineBadge"></span>
+          </div>
+          <div class="artifact-actions">
+            <button class="mini-btn hidden" id="saveFileBtn">Save</button>
+          </div>
+        </div>
+        <textarea class="raw-editor code-editor" id="fileEditor" placeholder="Select a file from Files or click any file:line link in chat."></textarea>
+      </div>
+
+      <!-- ScienceBot Live UI Tab -->
+      <div class="inspector-pane hidden" id="insSciencePane">
+        <div class="artifact-toolbar">
+          <div class="artifact-meta">
+            <span class="artifact-filename">🧬 ScienceBot Live UI</span>
+          </div>
+          <div class="artifact-actions">
+            <button class="mini-btn" id="reloadScienceBtn" type="button">↻ Reload</button>
+            <a class="mini-btn" href="/science-proxy/science" target="_blank" rel="noopener" style="text-decoration:none;">Full Page ↗</a>
+          </div>
+        </div>
+        <iframe id="scienceBotFrame" class="science-embed-frame" data-src="/science-proxy/science" title="ScienceBot Live UI"></iframe>
+      </div>
+
+      <!-- Lawrence Classroom & Textbook Tab -->
+      <div class="inspector-pane hidden" id="insClassroomPane">
+        <div class="artifact-toolbar">
+          <div class="artifact-meta">
+            <span class="artifact-filename" id="classroomPaneTitle">🎓 Lawrence Classroom</span>
+          </div>
+          <div class="artifact-actions">
+            <button class="mini-btn" id="toggleTextbookBtn" type="button">📖 Textbook</button>
+            <button class="mini-btn" id="reloadClassroomBtn" type="button">↻</button>
+            <a class="mini-btn" id="classroomFullLink" href="/science-proxy/classroom" target="_blank" rel="noopener" style="text-decoration:none;">Full ↗</a>
+          </div>
+        </div>
+        <iframe id="classroomFrame" class="science-embed-frame" data-src="/science-proxy/classroom" title="Lawrence Classroom"></iframe>
+      </div>
+
+      <!-- Diffs & Git Tab -->
+      <div class="inspector-pane hidden" id="insDiffsPane">
+        <div class="git-box">
+          <div class="files-toolbar">
+            <span class="muted small">Git Status</span>
+            <button class="mini-btn" id="refreshGitBtn">Refresh</button>
+          </div>
+          <pre class="git-output" id="gitOutput">Loading…</pre>
+        </div>
+        <div class="diffs-list" id="diffsList">
+          <div class="inspector-empty">File edits made by the agent will appear here as unified diffs.</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="mobile-nav" id="mobileNav">
+    <button class="mobile-nav-btn active" data-mobile-view="chat">💬<span>Chat</span></button>
+    <button class="mobile-nav-btn" data-mobile-view="remote">🖥️<span>PC</span></button>
+    <button class="mobile-nav-btn" data-mobile-view="science">🧬<span>Science</span></button>
+    <button class="mobile-nav-btn" data-mobile-view="classroom">🎓<span>Class</span></button>
+    <button class="mobile-nav-btn" data-mobile-view="tasks">⚡<span>Tasks</span></button>
+    <button class="mobile-nav-btn" data-mobile-view="files">📁<span>Files</span></button>
+  </nav>
+
+  <!-- Full-Screen Live Desktop Overlay (Trackpad Sling + 3-Finger Phone Keyboard) -->
+  <div class="fs-desktop hidden" id="desktopFullscreen">
+    <div class="fs-stage" id="fsStage">
+      <div class="fs-canvas-wrap" id="fsCanvasWrap">
+        <img id="fsScreenImg" class="fs-screen-img" alt="Live PC Desktop" draggable="false" />
+        <div class="fs-cursor" id="fsCursor" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <path d="M2 2L11 21L13.5 13.5L21 11L2 2Z" fill="#f8fafc" stroke="#090c12" stroke-width="2" stroke-linejoin="round" />
+            <path d="M2 2L13.5 13.5" stroke="#38bdf8" stroke-width="1.4" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div class="fs-ripple hidden" id="fsRipple" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <!-- Compact Floating HUD -->
+    <div class="fs-hud" id="fsHud">
+      <div class="fs-hud-group">
+        <button class="fs-btn fs-btn-danger" id="fsExitBtn">✕ Exit</button>
+        <button class="fs-btn" id="fsModeBtn" title="Switch Trackpad Sling vs Direct Tap">Mode: Sling</button>
+        <button class="fs-btn" id="fsDragBtn" title="Toggle mouse button hold for dragging">Drag: Off</button>
+        <button class="fs-btn" id="fsSensBtn" title="Adjust trackpad sling sensitivity">1.6×</button>
+        <button class="fs-btn" id="fsQualBtn" title="Cycle resolution: HD (1080p) / Ultra (Native) / Fast">HD</button>
+        <button class="fs-btn" id="fsPadBtn" title="Backbone controller passthrough mode">🎮 Pad</button>
+        <button class="fs-btn" id="fsKbBtn" title="Open full PC keyboard (or 3-finger tap)">⌨ Keys</button>
+        <span class="fs-fps" id="fsFpsLabel">…</span>
+      </div>
+      <button class="fs-btn fs-hud-toggle" id="fsHudCollapseBtn" title="Hide/Show toolbar">▴</button>
+    </div>
+
+    <div class="fs-toast hidden" id="fsToast"></div>
+
+    <!-- Full Built-in On-Screen PC Keyboard + Typing Preview Drawer & Swipe Trail -->
+    <div class="fs-full-kb hidden" id="fsKbBar">
+      <!-- Typing Preview Drawer Above Keyboard -->
+      <div class="fs-type-drawer" id="fsTypeDrawer">
+        <div class="fs-drawer-top">
+          <div class="fs-drawer-preview" id="fsDrawerPreview">
+            <span class="fs-drawer-text" id="fsDrawerText"></span><span class="fs-drawer-caret"></span>
+          </div>
+          <div class="fs-drawer-controls">
+            <button class="kbtn kbtn-sm mod-active" id="fsAcToggleBtn" title="Toggle Autocorrect on/off">AC: On</button>
+            <button class="kbtn kbtn-sm" id="fsDrawerModeBtn" title="Toggle Live typing vs Draft before sending">Live</button>
+            <button class="kbtn kbtn-sm kbtn-enter hidden" id="fsDrawerSendBtn" title="Send drafted text to PC">Send ↵</button>
+            <button class="kbtn kbtn-sm" id="fsDrawerClearBtn" title="Clear preview drawer">Clear</button>
+          </div>
+        </div>
+        <div class="fs-swipe-suggestions hidden" id="fsSwipeSuggestions"></div>
+      </div>
+
+      <div class="fs-kb-keys-wrap" id="fsKbKeysWrap">
+        <canvas class="fs-swipe-canvas" id="fsSwipeCanvas"></canvas>
+        <div class="fs-kb-row fs-kb-fn-row">
+        <button class="kbtn kbtn-sm" data-k="escape">Esc</button>
+        <button class="kbtn kbtn-sm" data-k="f1">F1</button>
+        <button class="kbtn kbtn-sm" data-k="f2">F2</button>
+        <button class="kbtn kbtn-sm" data-k="f3">F3</button>
+        <button class="kbtn kbtn-sm" data-k="f4">F4</button>
+        <button class="kbtn kbtn-sm" data-k="f5">F5</button>
+        <button class="kbtn kbtn-sm" data-k="f6">F6</button>
+        <button class="kbtn kbtn-sm" data-k="f7">F7</button>
+        <button class="kbtn kbtn-sm" data-k="f8">F8</button>
+        <button class="kbtn kbtn-sm" data-k="f9">F9</button>
+        <button class="kbtn kbtn-sm" data-k="f10">F10</button>
+        <button class="kbtn kbtn-sm" data-k="f11">F11</button>
+        <button class="kbtn kbtn-sm" data-k="f12">F12</button>
+        <button class="kbtn kbtn-sm" data-k="home">Home</button>
+        <button class="kbtn kbtn-sm" data-k="end">End</button>
+        <button class="kbtn kbtn-sm" data-k="pageup">PgUp</button>
+        <button class="kbtn kbtn-sm" data-k="pagedown">PgDn</button>
+        <button class="kbtn kbtn-sm" data-k="delete">Del</button>
+        <button class="kbtn kbtn-sm kbtn-mod-accent" id="fsCadQuickBtn" title="Ctrl+Alt+Del Menu">C+A+Del</button>
+        <button class="kbtn kbtn-sm fs-btn-danger" id="fsKbHideBtn">✕</button>
+      </div>
+
+      <div class="fs-kb-row">
+        <button class="kbtn" data-ch="`" data-sh="~">`</button>
+        <button class="kbtn" data-ch="1" data-sh="!">1</button>
+        <button class="kbtn" data-ch="2" data-sh="@">2</button>
+        <button class="kbtn" data-ch="3" data-sh="#">3</button>
+        <button class="kbtn" data-ch="4" data-sh="$">4</button>
+        <button class="kbtn" data-ch="5" data-sh="%">5</button>
+        <button class="kbtn" data-ch="6" data-sh="^">6</button>
+        <button class="kbtn" data-ch="7" data-sh="&amp;">7</button>
+        <button class="kbtn" data-ch="8" data-sh="*">8</button>
+        <button class="kbtn" data-ch="9" data-sh="(">9</button>
+        <button class="kbtn" data-ch="0" data-sh=")">0</button>
+        <button class="kbtn" data-ch="-" data-sh="_">-</button>
+        <button class="kbtn" data-ch="=" data-sh="+">=</button>
+        <button class="kbtn kbtn-w15" data-k="backspace">⌫</button>
+      </div>
+
+      <div class="fs-kb-row">
+        <button class="kbtn kbtn-w15 kbtn-mod-accent" data-k="tab">Tab</button>
+        <button class="kbtn" data-ch="q" data-sh="Q">q</button>
+        <button class="kbtn" data-ch="w" data-sh="W">w</button>
+        <button class="kbtn" data-ch="e" data-sh="E">e</button>
+        <button class="kbtn" data-ch="r" data-sh="R">r</button>
+        <button class="kbtn" data-ch="t" data-sh="T">t</button>
+        <button class="kbtn" data-ch="y" data-sh="Y">y</button>
+        <button class="kbtn" data-ch="u" data-sh="U">u</button>
+        <button class="kbtn" data-ch="i" data-sh="I">i</button>
+        <button class="kbtn" data-ch="o" data-sh="O">o</button>
+        <button class="kbtn" data-ch="p" data-sh="P">p</button>
+        <button class="kbtn" data-ch="[" data-sh="{">[</button>
+        <button class="kbtn" data-ch="]" data-sh="}">]</button>
+        <button class="kbtn" data-ch="\" data-sh="|">\</button>
+      </div>
+
+      <div class="fs-kb-row">
+        <button class="kbtn kbtn-w15" data-caps="1" id="kbCapsBtn">Caps</button>
+        <button class="kbtn" data-ch="a" data-sh="A">a</button>
+        <button class="kbtn" data-ch="s" data-sh="S">s</button>
+        <button class="kbtn" data-ch="d" data-sh="D">d</button>
+        <button class="kbtn" data-ch="f" data-sh="F">f</button>
+        <button class="kbtn" data-ch="g" data-sh="G">g</button>
+        <button class="kbtn" data-ch="h" data-sh="H">h</button>
+        <button class="kbtn" data-ch="j" data-sh="J">j</button>
+        <button class="kbtn" data-ch="k" data-sh="K">k</button>
+        <button class="kbtn" data-ch="l" data-sh="L">l</button>
+        <button class="kbtn" data-ch=";" data-sh=":">;</button>
+        <button class="kbtn" data-ch="'" data-sh="&quot;">'</button>
+        <button class="kbtn kbtn-w2 kbtn-enter" data-k="enter">Enter ↵</button>
+      </div>
+
+      <div class="fs-kb-row">
+        <button class="kbtn kbtn-w2" data-mod="shift">Shift</button>
+        <button class="kbtn" data-ch="z" data-sh="Z">z</button>
+        <button class="kbtn" data-ch="x" data-sh="X">x</button>
+        <button class="kbtn" data-ch="c" data-sh="C">c</button>
+        <button class="kbtn" data-ch="v" data-sh="V">v</button>
+        <button class="kbtn" data-ch="b" data-sh="B">b</button>
+        <button class="kbtn" data-ch="n" data-sh="N">n</button>
+        <button class="kbtn" data-ch="m" data-sh="M">m</button>
+        <button class="kbtn" data-ch="," data-sh="&lt;">,</button>
+        <button class="kbtn" data-ch="." data-sh="&gt;">.</button>
+        <button class="kbtn" data-ch="/" data-sh="?">/</button>
+        <button class="kbtn" data-k="up">↑</button>
+        <button class="kbtn kbtn-w15" data-mod="shift">Shift</button>
+      </div>
+
+      <div class="fs-kb-row">
+        <button class="kbtn kbtn-w15 kbtn-mod-accent" data-mod="ctrl">Ctrl</button>
+        <button class="kbtn kbtn-w12 kbtn-mod-accent" data-mod="win">⊞</button>
+        <button class="kbtn kbtn-w15 kbtn-mod-accent" data-mod="alt">Alt</button>
+        <button class="kbtn kbtn-space" data-k="space">Space</button>
+        <button class="kbtn kbtn-w12 kbtn-mod-accent" data-mod="alt">Alt</button>
+        <button class="kbtn kbtn-w12 kbtn-mod-accent" data-mod="ctrl">Ctrl</button>
+        <button class="kbtn" data-k="left">←</button>
+        <button class="kbtn" data-k="down">↓</button>
+        <button class="kbtn" data-k="right">→</button>
+      </div>
+      </div>
+    </div>
+    <!-- Ctrl+Alt+Del Security Action Menu (Works even when Windows blocks user-mode SAS) -->
+    <div class="fs-cad-modal hidden" id="fsCadModal">
+      <div class="fs-cad-card">
+        <div class="fs-cad-title">Ctrl + Alt + Del</div>
+        <p class="muted small" style="margin:0 0 10px;">
+          Windows blocks synthetic SAS from user apps — pick an action directly (or try native SAS):
+        </p>
+        <div class="fs-cad-grid">
+          <button class="btn-primary" data-cad-action="taskmgr">📊 Task Manager</button>
+          <button class="btn-secondary" data-cad-action="lock">🔒 Lock PC</button>
+          <button class="btn-secondary" data-cad-action="sleep">🌙 Sleep</button>
+          <button class="btn-secondary" data-cad-action="signout">🚪 Sign Out</button>
+          <button class="btn-danger" data-cad-action="restart">↻ Restart PC</button>
+          <button class="btn-danger" data-cad-action="shutdown">⏻ Shut Down</button>
+          <button class="mini-btn" data-cad-action="sas" style="grid-column:1 / -1;">🛡 Send Native Windows SAS</button>
+          <button class="btn-secondary" id="fsCadCancelBtn" style="grid-column:1 / -1;">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings, Tailscale Phone Access & 9060 XT Modal -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h2>Settings, Tailscale Phone Access &amp; RX 9060 XT</h2>
+          <p class="muted small">Configure remote phone control, passcode security, and your local LLM.</p>
+        </div>
+        <button class="icon-btn" id="closeSettingsBtn">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="section-divider" style="border-top:none;padding-top:0;">Tailscale Phone Access &amp; Security</div>
+        <div class="tailscale-panel" id="tailscalePanel">
+          <div class="ts-row">
+            <span class="muted small">Tailscale URL</span>
+            <div class="ts-val">
+              <code id="tsUrlText">Detecting…</code>
+              <button class="mini-btn" id="copyTsUrlBtn">Copy</button>
+            </div>
+          </div>
+          <div class="ts-row">
+            <span class="muted small">MagicDNS URL</span>
+            <div class="ts-val">
+              <code id="tsDnsText">—</code>
+            </div>
+          </div>
+          <div class="ts-row">
+            <span class="muted small">Phone HTTPS PWA</span>
+            <div class="ts-val">
+              <code id="tsServeCmd">tailscale serve --bg 8420</code>
+              <button class="mini-btn" id="copyTsServeBtn">Copy</button>
+            </div>
+          </div>
+          <div class="ts-row">
+            <span class="muted small">Access Passcode</span>
+            <div class="ts-val">
+              <code id="currentPasscodeText">••••••</code>
+              <input type="text" id="newPasscodeInput" placeholder="New passcode…" style="width:130px;padding:3px 7px;background:var(--bg-0);color:var(--text);border:1px solid var(--border-strong);border-radius:6px;font-size:12px;" />
+              <button class="mini-btn" id="updatePasscodeBtn">Update</button>
+            </div>
+          </div>
+          <div class="ts-toggles">
+            <label class="checkbox-label">
+              <input type="checkbox" id="setFullControl" />
+              <span><strong>Full PC Control Mode</strong> (AI can access all drives, processes, desktop &amp; apps)</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="setAuthEnabled" />
+              <span><strong>Require Passcode Login</strong> (strongly recommended when hosting on Tailscale/LAN)</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="setCpuOnly" />
+              <span><strong>CPU-Only Mode (num_gpu: 0)</strong> — 0 VRAM used, safe while fine-tuning on your 9060 XT</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="setThinking" />
+              <span><strong>Enable Reasoning / Thinking</strong> (uncheck for 5× faster replies on Qwen3 when running on CPU)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="section-divider">Local LLM Provider (Ollama / LM Studio)</div>
+        <div class="settings-grid">
+          <label class="field">
+            <span>Provider</span>
+            <select id="setProvider">
+              <option value="ollama">Ollama (Native API — recommended for 9060 XT)</option>
+              <option value="lmstudio">LM Studio (OpenAI-compatible :1234)</option>
+              <option value="openai">Custom OpenAI-compatible endpoint</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Model Name</span>
+            <input type="text" id="setModel" placeholder="qwen2.5-coder:14b" />
+          </label>
+
+          <label class="field" id="ollamaHostField">
+            <span>Ollama Host URL</span>
+            <input type="text" id="setOllamaHost" placeholder="http://127.0.0.1:11434" />
+          </label>
+
+          <label class="field" id="baseUrlField">
+            <span>OpenAI-Compatible Base URL</span>
+            <input type="text" id="setBaseUrl" placeholder="http://127.0.0.1:1234/v1" />
+          </label>
+
+          <label class="field">
+            <span>Context Window (num_ctx)</span>
+            <select id="setNumCtx">
+              <option value="4096">4,096 tokens (Fastest / CPU-safe)</option>
+              <option value="8192">8,192 tokens (Recommended default)</option>
+              <option value="16384">16,384 tokens (Single-user 16GB GPU)</option>
+              <option value="32768">32,768 tokens (Requires OLLAMA_NUM_PARALLEL=1)</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Temperature</span>
+            <input type="number" id="setTemperature" step="0.05" min="0" max="1.5" />
+          </label>
+
+          <label class="field">
+            <span>AI Action Approval Mode</span>
+            <select id="setApprovalMode">
+              <option value="ask_commands">Ask before commands, kills &amp; desktop actions</option>
+              <option value="ask_all">Ask before commands, desktop &amp; file edits</option>
+              <option value="auto">Auto-approve (except power shutdown/restart)</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Max Agent Steps / Turn</span>
+            <input type="number" id="setMaxSteps" min="1" max="50" />
+          </label>
+        </div>
+
+        <div class="connection-row">
+          <button class="btn-secondary" id="testConnectionBtn">Test Connection &amp; Detect Models</button>
+          <span class="small" id="connectionTestResult"></span>
+        </div>
+
+        <div class="section-divider">Agent Tool Packs &amp; Persistent Memory</div>
+        <div class="mcp-panel">
+          <div class="ts-toggles" style="border-top:none;margin-top:0;padding-top:0;">
+            <label class="checkbox-label"><input type="checkbox" id="packCoding" checked /> <span><strong>Core Coding, Git &amp; Python</strong> (files, glob, git_tool, run_python, shell, tasks)</span></label>
+            <label class="checkbox-label"><input type="checkbox" id="packPc" checked /> <span><strong>Windows PC &amp; Desktop Control</strong> (screenshots, desktop_action, clipboard, processes, power)</span></label>
+            <label class="checkbox-label"><input type="checkbox" id="packWeb" checked /> <span><strong>Web Search, Subagents &amp; Automations</strong> (search_web, fetch_url, invoke_subagent, cron)</span></label>
+            <label class="checkbox-label"><input type="checkbox" id="packMemory" checked /> <span><strong>Memory &amp; Ollama VRAM Manager</strong> (memory, ollama_gpu)</span></label>
+          </div>
+          <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+            <div class="small muted" style="margin-bottom:6px;">Saved Persistent Memories (injected into every chat; use <code>/learn key: rule</code>)</div>
+            <div class="remote-input-row" style="flex-wrap:wrap;">
+              <input type="text" id="memKeyInput" placeholder="Key (e.g. gpu-setup)" style="max-width:160px;" />
+              <input type="text" id="memContentInput" placeholder="Fact or rule to always remember…" />
+              <button class="btn-secondary" id="addMemBtn" style="padding:6px 12px;">Save</button>
+            </div>
+            <div class="tasks-list" id="memoriesList"></div>
+          </div>
+        </div>
+
+        <div class="section-divider">MCP Tool Servers (Stdio JSON-RPC)</div>
+        <div class="mcp-panel">
+          <div class="remote-input-row" style="flex-wrap:wrap;">
+            <input type="text" id="mcpNameInput" placeholder="Server name (e.g. filesystem)" style="min-width:130px;" />
+            <input type="text" id="mcpCmdInput" placeholder="Command (e.g. npx or python)" style="min-width:140px;" />
+            <input type="text" id="mcpArgsInput" placeholder="Args (space-separated)" style="min-width:180px;" />
+            <button class="btn-secondary" id="addMcpBtn" style="padding:6px 12px;">Add MCP</button>
+          </div>
+          <div class="tasks-list" id="mcpList"></div>
+        </div>
+
+        <div class="section-divider">Recommended Models for RX 9060 XT 16GB</div>
+        <div class="presets-grid" id="presetsGrid"></div>
+
+        <div class="section-divider">Windows RX 9060 XT &amp; Tailscale Tips</div>
+        <ul class="tips-list" id="tipsList"></ul>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-danger" id="logoutBtn" style="margin-right:auto;">Lock Portal</button>
+        <button class="btn-secondary" id="cancelSettingsBtn">Cancel</button>
+        <button class="btn-primary" id="saveSettingsBtn">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Workspace Folder Explorer Modal -->
+  <div class="modal-backdrop hidden" id="workspaceModal">
+    <div class="modal modal-explorer">
+      <div class="modal-header">
+        <div>
+          <h2>Choose Active Workspace Folder</h2>
+          <p class="muted small">Browse drives, open folders, or create a new project folder.</p>
+        </div>
+        <button class="icon-btn" id="closeWorkspaceModalBtn">✕</button>
+      </div>
+      <div class="modal-body" style="gap:10px;">
+        <!-- Drives & Quick Shortcuts -->
+        <div class="explorer-chips" id="explorerShortcuts"></div>
+
+        <!-- Current Path Navigation Bar -->
+        <div class="explorer-nav-row">
+          <button class="mini-btn" id="explorerUpBtn" title="Go up one folder">⬆ Up</button>
+          <input type="text" id="workspaceInput" class="explorer-path-input" placeholder="C:\path\to\project" />
+          <button class="mini-btn" id="explorerGoBtn">Go</button>
+          <button class="btn-secondary" id="explorerNewFolderToggleBtn" style="padding:5px 10px;font-size:12px;">📁+ New</button>
+        </div>
+
+        <!-- Inline New Folder Creator -->
+        <div class="explorer-new-row hidden" id="explorerNewFolderRow">
+          <input type="text" id="explorerNewFolderInput" placeholder="New folder name (e.g. my-app)" />
+          <button class="btn-primary" id="explorerCreateFolderBtn" style="padding:6px 12px;font-size:12px;">Create</button>
+          <button class="mini-btn" id="explorerCancelNewBtn">Cancel</button>
+        </div>
+
+        <!-- Folder Listing -->
+        <div class="explorer-list" id="explorerFolderList">
+          <div class="muted small" style="padding:16px;text-align:center;">Loading folders…</div>
+        </div>
+        <div class="small muted" id="explorerMetaBar"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="cancelWorkspaceBtn">Cancel</button>
+        <button class="btn-primary" id="saveWorkspaceBtn">Select This Folder</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/markdown.js?v=22"></script>
+  <script src="/static/swipe.js?v=22"></script>
+  <script src="/static/app.js?v=22"></script>
+</body>
+</html>

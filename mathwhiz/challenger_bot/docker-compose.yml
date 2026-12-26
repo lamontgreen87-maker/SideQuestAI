@@ -1,0 +1,28 @@
+# Standalone Challenger Compose (for collaborators pulling updated bot/UI code)
+# Usage:
+#   docker compose pull && docker compose up -d
+# Code inside the updated image replaces /app/bot and /app/ui automatically,
+# while CHALLENGER_BRAIN_LOCK=1 + challenger_brain volume keep starter_brain.pt
+# and pvp_credentials.json completely untouched and locked.
+
+services:
+  challenger-bot:
+    image: mathwhiz-challenger:latest
+    container_name: mathwhiz-challenger
+    ports:
+      - "8790:8790"
+    environment:
+      - PVP_ARENA_URL=${PVP_ARENA_URL:-http://host.docker.internal:8765}
+      - CHALLENGER_BRAIN_DIR=/app/brain
+      - CHALLENGER_BRAIN_LOCK=${CHALLENGER_BRAIN_LOCK:-1}
+      - CHALLENGER_DEV_RELOAD=0
+      - MATH_WHIZ_LLM_URL=${MATH_WHIZ_LLM_URL:-http://host.docker.internal:11434/v1}
+      - MATH_WHIZ_LLM_MODEL=${CHALLENGER_LLM_MODEL:-qwen2.5:3b}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - challenger_brain:/app/brain
+    restart: unless-stopped
+
+volumes:
+  challenger_brain:

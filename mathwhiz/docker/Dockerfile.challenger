@@ -1,0 +1,40 @@
+FROM python:3.12-slim-bookworm
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONPATH=/app \
+    CHALLENGER_BRAIN_DIR=/app/brain \
+    CHALLENGER_BRAIN_LOCK=0 \
+    CHALLENGER_DEV_RELOAD=0 \
+    PVP_ARENA_URL=http://mathwhiz-host:8765 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
+    "torch>=2.2"
+
+RUN pip install --no-cache-dir \
+    "sympy>=1.13" \
+    "numpy>=1.26" \
+    "fastapi>=0.111" \
+    "uvicorn[standard]>=0.30" \
+    "pydantic>=2.7" \
+    "pytest>=8.0" \
+    mpmath \
+    httpx
+
+WORKDIR /app
+
+COPY challenger_bot/ /app/
+COPY docker/challenger-entrypoint.sh /usr/local/bin/challenger-entrypoint.sh
+
+# Ensure no weights or PvP credentials ever live inside image layers:
+# the brain volume (/app/brain) stays intact across every container update.
+RUN rm -rf /app/checkpoints /app/brain \
+    && mkdir -p /app/brain \
+    && sed -i 's/\r$//' /usr/local/bin/challenger-entrypoint.sh \
+    && chmod +x /usr/local/bin/challenger-entrypoint.sh
+
+EXPOSE 8790
+
+ENTRYPOINT ["/usr/local/bin/challenger-entrypoint.sh"]

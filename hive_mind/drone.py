@@ -1,4 +1,6 @@
 import asyncio
+import contextlib
+import contextvars
 import json
 import os
 from pathlib import Path
@@ -79,8 +81,8 @@ def get_active_provider_info() -> dict:
     _load_dotenv_if_needed()
     primary = os.getenv("BRAIN_PROVIDER", "custom").lower()
     chain = _resolve_provider_chain(primary, "EXTERNAL" if primary != "custom" else None)
-    if primary == "hybrid":
-        active = "hybrid"
+    if primary in ("hybrid", "ollama", "custom"):
+        active = primary
     else:
         active = _LAST_SUCCESS_PROVIDER if (_LAST_SUCCESS_PROVIDER and not _is_provider_cooling(_LAST_SUCCESS_PROVIDER)) else (chain[0][0] if chain else primary)
     if active == "hybrid":
@@ -164,7 +166,62 @@ async def _pace_remote_call():
         _LAST_REMOTE_CALL_AT = _time.monotonic()
 
 
-_OLLAMA_LOCAL_LOCK = threading.Lock()
+_OLLAMA_LOCAL_SEMAPHORE: threading.Semaphore | None = None
+_OLLAMA_LOCAL_SEM_LIMIT: int = 0
+_OLLAMA_LOCAL_SEM_GUARD = threading.Lock()
+
+
+def _get_local_ollama_semaphore() -> threading.Semaphore:
+    """Bound concurrent local Ollama HTTP calls via OLLAMA_LOCAL_CONCURRENCY (default 1)."""
+    global _OLLAMA_LOCAL_SEMAPHORE, _OLLAMA_LOCAL_SEM_LIMIT
+    _load_dotenv_if_needed()
+    try:
+        limit = max(1, min(16, int(os.getenv("OLLAMA_LOCAL_CONCURRENCY", "1") or "1")))
+    except (TypeError, ValueError):
+        limit = 1
+    with _OLLAMA_LOCAL_SEM_GUARD:
+        if _OLLAMA_LOCAL_SEMAPHORE is None or limit != _OLLAMA_LOCAL_SEM_LIMIT:
+            _OLLAMA_LOCAL_SEMAPHORE = threading.Semaphore(limit)
+            _OLLAMA_LOCAL_SEM_LIMIT = limit
+        return _OLLAMA_LOCAL_SEMAPHORE
+
+
+_OLLAMA_LOCAL_LOCK = _get_local_ollama_semaphore()
+_UNSUPPORTED_THINK_ENDPOINTS: set[tuple[str, str]] = set()
+
+
+def _list_local_ollama_models(timeout_s: float = 1.5) -> list[str]:
+    """Return local Ollama model names without failing if Ollama is offline."""
+    try:
+        r = requests.get("http://127.0.0.1:11434/api/tags", timeout=timeout_s)
+        if r.ok:
+            return [str(m.get("name") or "") for m in (r.json().get("models") or []) if m.get("name")]
+    except Exception:
+        pass
+    return []
+
+
+def resolve_codebot_model(mode: str = "forge") -> str:
+    """Pick best available CodeBot model (`forge` prefers 14B/30B; `repair` prefers fast 7B)."""
+    _load_dotenv_if_needed()
+    env_forge = (os.getenv("CODEBOT_FORGE_MODEL") or "").strip()
+    env_repair = (os.getenv("CODEBOT_REPAIR_MODEL") or "").strip()
+    env_shared = (os.getenv("CODEBOT_MODEL") or "").strip()
+    if mode == "repair":
+        prefs = [env_repair, env_shared, "qwen2.5-coder:7b", "qwen2.5-coder:14b", "qwen3-coder:30b"]
+    else:
+        prefs = [env_forge, env_shared, "qwen2.5-coder:14b", "qwen2.5-coder:7b", "qwen3-coder:30b"]
+    prefs = [p for p in prefs if p]
+    installed = _list_local_ollama_models()
+    if installed:
+        installed_set = set(installed) | {m[:-7] for m in installed if m.endswith(":latest")}
+        for cand in prefs:
+            if cand in installed_set or (":" not in cand and f"{cand}:latest" in installed_set):
+                return cand
+    return prefs[0] if prefs else "qwen2.5-coder:7b"
+
+
+_OLLAMA_URL_CTX: contextvars.ContextVar[str | None] = contextvars.ContextVar("drone_ollama_url", default=None)
 
 
 class DroneAgent:
@@ -179,7 +236,7 @@ class DroneAgent:
     SHATTER_MODEL = os.getenv("SHATTER_MODEL")
     RECOMBINE_MODEL = os.getenv("RECOMBINE_MODEL")
 
-    def __init__(self, drone_id, task, task_type, role="general", depth=0, max_depth=3, overmind_callback=None, model_size="3B", api_base_url=None, provider_override=None):
+    def __init__(self, drone_id, task, task_type, role="general", depth=0, max_depth=3, overmind_callback=None, model_size="3B", api_base_url=None, provider_override=None, model_override=None, think_override=None, ollama_url=None):
         self.drone_id = drone_id
         self.task = task
         self.task_type = task_type
@@ -190,11 +247,22 @@ class DroneAgent:
         self.model_size = model_size
         self.api_base_url = api_base_url # For remote 72B Brains
         self.provider_override = provider_override
+        self.model_override = (model_override or "").strip() or None
+        self.think_override = think_override
+        eff_ollama_url = (ollama_url or _OLLAMA_URL_CTX.get() or "").strip()
+        if eff_ollama_url:
+            self.OLLAMA_URL = eff_ollama_url
         self.log = []
         
         
         # Smart model routing based on task complexity
-        if self.role == "judge" and self.RECOMBINE_MODEL:
+        if self.model_override:
+            self.model = self.model_override
+        elif self.role == "code_writer":
+            self.model = resolve_codebot_model("forge")
+        elif self.role == "code_critic":
+            self.model = resolve_codebot_model("repair")
+        elif self.role == "judge" and self.RECOMBINE_MODEL:
             # Allow a dedicated model for recombination/synthesis
             self.model = self.RECOMBINE_MODEL
         elif self.task_type == "architecture" and self.role == "writer" and self.SHATTER_MODEL:
@@ -217,6 +285,8 @@ class DroneAgent:
             "judge": "You are the RECOMBINER. Your role is to synthesize individual shard outcomes and audits into a coherent, fully functional final project. Ensure all pieces fit together perfectly.",
             "scout": "You are a high-speed Nano-Drone. Your job is to perform a quick syntax and logical sanity check of the provided mission goal.",
             "mouth": "You are the communication interface. Be professional, technical, and reassuring. Acknowledge the user's mission and status.",
+            "code_writer": "You are CodeBot, an exact software and scientific-computing engineer. Write clean, modular, deterministic code paired with thorough edge-case tests. Never mock empirical measurements or swallow errors.",
+            "code_critic": "You are CodeBot Verifier, an adversarial debugger and test reviewer. Trace exact errors, preserve all existing assertions, and repair only cleanly without shortcuts.",
             "general": "You are a specialized Hive Drone. Think through the task deeply and provide a precise outcome."
         }
 
@@ -309,9 +379,16 @@ class DroneAgent:
             return f"Error: {last_error}"
 
         # Phase 1: Local Ollama
-        self.model = os.getenv("HEAVY_MODEL", self.model) if self.task_type == "action" else (
-            os.getenv("NANO_MODEL", self.model) if (self.role in ["scout", "mouth", "judge"] or self.task_type == "architecture") else os.getenv("LIGHT_MODEL", self.model)
-        )
+        if self.model_override:
+            self.model = self.model_override
+        elif self.role == "code_writer":
+            self.model = resolve_codebot_model("forge")
+        elif self.role == "code_critic":
+            self.model = resolve_codebot_model("repair")
+        else:
+            self.model = os.getenv("HEAVY_MODEL", self.model) if self.task_type == "action" else (
+                os.getenv("NANO_MODEL", self.model) if (self.role in ["scout", "mouth", "judge"] or self.task_type == "architecture") else os.getenv("LIGHT_MODEL", self.model)
+            )
         full_prompt = f"System: {system_prompt}\n\nTask: {prompt}"
         
         try:
@@ -320,12 +397,41 @@ class DroneAgent:
             loop = asyncio.get_event_loop()
             
             stream_enabled = os.getenv("OLLAMA_STREAM", "1") == "1"
-            timeout_sec = int(os.getenv("OLLAMA_TIMEOUT", "45"))
-            default_predict = "400" if self.role == "scout" else "2000"
+            timeout_sec = int(os.getenv("OLLAMA_TIMEOUT", "180"))
+            default_predict = "1100" if self.role == "scout" else "4096"
             num_predict = int(os.getenv("OLLAMA_NUM_PREDICT", default_predict))
+            d_name = str(getattr(self, "drone_id", "") or "")
             if self.role == "scout":
-                num_predict = min(num_predict, 500)
+                num_predict = min(num_predict, 1300)
+            elif any(k in d_name for k in ("Shard-", "Section-", "SubSection-", "Recombiner")):
+                shard_cap = max(1024, int(os.getenv("OLLAMA_SHARD_NUM_PREDICT", "2400") or "2400"))
+                num_predict = min(num_predict, shard_cap)
+            base_temp = float(os.getenv("OLLAMA_TEMP", "0.28"))
+            if "Writer-2" in d_name or "Shard-2" in d_name or "Section-2" in d_name or "Section-4" in d_name:
+                base_temp = min(0.65, base_temp + 0.08)
+            elif "Shard-3" in d_name or "Section-3" in d_name or "Section-5" in d_name or "Section-6" in d_name:
+                base_temp = min(0.65, base_temp + 0.12)
+            elif "Repair-" in d_name:
+                try:
+                    r_num = int(d_name.rsplit("-", 1)[-1])
+                    base_temp = min(0.70, 0.22 + 0.12 * r_num)
+                except Exception:
+                    base_temp = 0.38
+            self.last_thinking = ""
             def stream_request():
+                default_ctx = int(os.getenv("OLLAMA_NUM_CTX", "8192"))
+                is_code_role = self.role in ("code_writer", "code_critic")
+                eff_ctx = int(os.getenv("CODEBOT_NUM_CTX", str(min(3072, default_ctx)))) if is_code_role else default_ctx
+                eff_repeat = float(os.getenv("OLLAMA_REPEAT_PENALTY", "1.15"))
+                eff_opts = {
+                    "temperature": round(base_temp, 2),
+                    "num_predict": num_predict,
+                    "num_ctx": eff_ctx,
+                    "repeat_penalty": eff_repeat,
+                }
+                if is_code_role:
+                    eff_opts["repeat_penalty"] = max(1.12, eff_repeat)
+                    eff_opts["num_predict"] = min(num_predict, 1800)
                 payload = {
                     "model": self.model,
                     "messages": [
@@ -333,32 +439,74 @@ class DroneAgent:
                         {"role": "user", "content": prompt},
                     ],
                     "stream": stream_enabled,
-                    "keep_alive": "15m",
-                    "options": {"temperature": 0.7, "num_predict": num_predict},
+                    "keep_alive": "24h",
+                    "options": eff_opts,
                 }
                 model_low = (self.model or "").lower()
-                if "qwen3" in model_low or "sciencebot" in model_low:
-                    payload["think"] = False
-                with _OLLAMA_LOCAL_LOCK:
+                ep_key = (self.OLLAMA_URL, self.model)
+                if ("qwen3" in model_low or "sciencebot" in model_low) and ep_key not in _UNSUPPORTED_THINK_ENDPOINTS:
+                    payload["think"] = (
+                        bool(self.think_override)
+                        if self.think_override is not None
+                        else (os.getenv("OLLAMA_THINK", "1") == "1")
+                    )
+                preserve_tags = os.getenv("PRESERVE_THINK_TAGS", "1") == "1"
+                is_local_ollama = ("127.0.0.1" in self.OLLAMA_URL) or ("localhost" in self.OLLAMA_URL)
+                lock_ctx = _get_local_ollama_semaphore() if is_local_ollama else contextlib.nullcontext()
+                with lock_ctx:
                     response = requests.post(
                         self.OLLAMA_URL,
                         json=payload,
-                        timeout=(10, timeout_sec),
+                        timeout=(15, timeout_sec),
                         stream=stream_enabled
                     )
+                    if response.status_code == 400 and "think" in payload and "support thinking" in (response.text or ""):
+                        _UNSUPPORTED_THINK_ENDPOINTS.add(ep_key)
+                        payload.pop("think", None)
+                        response = requests.post(
+                            self.OLLAMA_URL,
+                            json=payload,
+                            timeout=(15, timeout_sec),
+                            stream=stream_enabled
+                        )
                     if response.status_code != 200:
-                        return f"Error: Ollama API returned {response.status_code}"
+                        err_snip = (response.text or "").strip()[:160]
+                        print(f"[DroneAgent] Ollama HTTP {response.status_code}: {err_snip}", flush=True)
+                        return f"Error: Ollama API returned {response.status_code}: {err_snip}"
 
                     if not stream_enabled:
-                        return str((response.json().get("message") or {}).get("content") or "")
+                        msg = response.json().get("message") or {}
+                        t_txt = str(msg.get("thinking") or "").strip()
+                        c_txt = str(msg.get("content") or "")
+                        self.last_thinking = t_txt
+                        if t_txt and preserve_tags and "<think>" not in c_txt:
+                            return f"<think>\n{t_txt}\n</think>\n{c_txt}"
+                        return c_txt
                     
+                    thinking_buf = ""
                     full_response = ""
                     for line in response.iter_lines():
                         if line:
                             chunk = json.loads(line)
-                            content = str((chunk.get("message") or {}).get("content") or chunk.get("response") or "")
+                            msg = chunk.get("message") or {}
+                            t_part = str(msg.get("thinking") or "")
+                            content = str(msg.get("content") or chunk.get("response") or "")
+                            thinking_buf += t_part
                             full_response += content
                             print(".", end="", flush=True) # Token pulse
+                    t_clean = thinking_buf.strip()
+                    self.last_thinking = t_clean
+                    if t_clean and not full_response.strip() and payload.get("think"):
+                        # <think> consumed num_predict before JSON content started; fetch content cleanly with think=False
+                        p2 = dict(payload)
+                        p2["think"] = False
+                        p2["stream"] = False
+                        r2 = requests.post(self.OLLAMA_URL, json=p2, timeout=(15, timeout_sec))
+                        if r2.status_code == 200:
+                            full_response = str((r2.json().get("message") or {}).get("content") or "")
+                            full_response = full_response.replace("</think>", "").strip()
+                    if t_clean and preserve_tags and "<think>" not in full_response:
+                        return f"<think>\n{t_clean[:1800]}\n</think>\n{full_response}"
                     return full_response
 
             output = await loop.run_in_executor(None, stream_request)

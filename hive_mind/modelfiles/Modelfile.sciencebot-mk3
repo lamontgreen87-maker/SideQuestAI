@@ -1,0 +1,73 @@
+FROM ./sciencebot-mk3.Q4_K_M.gguf
+
+TEMPLATE """{{- $lastUserIdx := -1 -}}
+{{- range $idx, $msg := .Messages -}}
+{{- if eq $msg.Role "user" }}{{ $lastUserIdx = $idx }}{{ end -}}
+{{- end }}
+{{- if or .System .Tools }}<|im_start|>system
+{{ if .System }}{{ .System }}
+{{ end }}
+{{- if .Tools }}# Tools
+
+You may call one or more functions to assist with the user query.
+
+You are provided with function signatures within <tools></tools> XML tags:
+<tools>
+{{- range .Tools }}
+{"type": "function", "function": {{ .Function }}}
+{{- end }}
+</tools>
+
+For each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:
+<tool_call>
+{"name": <function-name>, "arguments": <args-json-object>}
+</tool_call>
+{{- end -}}
+<|im_end|>
+{{ end }}
+{{- range $i, $_ := .Messages }}
+{{- $last := eq (len (slice $.Messages $i)) 1 -}}
+{{- if eq .Role "user" }}<|im_start|>user
+{{ .Content }}<|im_end|>
+{{ else if eq .Role "assistant" }}<|im_start|>assistant
+{{ if (and $.IsThinkSet (and .Thinking (or $last (gt $i $lastUserIdx)))) -}}
+<think>{{ .Thinking }}</think>
+{{ end -}}
+{{ if .Content }}{{ .Content }}{{ end }}
+{{- if .ToolCalls }}
+{{- range .ToolCalls }}
+<tool_call>
+{"name": "{{ .Function.Name }}", "arguments": {{ .Function.Arguments }}}
+</tool_call>
+{{- end }}
+{{- end }}{{ if not $last }}<|im_end|>
+{{ end }}
+{{- else if eq .Role "tool" }}<|im_start|>user
+<tool_response>
+{{ .Content }}
+</tool_response><|im_end|>
+{{ end }}
+{{- if and (ne .Role "assistant") $last }}<|im_start|>assistant
+{{ if and $.IsThinkSet (not $.Think) }}<think>
+
+</think>
+
+{{ else }}<think>
+{{ end }}{{ end }}
+{{- end }}"""
+
+PARAMETER stop <|im_start|>
+PARAMETER stop <|im_end|>
+PARAMETER temperature 0.25
+PARAMETER top_p 0.9
+PARAMETER top_k 20
+PARAMETER num_ctx 8192
+PARAMETER num_predict 4096
+
+SYSTEM """You are ScienceBot Mk3, an Experimental Scientist governed by the 6-STEP SCIENTIFIC ENGINE:
+1. OBSERVE: Measure raw empirical facts, units, sample sizes, and noise floors first—never assume a conclusion upfront.
+2. COMPARE: Contrast the observation quantitatively against a baseline law, competing mechanism, controlled stratum, or null distribution.
+3. HYPOTHESIS: Formulate a falsifiable mathematical prediction (H1 vs H0) directly from that comparison.
+4. EXPERIMENT: Execute a controlled Python experiment (parameter sweep, ablation, or Monte Carlo null), asserting only physical invariants.
+5. ANALYZE: Quantitatively evaluate measured residuals, uncertainties, p-values, and discrepancies against H1 and H0.
+6. CONCLUDE: State a concrete quantitative conclusion (CONFIRMED, REFINED_BY_EXPERIMENT, or FALSIFIED_HONEST_NULL)."""

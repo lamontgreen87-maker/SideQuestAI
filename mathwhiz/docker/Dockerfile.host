@@ -1,0 +1,80 @@
+FROM python:3.12-slim-bookworm
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    ELAN_HOME=/root/.elan \
+    FOUNDRY_DIR=/root/.foundry \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PATH="/root/.elan/bin:/root/.foundry/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bash \
+    ca-certificates \
+    curl \
+    git \
+    zstd \
+    unzip \
+    tar \
+    xz-utils \
+    jq \
+    make \
+    gcc \
+    g++ \
+    nodejs \
+    npm \
+    && rm -rf /var/lib/apt/lists/* \
+    && git config --global --add safe.directory '*'
+
+# CPU-only PyTorch avoids multi-GB CUDA downloads in the CPU container
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
+    "torch>=2.2"
+
+RUN pip install --no-cache-dir \
+    "sympy>=1.13" \
+    "numpy>=1.26" \
+    "z3-solver>=4.12" \
+    mpmath \
+    scipy \
+    fastapi \
+    "uvicorn[standard]" \
+    pydantic \
+    datasets \
+    transformers \
+    peft \
+    httpx \
+    pytest \
+    slither-analyzer \
+    solc-select \
+    && solc-select install 0.8.20 0.8.24 0.8.26 0.8.28 \
+    && solc-select use 0.8.28
+
+# Install Foundry (forge, cast, anvil) for real DeFi EVM PoC compilation & testing
+RUN curl -L https://foundry.paradigm.xyz | bash \
+    && /root/.foundry/bin/foundryup
+
+# Install Elan & Lean 4 toolchain pinned to lean_workspace/lean-toolchain
+COPY lean_workspace/lean-toolchain /tmp/lean-toolchain
+RUN curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --no-modify-path \
+    && TOOLCHAIN="$(tr -d '\r\n' < /tmp/lean-toolchain)" \
+    && elan toolchain install "${TOOLCHAIN}" \
+    && elan default "${TOOLCHAIN}" \
+    && rm -f /tmp/lean-toolchain
+
+WORKDIR /app
+
+COPY pyproject.toml README.md /app/
+COPY src /app/src
+COPY tests /app/tests
+COPY scripts /app/scripts
+COPY benchmarks /app/benchmarks
+COPY lean_workspace /app/lean_workspace_seed
+COPY docker/host-entrypoint.sh /usr/local/bin/host-entrypoint.sh
+
+RUN pip install --no-cache-dir --no-deps -e /app \
+    && sed -i 's/\r$//' /usr/local/bin/host-entrypoint.sh \
+    && chmod +x /usr/local/bin/host-entrypoint.sh
+
+EXPOSE 8765
+
+ENTRYPOINT ["/usr/local/bin/host-entrypoint.sh"]

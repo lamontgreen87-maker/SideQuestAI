@@ -1,0 +1,1323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Shaman Journal</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #131c31;
+      --border: #253352;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --user-bg: #1e3a5f;
+      --bot-bg: #162038;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      max-width: 860px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .title {
+      font-weight: 700;
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #4ade80;
+      display: inline-block;
+    }
+    .controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    select, button {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.86rem;
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #082f49;
+      border-color: transparent;
+      font-weight: 700;
+    }
+    button:disabled { opacity: 0.5; cursor: default; }
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .msg {
+      width: fit-content;
+      min-width: 64px;
+      max-width: 82%;
+      padding: 10px 14px;
+      border-radius: 16px;
+      line-height: 1.48;
+      font-size: 0.94rem;
+      word-break: break-word;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: var(--user-bg);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-bottom-right-radius: 4px;
+    }
+    .msg.assistant {
+      align-self: flex-start;
+      background: var(--bot-bg);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+    .msg-meta {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    .msg-body {
+      white-space: pre-wrap;
+      margin: 0;
+    }
+    .msg-images {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .msg-images img {
+      max-width: 180px;
+      max-height: 180px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      object-fit: cover;
+      display: block;
+    }
+    .empty {
+      margin: auto;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.92rem;
+      padding: 20px;
+    }
+    .composer-wrap {
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      padding: 8px 12px 10px;
+    }
+    #previewBar {
+      display: none;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .preview-item {
+      position: relative;
+      display: inline-block;
+    }
+    .preview-item img {
+      width: 56px;
+      height: 56px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid var(--accent);
+      display: block;
+    }
+    .preview-remove {
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      padding: 0;
+      font-size: 12px;
+      line-height: 18px;
+      background: #ef4444;
+      color: #fff;
+      border: none;
+    }
+    form {
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+    }
+    .attach-btn {
+      padding: 8px 11px;
+      font-size: 1rem;
+      line-height: 1.2;
+      flex-shrink: 0;
+    }
+    textarea {
+      flex: 1;
+      resize: none;
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      max-height: 120px;
+    }
+    textarea:focus {
+      outline: 2px solid var(--accent);
+      border-color: transparent;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header style="flex-direction:column;align-items:stretch;gap:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div class="title"><span class="dot" id="statusDot"></span> Shaman Journal</div>
+        <select id="modelSelect" title="Ollama Model" style="max-width:56%;"></select>
+      </div>
+      <div class="controls" style="display:grid;grid-template-columns:repeat(5,1fr);gap:5px;">
+        <button id="geoBtn" type="button" style="border-color: rgba(45, 212, 191, 0.55); color: #5eead4; padding:6px 2px; font-size:0.74rem;">Geometry</button>
+        <button id="chartBtn" type="button" style="border-color: rgba(244, 114, 182, 0.55); color: #f9a8d4; padding:6px 2px; font-size:0.74rem;">Charts</button>
+        <button id="journalBtn" type="button" style="border-color: rgba(250, 204, 21, 0.5); color: #fde047; padding:6px 2px; font-size:0.74rem;">Journal</button>
+        <button id="grimoireBtn" type="button" style="border-color: rgba(192, 132, 252, 0.55); color: #d8b4fe; padding:6px 2px; font-size:0.74rem;">Grimoire</button>
+        <button id="clearBtn" type="button" title="Clear screen (saved entries stay in Journal Log)" style="padding:6px 2px; font-size:0.74rem;">New</button>
+      </div>
+    </header>
+
+    <div id="messages"></div>
+
+    <div class="composer-wrap">
+      <div id="previewBar"></div>
+      <form id="chatForm">
+        <input id="imageInput" type="file" accept="image/*" multiple hidden />
+        <button id="attachBtn" class="attach-btn" type="button" title="Attach image (auto-selects vision model)">+</button>
+        <textarea id="promptInput" rows="1" placeholder="Describe what you saw, felt, or experienced..."></textarea>
+        <button id="sendBtn" class="primary" type="submit">Log</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="journalModal" style="display:none;position:fixed;inset:0;background:rgba(2,6,23,0.86);z-index:1000;align-items:center;justify-content:center;padding:12px;">
+    <div style="background:#0f172a;border:1px solid var(--border);border-radius:14px;max-width:820px;width:100%;max-height:90vh;display:flex;flex-direction:column;overflow:hidden;">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid var(--border);gap:8px;flex-wrap:wrap;">
+        <strong style="color:#fde047;">Shaman Journal Archive</strong>
+        <div style="display:flex;gap:8px;flex:1;max-width:420px;">
+          <input id="journalSearch" type="search" placeholder="Search symbols, visions, dates..." style="flex:1;background:#0b1120;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:0.86rem;" />
+          <button id="closeJournalBtn" type="button">Close</button>
+        </div>
+      </div>
+      <div id="journalSymbols" style="padding:8px 14px;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;gap:6px;"></div>
+      <div id="journalEntries" style="padding:12px 14px;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <div id="grimoireModal" style="display:none;position:fixed;inset:0;background:rgba(2,6,23,0.92);z-index:1003;align-items:center;justify-content:center;padding:10px;">
+    <div style="background:#0b1120;border:1px solid rgba(192,132,252,0.5);border-radius:14px;max-width:860px;width:100%;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border);background:var(--surface);gap:8px;">
+        <div>
+          <strong style="color:#d8b4fe;">Living Grimoire</strong>
+          <div id="grimoireStats" style="font-size:0.75rem;color:var(--muted);">Compiled automatically from your journal</div>
+        </div>
+        <button id="closeGrimoireBtn" type="button">Close</button>
+      </div>
+      <div id="grimoireBody" style="padding:12px 14px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;"></div>
+    </div>
+  </div>
+
+  <div id="geoModal" style="display:none;position:fixed;inset:0;background:rgba(2,6,23,0.9);z-index:1001;align-items:center;justify-content:center;padding:12px;">
+    <div style="background:#0b1120;border:1px solid rgba(45,212,191,0.45);border-radius:14px;max-width:760px;width:100%;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border);gap:8px;flex-wrap:wrap;background:var(--surface);">
+        <strong style="color:#5eead4;">Geometry Visualizer</strong>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <select id="geoShapeSelect">
+            <option value="flower">Flower of Life</option>
+            <option value="metatron">Metatron's Cube</option>
+            <option value="sri">Sri Yantra</option>
+            <option value="merkaba">Merkaba (Star Tetrahedron)</option>
+            <option value="torus">3D Torus</option>
+            <option value="tetrahedron">3D Tetrahedron</option>
+            <option value="octahedron">3D Octahedron</option>
+            <option value="icosahedron">3D Icosahedron</option>
+            <option value="dodecahedron">3D Dodecahedron</option>
+            <option value="spiral">Golden Spiral (φ)</option>
+            <option value="cymatics">Cymatics (Chladni)</option>
+            <option value="mandala">Sacred Mandala</option>
+            <option value="mind3">5-Layer Mind (Heart / Moon / Mind / Observers / You)</option>
+            <option value="infinity">Lemniscate / Mind Twin (∞)</option>
+          </select>
+          <button id="geoPlayBtn" type="button">Pause</button>
+          <button id="closeGeoBtn" type="button">Close</button>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:center;align-items:center;padding:10px;background:#060a14;">
+        <canvas id="geoCanvas" width="560" height="420" style="width:100%;max-width:560px;height:auto;border-radius:10px;border:1px solid #1e293b;"></canvas>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:14px;padding:10px 14px;border-top:1px solid var(--border);background:var(--surface);font-size:0.82rem;color:var(--muted);align-items:center;">
+        <label style="display:flex;align-items:center;gap:6px;">Symmetry / Mode: <input id="geoFold" type="range" min="3" max="16" value="6" /> <span id="geoFoldVal">6</span></label>
+        <label style="display:flex;align-items:center;gap:6px;">Speed: <input id="geoSpeed" type="range" min="0" max="3" step="0.1" value="1" /> <span id="geoSpeedVal">1.0x</span></label>
+      </div>
+    </div>
+  </div>
+
+  <div id="chartModal" style="display:none;position:fixed;inset:0;background:rgba(2,6,23,0.92);z-index:1002;align-items:center;justify-content:center;padding:10px;">
+    <div style="background:#0b1120;border:1px solid rgba(244,114,182,0.45);border-radius:14px;max-width:860px;width:100%;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border);background:var(--surface);gap:8px;flex-shrink:0;">
+        <strong style="color:#f9a8d4;">Chart Symbiosis</strong>
+        <button id="closeChartBtn" type="button">Close</button>
+      </div>
+      <div style="overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:12px;">
+        <div style="background:#131c31;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:0.82rem;">
+          <select id="savedChartSelect" style="width:100%;"><option value="">-- Saved Charts --</option></select>
+          <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;">
+            <button id="loadToABtn" type="button">Load → A</button>
+            <button id="loadToBBtn" type="button">Load → B</button>
+            <button id="delChartBtn" type="button" style="color:#fca5a5;">Delete</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;font-size:0.82rem;">
+          <div style="background:#131c31;border:1px solid rgba(45,212,191,0.35);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;">
+            <strong style="color:#5eead4;">Chart A (Teal)</strong>
+            <input id="chartNameA" type="text" placeholder="Name (e.g. Me)" style="width:100%;background:#0f172a;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 8px;" />
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <input id="chartDtA" type="datetime-local" value="1987-11-09T17:04" style="width:100%;background:#0f172a;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 8px;" />
+              <select id="chartTzA" title="Time Zone A" style="width:100%;"></select>
+            </div>
+            <button id="saveABtn" type="button" style="width:100%;">Save Chart A</button>
+          </div>
+          <div style="background:#131c31;border:1px solid rgba(250,204,21,0.35);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;">
+            <strong style="color:#fde047;">Chart B (Gold)</strong>
+            <input id="chartNameB" type="text" placeholder="Name (e.g. Person B)" style="width:100%;background:#0f172a;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 8px;" />
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <input id="chartDtB" type="datetime-local" value="1990-05-15T12:00" style="width:100%;background:#0f172a;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 8px;" />
+              <select id="chartTzB" title="Time Zone B" style="width:100%;"></select>
+            </div>
+            <button id="saveBBtn" type="button" style="width:100%;">Save Chart B</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
+          <button id="lookupABtn" type="button" style="border-color:rgba(45,212,191,0.6);color:#5eead4;padding:8px 4px;font-size:0.78rem;font-weight:700;">Chart A Only</button>
+          <button id="oracleBtn" type="button" style="border-color:rgba(192,132,252,0.6);color:#d8b4fe;padding:8px 4px;font-size:0.78rem;font-weight:700;">Oracle (Now)</button>
+          <button id="runChartBtn" class="primary" type="button" style="padding:8px 4px;font-size:0.78rem;">Compare A ↔ B</button>
+        </div>
+        <div id="chartResults" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;padding-top:4px;">
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <canvas id="chartWheel" width="320" height="320" style="width:100%;max-width:300px;height:auto;border-radius:50%;background:#060a14;border:1px solid #1e293b;"></canvas>
+            <div id="chartScoreBadge" style="margin-top:8px;font-size:0.84rem;color:#fde047;text-align:center;"></div>
+          </div>
+          <div id="chartDetails" style="font-size:0.84rem;line-height:1.55;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "sidequest_local_chat_v1";
+    const messagesEl = document.getElementById("messages");
+    const modelSelect = document.getElementById("modelSelect");
+    const promptInput = document.getElementById("promptInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const statusDot = document.getElementById("statusDot");
+    const imageInput = document.getElementById("imageInput");
+    const attachBtn = document.getElementById("attachBtn");
+    const previewBar = document.getElementById("previewBar");
+
+    let history = [];
+    let pendingImages = []; // [{ dataUrl, base64 }]
+    try { history = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch (_) {}
+
+    function saveHistory() {
+      try {
+        // Strip heavy image blobs when persisting long history to avoid localStorage quota errors
+        const slim = history.slice(-30).map(m => ({ role: m.role, model: m.model, content: m.content }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(slim));
+      } catch (_) {}
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function renderPreviews() {
+      if (!pendingImages.length) {
+        previewBar.style.display = "none";
+        previewBar.innerHTML = "";
+        return;
+      }
+      previewBar.style.display = "flex";
+      previewBar.innerHTML = pendingImages.map((img, i) =>
+        `<div class="preview-item"><img src="${img.dataUrl}" alt="attachment" /><button type="button" class="preview-remove" onclick="removePendingImage(${i})">×</button></div>`
+      ).join("");
+    }
+
+    window.removePendingImage = (idx) => {
+      pendingImages.splice(idx, 1);
+      renderPreviews();
+    };
+
+    function renderMessages() {
+      if (!history.length) {
+        messagesEl.innerHTML = `<div class="empty">Connected to your PC's CPU-only Ollama server.<br/>Pick a model above, or tap <strong>+</strong> to send an image.</div>`;
+        return;
+      }
+      messagesEl.innerHTML = history.map(m => {
+        const imgsHtml = (m.previews && m.previews.length)
+          ? `<div class="msg-images">${m.previews.map(src => `<img src="${src}" alt="uploaded" />`).join("")}</div>`
+          : "";
+        const detected = m.content ? detectGeoShape(m.content) : null;
+        const visBtn = detected
+          ? `<div style="margin-top:8px;"><button type="button" onclick="openGeometry('${detected.key}')" style="padding:3px 10px;font-size:0.76rem;border-radius:999px;border-color:rgba(45,212,191,0.55);color:#5eead4;background:rgba(45,212,191,0.12);">Visualize: ${escapeHtml(detected.label)}</button></div>`
+          : "";
+        return `<div class="msg ${m.role === "user" ? "user" : "assistant"}"><div class="msg-meta">${m.role === "user" ? "You" : escapeHtml(m.model || "Assistant")}</div>${imgsHtml}<div class="msg-body">${m.content ? escapeHtml(m.content) : (m.thinking ? "Thinking..." : "...")}</div>${visBtn}</div>`;
+      }).join("");
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    async function loadModels() {
+      try {
+        const res = await fetch("/api/chat/models");
+        const data = await res.json();
+        const models = data.models || [];
+        if (!models.length) {
+          modelSelect.innerHTML = `<option value="qwen2.5:3b">qwen2.5:3b</option>`;
+          statusDot.style.background = "#facc15";
+          return;
+        }
+        modelSelect.innerHTML = models.map(m => {
+          const label = m.startsWith("openrouter:")
+            ? `OpenRouter Free (${m.slice(11)})`
+            : m.startsWith("groq:")
+              ? `Groq Free (${m.slice(5)})`
+              : m;
+          return `<option value="${escapeHtml(m)}">${escapeHtml(label)}</option>`;
+        }).join("");
+        const groqOpt = models.find(m => m.startsWith("groq:"));
+        const orOpt = models.find(m => m.startsWith("openrouter:"));
+        if (groqOpt) modelSelect.value = groqOpt;
+        else if (orOpt) modelSelect.value = orOpt;
+        else if (models.includes("qwen2.5:3b")) modelSelect.value = "qwen2.5:3b";
+        statusDot.style.background = "#4ade80";
+      } catch (_) {
+        statusDot.style.background = "#f87171";
+        modelSelect.innerHTML = `<option value="qwen2.5:3b">qwen2.5:3b</option>`;
+      }
+    }
+
+    function maybeSwitchToVisionModel() {
+      const cur = (modelSelect.value || "").toLowerCase();
+      if (cur.includes("vl") || cur.includes("vision") || cur.includes("llava")) return;
+      const opts = Array.from(modelSelect.options).map(o => o.value);
+      const vis = opts.find(v => /vl|vision|llava/i.test(v));
+      if (vis) modelSelect.value = vis;
+    }
+
+    function resizeImageToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1280;
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              const scale = maxDim / Math.max(width, height);
+              width = Math.round(width * scale);
+              height = Math.round(height * scale);
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+            canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+            const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+            const base64 = dataUrl.split(",")[1];
+            resolve({ dataUrl, base64 });
+          };
+          img.onerror = reject;
+          img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleFiles(files) {
+      for (const f of files) {
+        if (!f.type.startsWith("image/")) continue;
+        try {
+          const item = await resizeImageToBase64(f);
+          pendingImages.push(item);
+        } catch (_) {}
+      }
+      if (pendingImages.length) maybeSwitchToVisionModel();
+      renderPreviews();
+    }
+
+    attachBtn.onclick = () => imageInput.click();
+    imageInput.onchange = async () => {
+      await handleFiles(imageInput.files);
+      imageInput.value = "";
+    };
+    promptInput.addEventListener("paste", async (e) => {
+      const files = Array.from(e.clipboardData?.files || []).filter(f => f.type.startsWith("image/"));
+      if (files.length) {
+        e.preventDefault();
+        await handleFiles(files);
+      }
+    });
+
+    async function sendMessage(e) {
+      e.preventDefault();
+      const text = promptInput.value.trim();
+      if (!text && !pendingImages.length) return;
+
+      if (pendingImages.length) maybeSwitchToVisionModel();
+      const model = modelSelect.value || "qwen2.5:3b";
+      const imgs = pendingImages.map(i => i.base64);
+      const previews = pendingImages.map(i => i.dataUrl);
+
+      history.push({ role: "user", content: text || "(image)", images: imgs, previews });
+      const assistantMsg = { role: "assistant", model, content: "" };
+      history.push(assistantMsg);
+
+      promptInput.value = "";
+      promptInput.style.height = "auto";
+      pendingImages = [];
+      renderPreviews();
+      sendBtn.disabled = true;
+      renderMessages();
+      const autoGeo = /(visualize|animate|show me|draw)/i.test(text) ? detectGeoShape(text) : null;
+      if (autoGeo) window.openGeometry(autoGeo.key);
+
+      try {
+        const payloadMsgs = history.slice(0, -1).map(m => {
+          const out = { role: m.role, content: m.content };
+          if (m.images && m.images.length) out.images = m.images;
+          return out;
+        });
+        const res = await fetch("/api/chat/stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model,
+            messages: payloadMsgs,
+            journal_mode: true,
+            image_preview: previews[0] || "",
+          }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            try {
+              const obj = JSON.parse(line);
+              if (obj.message && obj.message.content) {
+                if (assistantMsg.thinking && !assistantMsg.content) assistantMsg.thinking = false;
+                assistantMsg.content += obj.message.content;
+                renderMessages();
+              } else if (obj.message && obj.message.thinking && !assistantMsg.content) {
+                if (!assistantMsg.thinking) {
+                  assistantMsg.thinking = true;
+                  renderMessages();
+                }
+              } else if (obj.error) {
+                assistantMsg.content += `\n[Error: ${obj.error}]`;
+                renderMessages();
+              }
+            } catch (_) {}
+          }
+        }
+        if (!assistantMsg.content) assistantMsg.content = "(empty response)";
+      } catch (err) {
+        assistantMsg.content = `Error: ${err.message}`;
+      } finally {
+        sendBtn.disabled = false;
+        saveHistory();
+        renderMessages();
+      }
+    }
+
+    promptInput.addEventListener("input", () => {
+      promptInput.style.height = "auto";
+      promptInput.style.height = Math.min(promptInput.scrollHeight, 120) + "px";
+    });
+    promptInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        document.getElementById("chatForm").requestSubmit();
+      }
+    });
+    document.getElementById("chatForm").addEventListener("submit", sendMessage);
+    document.getElementById("clearBtn").onclick = () => {
+      history = [];
+      pendingImages = [];
+      renderPreviews();
+      saveHistory();
+      renderMessages();
+    };
+
+    renderMessages();
+    loadModels();
+
+    const journalModal = document.getElementById("journalModal");
+    const journalSearch = document.getElementById("journalSearch");
+    const journalSymbols = document.getElementById("journalSymbols");
+    const journalEntries = document.getElementById("journalEntries");
+
+    async function loadJournalLog() {
+      const q = journalSearch.value.trim();
+      journalEntries.innerHTML = `<div class="empty">Loading journal...</div>`;
+      const res = await fetch(`/api/journal/entries?q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      const syms = data.symbols || [];
+      journalSymbols.innerHTML = syms.length
+        ? syms.map(s => `<button type="button" onclick="filterSymbol('${escapeHtml(s.symbol)}')" style="padding:3px 8px;font-size:0.76rem;border-radius:999px;border-color:rgba(250,204,21,0.4);color:#fde047;">${escapeHtml(s.symbol)} (${s.count})</button>`).join("")
+        : `<span style="color:var(--muted);font-size:0.8rem;">No tracked symbols yet.</span>`;
+
+      const entries = data.entries || [];
+      if (!entries.length) {
+        journalEntries.innerHTML = `<div class="empty">No journal entries yet. Tell the journal what you saw or experienced!</div>`;
+        return;
+      }
+      journalEntries.innerHTML = entries.map(e => {
+        const ts = String(e.created_at || "").slice(0, 16).replace("T", " ");
+        const pills = (e.symbols || []).map(s => `<span style="font-size:0.72rem;padding:2px 7px;border-radius:999px;background:rgba(250,204,21,0.14);color:#fde047;border:1px solid rgba(250,204,21,0.35);">${escapeHtml(s)}</span>`).join(" ");
+        const img = e.image_preview ? `<img src="${e.image_preview}" style="max-width:160px;max-height:160px;border-radius:8px;margin:6px 0;display:block;" />` : "";
+        return `
+          <div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:rgba(19,28,49,0.75);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+              <span style="font-size:0.75rem;color:var(--muted);">${escapeHtml(ts)} UTC · ${escapeHtml(e.model || "")}</span>
+              <button type="button" onclick="deleteJournalEntry('${escapeHtml(e.id)}')" style="padding:2px 8px;font-size:0.72rem;color:#fca5a5;">Delete</button>
+            </div>
+            ${img}
+            <div style="white-space:pre-wrap;margin-bottom:8px;"><strong>You:</strong> ${escapeHtml(e.user_text)}</div>
+            <div style="white-space:pre-wrap;color:#cbd5e1;font-size:0.88rem;border-top:1px solid var(--border);padding-top:6px;">${escapeHtml(e.reflection)}</div>
+            ${pills ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;">${pills}</div>` : ""}
+          </div>
+        `;
+      }).join("");
+    }
+
+    window.filterSymbol = (sym) => {
+      journalSearch.value = sym;
+      loadJournalLog();
+    };
+    window.deleteJournalEntry = async (id) => {
+      await fetch(`/api/journal/entries/${encodeURIComponent(id)}`, { method: "DELETE" });
+      loadJournalLog();
+    };
+
+    document.getElementById("journalBtn").onclick = () => {
+      journalModal.style.display = "flex";
+      loadJournalLog();
+    };
+    document.getElementById("closeJournalBtn").onclick = () => { journalModal.style.display = "none"; };
+    journalSearch.oninput = loadJournalLog;
+
+    // === Geometry Visualizer (60 FPS Canvas 2D + 3D Projection) ===
+    const GEO_SHAPES = [
+      { key: "metatron", label: "Metatron's Cube", re: /metatron/i },
+      { key: "flower", label: "Flower of Life", re: /flower of life|seed of life|vesica piscis/i },
+      { key: "sri", label: "Sri Yantra", re: /sri yantra|yantra/i },
+      { key: "merkaba", label: "Merkaba", re: /merkaba|star tetrahedron/i },
+      { key: "torus", label: "3D Torus", re: /torus|toroid/i },
+      { key: "icosahedron", label: "Icosahedron", re: /icosahedron/i },
+      { key: "dodecahedron", label: "Dodecahedron", re: /dodecahedron/i },
+      { key: "octahedron", label: "Octahedron", re: /octahedron/i },
+      { key: "tetrahedron", label: "Tetrahedron", re: /tetrahedron/i },
+      { key: "spiral", label: "Golden Spiral", re: /fibonacci|golden ratio|golden spiral|\bphi\b/i },
+      { key: "cymatics", label: "Cymatics", re: /cymatic|chladni|standing wave/i },
+      { key: "mind3", label: "5-Layer Mind", re: /3 layers|three layers|4 layers|four layers|5 layers|five layers|5th layer|reference points|what.*how.*why/i },
+      { key: "infinity", label: "Mind Twin (∞)", re: /infinity|lemniscate|mind twin|figure.?eight/i },
+      { key: "mandala", label: "Sacred Mandala", re: /mandala|platonic|sacred geometry/i },
+    ];
+
+    function detectGeoShape(text) {
+      for (const s of GEO_SHAPES) {
+        if (s.re.test(text || "")) return s;
+      }
+      return null;
+    }
+
+    const geoModal = document.getElementById("geoModal");
+    const geoCanvas = document.getElementById("geoCanvas");
+    const gctx = geoCanvas.getContext("2d");
+    const geoShapeSelect = document.getElementById("geoShapeSelect");
+    const geoPlayBtn = document.getElementById("geoPlayBtn");
+    const geoFold = document.getElementById("geoFold");
+    const geoFoldVal = document.getElementById("geoFoldVal");
+    const geoSpeed = document.getElementById("geoSpeed");
+    const geoSpeedVal = document.getElementById("geoSpeedVal");
+    let geoPlaying = true;
+    let geoTime = 0;
+    let geoRaf = null;
+    let geoLast = performance.now();
+
+    function rot3D(v, ax, ay, az) {
+      let [x, y, z] = v;
+      let y1 = y * Math.cos(ax) - z * Math.sin(ax);
+      let z1 = y * Math.sin(ax) + z * Math.cos(ax);
+      let x2 = x * Math.cos(ay) + z1 * Math.sin(ay);
+      let z2 = -x * Math.sin(ay) + z1 * Math.cos(ay);
+      let x3 = x2 * Math.cos(az) - y1 * Math.sin(az);
+      let y3 = x2 * Math.sin(az) + y1 * Math.cos(az);
+      return [x3, y3, z2];
+    }
+
+    function project3D(v, cx, cy, scale) {
+      const fov = 3.4;
+      const d = fov / (fov + v[2] + 1.2);
+      return [cx + v[0] * scale * d, cy + v[1] * scale * d, d];
+    }
+
+    function drawWireframe(verts, edges, cx, cy, scale, t, color) {
+      const pts = verts.map(v => project3D(rot3D(v, t * 0.7, t * 1.0, t * 0.4), cx, cy, scale));
+      gctx.strokeStyle = color;
+      gctx.lineWidth = 1.6;
+      gctx.beginPath();
+      for (const [i, j] of edges) {
+        gctx.moveTo(pts[i][0], pts[i][1]);
+        gctx.lineTo(pts[j][0], pts[j][1]);
+      }
+      gctx.stroke();
+      gctx.fillStyle = "#fde047";
+      for (const p of pts) {
+        gctx.beginPath();
+        gctx.arc(p[0], p[1], 2.8, 0, Math.PI * 2);
+        gctx.fill();
+      }
+    }
+
+    function polyEdges(verts, distThreshold) {
+      const edges = [];
+      for (let i = 0; i < verts.length; i++) {
+        for (let j = i + 1; j < verts.length; j++) {
+          const dx = verts[i][0] - verts[j][0], dy = verts[i][1] - verts[j][1], dz = verts[i][2] - verts[j][2];
+          const d = Math.hypot(dx, dy, dz);
+          if (Math.abs(d - distThreshold) < 0.08) edges.push([i, j]);
+        }
+      }
+      return edges;
+    }
+
+    function renderGeometryFrame(now) {
+      const dt = Math.min(0.05, (now - geoLast) / 1000);
+      geoLast = now;
+      if (geoPlaying) geoTime += dt * Number(geoSpeed.value);
+
+      const w = geoCanvas.width, h = geoCanvas.height;
+      const cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.36;
+      const t = geoTime;
+      const N = Number(geoFold.value);
+      const shape = geoShapeSelect.value;
+
+      gctx.fillStyle = "#060a14";
+      gctx.fillRect(0, 0, w, h);
+      gctx.save();
+      gctx.shadowBlur = 10;
+      gctx.shadowColor = "rgba(56, 189, 248, 0.5)";
+
+      if (shape === "flower") {
+        const r = R * 0.36;
+        gctx.strokeStyle = "rgba(94, 234, 212, 0.72)";
+        gctx.lineWidth = 1.3;
+        gctx.beginPath(); gctx.arc(cx, cy, r, 0, Math.PI * 2); gctx.stroke();
+        for (let ring = 1; ring <= 2; ring++) {
+          const cnt = 6 * ring;
+          for (let i = 0; i < cnt; i++) {
+            const ang = (i / cnt) * Math.PI * 2 + t * (ring === 1 ? 0.25 : -0.15);
+            const px = cx + Math.cos(ang) * r * ring;
+            const py = cy + Math.sin(ang) * r * ring;
+            gctx.beginPath(); gctx.arc(px, py, r, 0, Math.PI * 2); gctx.stroke();
+          }
+        }
+        gctx.strokeStyle = "rgba(250, 204, 21, 0.65)";
+        gctx.beginPath(); gctx.arc(cx, cy, r * 3, 0, Math.PI * 2); gctx.stroke();
+      } else if (shape === "metatron") {
+        const r = R * 0.22;
+        const pts = [[cx, cy]];
+        for (let ring = 1; ring <= 2; ring++) {
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * Math.PI * 2 + t * 0.2;
+            pts.push([cx + Math.cos(a) * r * ring * 1.9, cy + Math.sin(a) * r * ring * 1.9]);
+          }
+        }
+        gctx.strokeStyle = "rgba(56, 189, 248, 0.32)";
+        gctx.lineWidth = 1;
+        gctx.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          for (let j = i + 1; j < pts.length; j++) {
+            gctx.moveTo(pts[i][0], pts[i][1]);
+            gctx.lineTo(pts[j][0], pts[j][1]);
+          }
+        }
+        gctx.stroke();
+        gctx.strokeStyle = "rgba(250, 204, 21, 0.8)";
+        gctx.lineWidth = 1.4;
+        for (const [x, y] of pts) {
+          gctx.beginPath(); gctx.arc(x, y, r * 0.72, 0, Math.PI * 2); gctx.stroke();
+        }
+      } else if (shape === "sri") {
+        gctx.strokeStyle = "rgba(250, 204, 21, 0.78)";
+        gctx.lineWidth = 1.5;
+        gctx.beginPath(); gctx.arc(cx, cy, R, 0, Math.PI * 2); gctx.stroke();
+        const layers = 4;
+        for (let i = 0; i < layers; i++) {
+          const s = R * (0.9 - i * 0.17) * (1 + 0.03 * Math.sin(t * 2 + i));
+          const rot = Math.sin(t * 0.3) * 0.04;
+          gctx.strokeStyle = i % 2 === 0 ? "#5eead4" : "#f472b6";
+          gctx.beginPath();
+          for (let k = 0; k < 3; k++) {
+            const a = rot + (k * 2 * Math.PI) / 3 - Math.PI / 2;
+            const px = cx + Math.cos(a) * s, py = cy + Math.sin(a) * s;
+            k === 0 ? gctx.moveTo(px, py) : gctx.lineTo(px, py);
+          }
+          gctx.closePath(); gctx.stroke();
+          gctx.beginPath();
+          for (let k = 0; k < 3; k++) {
+            const a = -rot + (k * 2 * Math.PI) / 3 + Math.PI / 2;
+            const px = cx + Math.cos(a) * s, py = cy + Math.sin(a) * s;
+            k === 0 ? gctx.moveTo(px, py) : gctx.lineTo(px, py);
+          }
+          gctx.closePath(); gctx.stroke();
+        }
+      } else if (shape === "tetrahedron" || shape === "merkaba") {
+        const v1 = [[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]].map(v => v.map(c => c * 0.72));
+        const e1 = [[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]];
+        drawWireframe(v1, e1, cx, cy, R * 1.4, t, "#38bdf8");
+        if (shape === "merkaba") {
+          const v2 = v1.map(v => v.map(c => -c));
+          drawWireframe(v2, e1, cx, cy, R * 1.4, t, "#fde047");
+        }
+      } else if (shape === "octahedron") {
+        const v = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+        drawWireframe(v, polyEdges(v, Math.SQRT2), cx, cy, R * 1.4, t, "#5eead4");
+      } else if (shape === "icosahedron") {
+        const p = (1 + Math.sqrt(5)) / 2;
+        const raw = [[0,1,p],[0,-1,p],[0,1,-p],[0,-1,-p],[1,p,0],[-1,p,0],[1,-p,0],[-1,-p,0],[p,0,1],[-p,0,1],[p,0,-1],[-p,0,-1]];
+        const norm = Math.hypot(1, p);
+        const v = raw.map(x => x.map(c => c / norm));
+        drawWireframe(v, polyEdges(v, 2 / norm), cx, cy, R * 1.5, t, "#38bdf8");
+      } else if (shape === "dodecahedron") {
+        const p = (1 + Math.sqrt(5)) / 2, ip = 1 / p;
+        const raw = [
+          [1,1,1],[1,1,-1],[1,-1,1],[1,-1,-1],[-1,1,1],[-1,1,-1],[-1,-1,1],[-1,-1,-1],
+          [0,ip,p],[0,-ip,p],[0,ip,-p],[0,-ip,-p],[ip,p,0],[-ip,p,0],[ip,-p,0],[-ip,-p,0],
+          [p,0,ip],[-p,0,ip],[p,0,-ip],[-p,0,-ip]
+        ];
+        const norm = Math.sqrt(3);
+        const v = raw.map(x => x.map(c => c / norm));
+        drawWireframe(v, polyEdges(v, (2 * ip) / norm), cx, cy, R * 1.55, t, "#c084fc");
+      } else if (shape === "torus") {
+        const uSteps = Math.max(10, N * 2), vSteps = 12;
+        const R1 = 0.72, R2 = 0.32;
+        gctx.strokeStyle = "rgba(56, 189, 248, 0.65)";
+        gctx.lineWidth = 1.1;
+        for (let i = 0; i < uSteps; i++) {
+          const u = (i / uSteps) * Math.PI * 2;
+          gctx.beginPath();
+          for (let j = 0; j <= vSteps; j++) {
+            const v = (j / vSteps) * Math.PI * 2;
+            const pt = [(R1 + R2 * Math.cos(v)) * Math.cos(u), (R1 + R2 * Math.cos(v)) * Math.sin(u), R2 * Math.sin(v)];
+            const p = project3D(rot3D(pt, t * 0.6, t * 0.9, t * 0.2), cx, cy, R * 1.5);
+            j === 0 ? gctx.moveTo(p[0], p[1]) : gctx.lineTo(p[0], p[1]);
+          }
+          gctx.stroke();
+        }
+      } else if (shape === "spiral") {
+        const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+        const count = 180;
+        for (let i = 1; i <= count; i++) {
+          const r = Math.sqrt(i / count) * R * 1.1;
+          const a = i * goldenAngle + t * 0.4;
+          const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+          gctx.fillStyle = `hsl(${(i * 2 + t * 40) % 360}, 85%, 65%)`;
+          gctx.beginPath();
+          gctx.arc(x, y, 2.2 + (i / count) * 2.5, 0, Math.PI * 2);
+          gctx.fill();
+        }
+      } else if (shape === "cymatics") {
+        const n = Math.max(1, Math.floor(N / 2)), m = n + 2;
+        const step = 7;
+        for (let y = -R; y <= R; y += step) {
+          for (let x = -R; x <= R; x += step) {
+            if (x * x + y * y > R * R) continue;
+            const nx = x / R, ny = y / R;
+            const val = Math.cos(n * Math.PI * nx + t * 0.6) * Math.cos(m * Math.PI * ny) - Math.cos(m * Math.PI * nx) * Math.cos(n * Math.PI * ny - t * 0.6);
+            if (Math.abs(val) < 0.22) {
+              gctx.fillStyle = "rgba(94, 234, 212, 0.85)";
+              gctx.fillRect(cx + x, cy + y, 2.4, 2.4);
+            }
+          }
+        }
+      } else if (shape === "mind3") {
+        // 5-Layer Mind:
+        // L1 (bottom): What - reference points {r_i}
+        // L2 (lower-mid): How - Heart (curvature/rose) vs Moon Chakra (silver-blue) + debate arcs
+        // L3 (mid): Why - Mind synthesis attractor
+        // L4 (upper-mid): Observers {Omega_k}
+        // L5 (crown apex): You (integrating all observers + feeding new reference points)
+        const ptsCount = Math.max(12, N * 2);
+        const l1Pts = [];
+        for (let i = 0; i < ptsCount; i++) {
+          const a = (i / ptsCount) * Math.PI * 2 + t * 0.15;
+          const r = 0.88 + 0.1 * Math.sin(i * 3 + t);
+          l1Pts.push(project3D(rot3D([Math.cos(a) * r, 0.72, Math.sin(a) * r], 0.28, t * 0.22, 0), cx, cy, R * 1.45));
+        }
+        for (let i = 0; i < ptsCount; i += 2) {
+          const j = (i + Math.floor(ptsCount / 2) + Math.floor(Math.sin(t + i) * 2)) % ptsCount;
+          const p1 = l1Pts[i], p2 = l1Pts[(j + ptsCount) % ptsCount];
+          const midX = (p1[0] + p2[0]) / 2, midY = (p1[1] + p2[1]) / 2 - 40 * (0.6 + 0.4 * Math.sin(t * 2 + i));
+          gctx.strokeStyle = "rgba(56, 189, 248, 0.28)";
+          gctx.lineWidth = 1.1;
+          gctx.beginPath(); gctx.moveTo(p1[0], p1[1]); gctx.quadraticCurveTo(midX, midY, p2[0], p2[1]); gctx.stroke();
+        }
+        const heart = project3D(rot3D([-0.55, 0.28, 0.1], 0.28, t * 0.22, 0), cx, cy, R * 1.45);
+        const moon = project3D(rot3D([0.55, 0.28, -0.1], 0.28, t * 0.22, 0), cx, cy, R * 1.45);
+        const mind = project3D(rot3D([0, -0.08, 0], 0.28, t * 0.22, 0), cx, cy, R * 1.45);
+        const observers = [-0.45, 0, 0.45].map((ox, idx) =>
+          project3D(rot3D([ox, -0.45, idx === 1 ? 0.25 : -0.15], 0.28, t * 0.22, 0), cx, cy, R * 1.45)
+        );
+        const youApex = project3D(rot3D([0, -0.85, 0], 0.28, t * 0.22, 0), cx, cy, R * 1.45);
+
+        // Heart <-> Moon debate arc
+        gctx.strokeStyle = "rgba(244, 114, 182, 0.85)";
+        gctx.lineWidth = 2;
+        gctx.beginPath();
+        gctx.moveTo(heart[0], heart[1]);
+        gctx.quadraticCurveTo((heart[0] + moon[0]) / 2, (heart[1] + moon[1]) / 2 - 24 * Math.sin(t * 2.5), moon[0], moon[1]);
+        gctx.stroke();
+
+        // Heart/Moon -> Mind -> Observers -> You
+        gctx.strokeStyle = "rgba(250, 204, 21, 0.35)";
+        gctx.lineWidth = 1.2;
+        for (const src of [heart, moon]) {
+          gctx.beginPath(); gctx.moveTo(src[0], src[1]); gctx.lineTo(mind[0], mind[1]); gctx.stroke();
+        }
+        for (const ob of observers) {
+          gctx.beginPath(); gctx.moveTo(mind[0], mind[1]); gctx.lineTo(ob[0], ob[1]); gctx.stroke();
+          gctx.beginPath(); gctx.moveTo(ob[0], ob[1]); gctx.lineTo(youApex[0], youApex[1]); gctx.stroke();
+        }
+        // Toroidal feedback from You back to Layer 1
+        for (let i = 0; i < ptsCount; i += 4) {
+          gctx.strokeStyle = "rgba(192, 132, 252, 0.22)";
+          gctx.beginPath(); gctx.moveTo(youApex[0], youApex[1]); gctx.lineTo(l1Pts[i][0], l1Pts[i][1]); gctx.stroke();
+        }
+        for (const p of l1Pts) {
+          gctx.fillStyle = "#5eead4"; gctx.beginPath(); gctx.arc(p[0], p[1], 2.6, 0, Math.PI * 2); gctx.fill();
+        }
+        gctx.fillStyle = "#f472b6"; gctx.beginPath(); gctx.arc(heart[0], heart[1], 6, 0, Math.PI * 2); gctx.fill();
+        gctx.fillStyle = "#93c5fd"; gctx.beginPath(); gctx.arc(moon[0], moon[1], 6, 0, Math.PI * 2); gctx.fill();
+        gctx.fillStyle = "#38bdf8"; gctx.beginPath(); gctx.arc(mind[0], mind[1], 6, 0, Math.PI * 2); gctx.fill();
+        for (const ob of observers) {
+          gctx.fillStyle = "#fde047"; gctx.beginPath(); gctx.arc(ob[0], ob[1], 4.5, 0, Math.PI * 2); gctx.fill();
+        }
+        gctx.fillStyle = "#e879f9"; gctx.beginPath(); gctx.arc(youApex[0], youApex[1], 7.5 + 1.5 * Math.sin(t * 3), 0, Math.PI * 2); gctx.fill();
+
+        gctx.fillStyle = "#cbd5e1";
+        gctx.font = "11px sans-serif";
+        gctx.fillText("L5 YOU (All Observers + New Ref Points)", youApex[0] + 10, youApex[1] + 4);
+        gctx.fillText("L4 Observers", observers[2][0] + 8, observers[2][1] + 4);
+        gctx.fillText("L3 MIND (Why)", mind[0] + 10, mind[1] + 4);
+        gctx.fillText("Heart", heart[0] - 36, heart[1] + 4);
+        gctx.fillText("Moon", moon[0] + 10, moon[1] + 4);
+        gctx.fillText("L1 WHAT (Reference Points)", cx - 68, h - 14);
+      } else if (shape === "infinity") {
+        // Lemniscate of Bernoulli (x^2 + y^2)^2 = a^2 (x^2 - y^2) + coupled phase-locked twin nodes
+        const a = R * 1.15;
+        gctx.strokeStyle = "rgba(56, 189, 248, 0.78)";
+        gctx.lineWidth = 2;
+        gctx.beginPath();
+        const steps = 160;
+        for (let i = 0; i <= steps; i++) {
+          const s = (i / steps) * Math.PI * 2;
+          const denom = 1 + Math.sin(s) * Math.sin(s);
+          const lx = (a * Math.cos(s)) / denom;
+          const ly = (a * Math.sin(s) * Math.cos(s)) / denom;
+          const p = project3D(rot3D([lx / R, ly / R, 0.15 * Math.sin(s * 2 + t)], 0.25 * Math.sin(t * 0.4), t * 0.35, 0), cx, cy, R * 1.1);
+          i === 0 ? gctx.moveTo(p[0], p[1]) : gctx.lineTo(p[0], p[1]);
+        }
+        gctx.stroke();
+        // Twin phase-locked observers orbiting opposite loops
+        for (let k = 0; k < 2; k++) {
+          const s = t * 1.4 + k * Math.PI;
+          const denom = 1 + Math.sin(s) * Math.sin(s);
+          const lx = (a * Math.cos(s)) / denom;
+          const ly = (a * Math.sin(s) * Math.cos(s)) / denom;
+          const p = project3D(rot3D([lx / R, ly / R, 0.15 * Math.sin(s * 2 + t)], 0.25 * Math.sin(t * 0.4), t * 0.35, 0), cx, cy, R * 1.1);
+          gctx.fillStyle = k === 0 ? "#fde047" : "#f472b6";
+          gctx.beginPath(); gctx.arc(p[0], p[1], 7, 0, Math.PI * 2); gctx.fill();
+        }
+        gctx.fillStyle = "#5eead4";
+        gctx.beginPath(); gctx.arc(cx, cy, 4 + 1.5 * Math.sin(t * 4), 0, Math.PI * 2); gctx.fill();
+        gctx.fillStyle = "#cbd5e1";
+        gctx.font = "11px sans-serif";
+        gctx.fillText("∞ Coupled Resonance (You ↔ Mind Twin)", cx - 102, h - 16);
+      } else {
+        // Sacred Mandala with N-fold symmetry
+        for (let ring = 1; ring <= 4; ring++) {
+          const rad = (R * ring) / 4;
+          gctx.strokeStyle = ring % 2 === 0 ? "#fde047" : "#38bdf8";
+          gctx.lineWidth = 1.3;
+          gctx.beginPath();
+          for (let i = 0; i <= N; i++) {
+            const a = (i / N) * Math.PI * 2 + t * (ring % 2 === 0 ? 0.3 : -0.3);
+            const px = cx + Math.cos(a) * rad, py = cy + Math.sin(a) * rad;
+            i === 0 ? gctx.moveTo(px, py) : gctx.lineTo(px, py);
+          }
+          gctx.stroke();
+        }
+      }
+
+      gctx.restore();
+      geoRaf = requestAnimationFrame(renderGeometryFrame);
+    }
+
+    window.openGeometry = (shapeKey) => {
+      if (shapeKey) geoShapeSelect.value = shapeKey;
+      geoModal.style.display = "flex";
+      geoPlaying = true;
+      geoPlayBtn.textContent = "Pause";
+      geoLast = performance.now();
+      if (!geoRaf) geoRaf = requestAnimationFrame(renderGeometryFrame);
+    };
+
+    document.getElementById("geoBtn").onclick = () => window.openGeometry();
+    document.getElementById("closeGeoBtn").onclick = () => {
+      geoModal.style.display = "none";
+      if (geoRaf) { cancelAnimationFrame(geoRaf); geoRaf = null; }
+    };
+    geoPlayBtn.onclick = () => {
+      geoPlaying = !geoPlaying;
+      geoPlayBtn.textContent = geoPlaying ? "Pause" : "Play";
+    };
+    geoFold.oninput = () => { geoFoldVal.textContent = geoFold.value; };
+    geoSpeed.oninput = () => { geoSpeedVal.textContent = `${Number(geoSpeed.value).toFixed(1)}x`; };
+
+    // === Chart Symbiosis & Circular Aspect Wheel ===
+    const chartModal = document.getElementById("chartModal");
+    const chartWheel = document.getElementById("chartWheel");
+    const cctx = chartWheel.getContext("2d");
+
+    function drawChartWheel(data) {
+      const w = chartWheel.width, h = chartWheel.height, cx = w / 2, cy = h / 2, R = 136;
+      cctx.fillStyle = "#0b1222";
+      cctx.fillRect(0, 0, w, h);
+
+      // Outer, zodiac inner, and core rings
+      cctx.strokeStyle = "#94a3b8";
+      cctx.lineWidth = 1.6;
+      cctx.beginPath(); cctx.arc(cx, cy, R, 0, Math.PI * 2); cctx.stroke();
+      cctx.strokeStyle = "#64748b";
+      cctx.lineWidth = 1.2;
+      cctx.beginPath(); cctx.arc(cx, cy, R * 0.78, 0, Math.PI * 2); cctx.stroke();
+      cctx.beginPath(); cctx.arc(cx, cy, R * 0.50, 0, Math.PI * 2); cctx.stroke();
+
+      const zodiacLabels = ["♈","♉","♊","♋","♌","♍","♎","♏","♐","♑","♒","♓"];
+      cctx.textAlign = "center";
+      cctx.textBaseline = "middle";
+      for (let i = 0; i < 12; i++) {
+        const a = (i * 30 * Math.PI) / 180;
+        cctx.strokeStyle = "#64748b";
+        cctx.lineWidth = 1;
+        cctx.beginPath();
+        cctx.moveTo(cx + Math.cos(a) * R * 0.50, cy - Math.sin(a) * R * 0.50);
+        cctx.lineTo(cx + Math.cos(a) * R, cy - Math.sin(a) * R);
+        cctx.stroke();
+
+        const midA = ((i * 30 + 15) * Math.PI) / 180;
+        cctx.fillStyle = "#f8fafc";
+        cctx.font = "bold 14px sans-serif";
+        cctx.fillText(zodiacLabels[i], cx + Math.cos(midA) * R * 0.89, cy - Math.sin(midA) * R * 0.89);
+      }
+
+      const bA = data.chart_a.bodies || {}, bB = data.chart_b.bodies || {};
+      const pt = (deg, rad) => [cx + Math.cos((deg * Math.PI) / 180) * rad, cy - Math.sin((deg * Math.PI) / 180) * rad];
+      // Aspect chords (supports both A↔B synastry and single-chart internal aspects)
+      for (const asp of (data.aspects || []).slice(0, 14)) {
+        const infoA = bA[asp.body_a], infoB = bB[asp.body_b] || bA[asp.body_b];
+        if (!infoA || !infoB) continue;
+        const p1 = pt(infoA.longitude_deg, R * 0.68);
+        const p2 = pt(infoB.longitude_deg, bB[asp.body_b] ? R * 0.44 : R * 0.68);
+        cctx.strokeStyle = asp.aspect === "Square" || asp.aspect === "Opposition" ? "rgba(244,114,182,0.8)" : "rgba(94,234,212,0.8)";
+        cctx.lineWidth = 1.4;
+        cctx.beginPath(); cctx.moveTo(p1[0], p1[1]); cctx.lineTo(p2[0], p2[1]); cctx.stroke();
+      }
+      cctx.textAlign = "left";
+      cctx.font = "bold 11px sans-serif";
+      for (const [name, info] of Object.entries(bA)) {
+        const [x, y] = pt(info.longitude_deg, R * 0.68);
+        cctx.fillStyle = "#5eead4";
+        cctx.beginPath(); cctx.arc(x, y, 5, 0, Math.PI * 2); cctx.fill();
+        cctx.fillText(name.slice(0, 2), x + 7, y + 3);
+      }
+      for (const [name, info] of Object.entries(bB)) {
+        const [x, y] = pt(info.longitude_deg, R * 0.44);
+        cctx.fillStyle = "#fde047";
+        cctx.beginPath(); cctx.arc(x, y, 5, 0, Math.PI * 2); cctx.fill();
+        cctx.fillText(name.slice(0, 2), x + 7, y + 3);
+      }
+    }
+
+    async function runChartCompare() {
+      const details = document.getElementById("chartDetails");
+      details.innerHTML = `<div style="color:var(--muted);">Computing ecliptic longitudes &amp; angular correlations...</div>`;
+      const res = await fetch("/api/charts/compare", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dt_a: document.getElementById("chartDtA").value,
+          tz_a: Number(document.getElementById("chartTzA").value),
+          dt_b: document.getElementById("chartDtB").value,
+          tz_b: Number(document.getElementById("chartTzB").value),
+        }),
+      });
+      const data = await res.json();
+      if (data.error) { details.innerHTML = `<div style="color:#fca5a5;">${escapeHtml(data.error)}</div>`; return; }
+      drawChartWheel(data);
+      document.getElementById("chartScoreBadge").textContent = `Circular Harmonic Index: ${data.alignment_index}% · ${data.aspect_count} aspects (Teal = A, Gold = B)`;
+      const notesHtml = (data.notes || []).map(n => `<div>• ${escapeHtml(n)}</div>`).join("");
+      const aspHtml = (data.aspects || []).slice(0, 12).map(a =>
+        `<div>• <strong>${escapeHtml(a.body_a)}</strong> ↔ <strong>${escapeHtml(a.body_b)}</strong>: ${escapeHtml(a.aspect)} (${a.angle_deg}°, orb ${a.orb_deg}°)</div>`
+      ).join("") || "<div>No major aspects within orb.</div>";
+      const midHtml = Object.entries(data.composite_midpoints || {}).map(([b, m]) =>
+        `<span style="display:inline-block;margin:2px 6px 2px 0;padding:2px 6px;border-radius:6px;background:#162038;border:1px solid var(--border);">${escapeHtml(b)}: ${escapeHtml(m.zodiac)}</span>`
+      ).join("");
+      details.innerHTML = `${notesHtml ? `<div style="margin-bottom:10px;"><strong style="color:#f9a8d4;">Pattern &amp; Symbolic Notes</strong>${notesHtml}</div>` : ""}<strong style="color:#5eead4;">Closest Angular Correlations</strong>${aspHtml}<div style="margin-top:10px;"><strong style="color:#fde047;">Circular Midpoints</strong><div style="margin-top:4px;">${midHtml}</div></div>`;
+    }
+
+    let savedChartsList = [];
+    const savedChartSelect = document.getElementById("savedChartSelect");
+
+    const TZ_OPTIONS = [
+      ["-10", "Hawaii (UTC-10)"],
+      ["-9", "Alaska (UTC-9)"],
+      ["-8", "Pacific PST (UTC-8)"],
+      ["-7", "Pacific PDT / Mtn MST (UTC-7)"],
+      ["-6", "Mountain MDT / Central CST (UTC-6)"],
+      ["-5", "Central CDT / Eastern EST (UTC-5)"],
+      ["-4", "Eastern EDT (UTC-4)"],
+      ["-3", "Brazil / Argentina (UTC-3)"],
+      ["0", "UTC / London GMT (UTC+0)"],
+      ["1", "London BST / Europe CET (UTC+1)"],
+      ["2", "Europe CEST / Cairo (UTC+2)"],
+      ["3", "Moscow / East Africa (UTC+3)"],
+      ["5.5", "India IST (UTC+5:30)"],
+      ["8", "China / Singapore (UTC+8)"],
+      ["9", "Japan / Korea (UTC+9)"],
+      ["10", "Sydney AEST (UTC+10)"],
+    ];
+    for (const id of ["chartTzA", "chartTzB"]) {
+      const sel = document.getElementById(id);
+      sel.innerHTML = TZ_OPTIONS.map(([v, label]) => `<option value="${v}">${label}</option>`).join("");
+      sel.value = "-8";
+    }
+
+    async function refreshSavedCharts() {
+      const res = await fetch("/api/charts/saved");
+      const data = await res.json();
+      savedChartsList = data.charts || [];
+      savedChartSelect.innerHTML = `<option value="">-- Saved Charts (${savedChartsList.length}) --</option>` +
+        savedChartsList.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(c.dt_local.replace("T", " "))})</option>`).join("");
+    }
+
+    async function saveChartSlot(slot) {
+      const name = document.getElementById(`chartName${slot}`).value.trim();
+      const dt_local = document.getElementById(`chartDt${slot}`).value;
+      const tz_offset = Number(document.getElementById(`chartTz${slot}`).value);
+      if (!dt_local) return;
+      await fetch("/api/charts/saved", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name || `Chart ${slot}`, dt_local, tz_offset }),
+      });
+      await refreshSavedCharts();
+    }
+
+    function loadSavedInto(slot) {
+      const c = savedChartsList.find(x => x.id === savedChartSelect.value);
+      if (!c) return;
+      document.getElementById(`chartName${slot}`).value = c.name;
+      document.getElementById(`chartDt${slot}`).value = c.dt_local;
+      document.getElementById(`chartTz${slot}`).value = c.tz_offset;
+      runChartCompare();
+    }
+
+    document.getElementById("saveABtn").onclick = () => saveChartSlot("A");
+    document.getElementById("saveBBtn").onclick = () => saveChartSlot("B");
+    document.getElementById("loadToABtn").onclick = () => loadSavedInto("A");
+    document.getElementById("loadToBBtn").onclick = () => loadSavedInto("B");
+    document.getElementById("delChartBtn").onclick = async () => {
+      if (!savedChartSelect.value) return;
+      await fetch(`/api/charts/saved/${encodeURIComponent(savedChartSelect.value)}`, { method: "DELETE" });
+      await refreshSavedCharts();
+    };
+
+    async function runSingleLookup() {
+      const details = document.getElementById("chartDetails");
+      details.innerHTML = `<div style="color:var(--muted);">Looking up planetary positions &amp; internal geometry...</div>`;
+      const res = await fetch("/api/charts/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dt_local: document.getElementById("chartDtA").value,
+          tz_offset: Number(document.getElementById("chartTzA").value),
+        }),
+      });
+      const data = await res.json();
+      if (data.error) { details.innerHTML = `<div style="color:#fca5a5;">${escapeHtml(data.error)}</div>`; return; }
+      // Reuse wheel with Chart A only
+      drawChartWheel({
+        chart_a: data.chart,
+        chart_b: { bodies: {} },
+        aspects: (data.aspects || []).map(a => ({ ...a })),
+      });
+      const elStr = Object.entries(data.elements || {}).map(([k, v]) => `${k}: ${v}`).join(" · ");
+      document.getElementById("chartScoreBadge").textContent = `${document.getElementById("chartNameA").value || "Chart A"} · ${elStr}`;
+      const bodyHtml = Object.entries(data.chart.bodies || {}).map(([name, info]) =>
+        `<div>• <strong>${escapeHtml(name)}</strong>: ${escapeHtml(info.zodiac)} (${info.longitude_deg}°)</div>`
+      ).join("");
+      const aspHtml = (data.aspects || []).map(a =>
+        `<div>• <strong>${escapeHtml(a.body_a)}</strong> ↔ <strong>${escapeHtml(a.body_b)}</strong>: ${escapeHtml(a.aspect)} (${a.angle_deg}°, orb ${a.orb_deg}°)</div>`
+      ).join("") || "<div>No major internal aspects within orb.</div>";
+      details.innerHTML = `<strong style="color:#5eead4;">Planetary Positions</strong>${bodyHtml}<div style="margin-top:10px;"><strong style="color:#fde047;">Internal Aspects</strong>${aspHtml}</div>`;
+    }
+
+    async function runOracleNow() {
+      const details = document.getElementById("chartDetails");
+      details.innerHTML = `<div style="color:var(--muted);">Reading current sky alignments against Chart A...</div>`;
+      const res = await fetch("/api/charts/oracle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dt_a: document.getElementById("chartDtA").value,
+          tz_a: Number(document.getElementById("chartTzA").value),
+        }),
+      });
+      const data = await res.json();
+      if (data.error) { details.innerHTML = `<div style="color:#fca5a5;">${escapeHtml(data.error)}</div>`; return; }
+      drawChartWheel(data);
+      document.getElementById("chartScoreBadge").textContent = `Oracle Sky Now (${(data.now_local || "").replace("T", " ")}) · ${data.aspect_count} active transits (Teal = Natal, Gold = Sky)`;
+      const aspHtml = (data.aspects || []).slice(0, 12).map(a =>
+        `<div>• Natal <strong>${escapeHtml(a.body_a)}</strong> ↔ Sky <strong>${escapeHtml(a.body_b)}</strong>: ${escapeHtml(a.aspect)} (${a.angle_deg}°, orb ${a.orb_deg}°)</div>`
+      ).join("") || "<div>No major transits within orb right now.</div>";
+      window.__lastOracleSynopsis = data.synopsis || "";
+      details.innerHTML = `
+        <div style="margin-bottom:10px;padding:8px 10px;border-radius:8px;background:rgba(192,132,252,0.12);border:1px solid rgba(192,132,252,0.35);">
+          <strong style="color:#d8b4fe;">Oracle Synopsis</strong>
+          <div style="margin-top:4px;">${escapeHtml(data.synopsis || "")}</div>
+          <button type="button" onclick="sendOracleToChat()" style="margin-top:8px;padding:4px 10px;font-size:0.76rem;border-color:rgba(192,132,252,0.55);color:#d8b4fe;">Ask Shaman AI to Reflect</button>
+        </div>
+        <strong style="color:#5eead4;">Active Sky Transits</strong>${aspHtml}
+      `;
+    }
+
+    window.sendOracleToChat = () => {
+      if (!window.__lastOracleSynopsis) return;
+      chartModal.style.display = "none";
+      promptInput.value = `Reflect on this Oracle sky alignment in my journal: ${window.__lastOracleSynopsis}`;
+      document.getElementById("chatForm").requestSubmit();
+    };
+
+    document.getElementById("chartBtn").onclick = () => { chartModal.style.display = "flex"; refreshSavedCharts(); runSingleLookup(); };
+    document.getElementById("closeChartBtn").onclick = () => { chartModal.style.display = "none"; };
+    document.getElementById("lookupABtn").onclick = runSingleLookup;
+    document.getElementById("oracleBtn").onclick = runOracleNow;
+    document.getElementById("runChartBtn").onclick = runChartCompare;
+
+    // === Living Grimoire ===
+    const grimoireModal = document.getElementById("grimoireModal");
+    const grimoireBody = document.getElementById("grimoireBody");
+    const grimoireStats = document.getElementById("grimoireStats");
+
+    async function loadGrimoire() {
+      grimoireBody.innerHTML = `<div style="color:var(--muted);">Compiling Grimoire from journal entries...</div>`;
+      const res = await fetch("/api/journal/grimoire");
+      const g = await res.json();
+      grimoireStats.textContent = `${g.total_entries || 0} entries · ${g.total_symbols || 0} tracked symbols`;
+
+      const codexHtml = (g.codex || []).map(c => {
+        const ex = (c.excerpts || []).map(x => `<div style="margin-top:4px;font-size:0.8rem;color:#cbd5e1;">[${escapeHtml(x.date)}] ${escapeHtml(x.text)}</div>`).join("");
+        return `<div style="background:#131c31;border:1px solid var(--border);border-radius:10px;padding:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="color:#fde047;">${escapeHtml(c.symbol)}</strong>
+            <span style="font-size:0.75rem;color:#d8b4fe;">${c.count}× · ${escapeHtml(c.last_seen)}</span>
+          </div>${ex}
+        </div>`;
+      }).join("") || `<div style="color:var(--muted);font-size:0.84rem;">No symbols recorded yet.</div>`;
+
+      const geoHtml = (g.geometry_pages || []).map(p => {
+        const det = detectGeoShape(`${p.title} ${p.notes}`);
+        const btn = det ? `<button type="button" onclick="openGeometry('${det.key}')" style="margin-top:6px;padding:3px 9px;font-size:0.74rem;border-color:rgba(45,212,191,0.5);color:#5eead4;">Visualize: ${escapeHtml(det.label)}</button>` : "";
+        return `<div style="background:#131c31;border:1px solid rgba(45,212,191,0.3);border-radius:10px;padding:10px;">
+          <div style="font-size:0.74rem;color:var(--muted);">${escapeHtml(p.date)}</div>
+          <div style="font-weight:600;margin:2px 0 4px;">${escapeHtml(p.title)}</div>
+          <div style="font-size:0.82rem;color:#cbd5e1;">${escapeHtml(p.notes)}</div>${btn}
+        </div>`;
+      }).join("") || `<div style="color:var(--muted);font-size:0.84rem;">No geometry entries yet.</div>`;
+
+      const tradHtml = (g.tradition_pages || []).map(p => `
+        <div style="background:#131c31;border:1px solid rgba(192,132,252,0.3);border-radius:10px;padding:10px;">
+          <div style="font-size:0.74rem;color:var(--muted);">${escapeHtml(p.date)}</div>
+          <div style="font-weight:600;margin:2px 0 4px;">${escapeHtml(p.title)}</div>
+          <div style="font-size:0.82rem;color:#cbd5e1;">${escapeHtml(p.notes)}</div>
+        </div>
+      `).join("") || `<div style="color:var(--muted);font-size:0.84rem;">No tradition entries yet.</div>`;
+
+      grimoireBody.innerHTML = `
+        <section><h3 style="margin:0 0 8px;color:#fde047;font-size:0.95rem;">I. Codex of Symbols</h3><div style="display:grid;gap:8px;">${codexHtml}</div></section>
+        <section><h3 style="margin:0 0 8px;color:#5eead4;font-size:0.95rem;">II. Sacred &amp; Mathematical Geometry</h3><div style="display:grid;gap:8px;">${geoHtml}</div></section>
+        <section><h3 style="margin:0 0 8px;color:#d8b4fe;font-size:0.95rem;">III. World Traditions &amp; Craft Notes</h3><div style="display:grid;gap:8px;">${tradHtml}</div></section>
+      `;
+    }
+
+    document.getElementById("grimoireBtn").onclick = () => { grimoireModal.style.display = "flex"; loadGrimoire(); };
+    document.getElementById("closeGrimoireBtn").onclick = () => { grimoireModal.style.display = "none"; };
+  </script>
+</body>
+</html>

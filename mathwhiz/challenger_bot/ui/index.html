@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Math Whiz Challenger — Train, Verify &amp; Battle</title>
+  <style>
+    :root { --bg:#0b1020; --surface:#121933; --border:#283566; --text:#e6ecff; --muted:#9aa7d1; --accent:#6366f1; --emerald:#10b981; --amber:#f59e0b; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Inter,system-ui,sans-serif; background:var(--bg); color:var(--text); }
+    header { padding:14px 20px; border-bottom:1px solid var(--border); background:#111730; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+    .wrap { max-width:1100px; margin:0 auto; padding:16px; display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    @media (max-width: 820px) { .wrap { grid-template-columns:1fr; } }
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:16px; }
+    h2 { margin:0 0 8px 0; font-size:1.05rem; }
+    .meta { color:var(--muted); font-size:0.86rem; }
+    input, select, textarea { width:100%; padding:8px 10px; margin:6px 0; border-radius:8px; border:1px solid var(--border); background:#182142; color:var(--text); }
+    button { border:0; border-radius:8px; padding:9px 14px; font-weight:600; cursor:pointer; background:var(--accent); color:#fff; margin-top:4px; }
+    button.emerald { background:var(--emerald); color:#042419; }
+    button.amber { background:var(--amber); color:#271502; }
+    pre { background:#0b1020; border:1px solid var(--border); border-radius:8px; padding:10px; overflow:auto; max-height:260px; font-size:0.8rem; white-space:pre-wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><strong>Math Whiz Challenger Kit</strong> <span class="meta">Local NN Trainer • Gate-2 Verifier • PvP Arena Client</span></div>
+    <div id="hdrStatus" class="meta">Loading...</div>
+  </header>
+  <div class="wrap">
+    <div class="card">
+      <h2>1. Train Brand-New Neural Net From Scratch</h2>
+      <div class="meta">Initializes <code>StarterPolicyValueNet</code> cleanly on CPU and saves <code>starter_brain.pt</code> into the persistent brain folder (preserved across container updates).</div>
+      <div id="brainMeta" class="meta" style="margin:6px 0;color:var(--emerald);">Checking brain volume...</div>
+      <input id="epochs" type="number" value="30" min="1" max="100" />
+      <button id="trainBtn" onclick="runTrain(this)">Train Starter NN Now</button>
+      <pre id="trainOut">Not trained in this view yet.</pre>
+    </div>
+
+    <div class="card">
+      <h2>2. Local Solver &amp; Gate-2 Verifier Testbench</h2>
+      <select id="solveMode">
+        <option value="algebra">Algebra Equations (Gate-2 Audited)</option>
+        <option value="word">Word Competition Prose</option>
+        <option value="lean4">Lean 4 Mathlib Goal</option>
+      </select>
+      <textarea id="solveInput" rows="3">sqrt(x + 3) + sqrt(2*x - 1) = 9</textarea>
+      <button class="amber" onclick="runLocalSolve(this)">Solve Locally</button>
+      <pre id="solveOut"></pre>
+    </div>
+
+    <div class="card">
+      <h2>3. Connect &amp; Battle Host SER5 PvP Arena</h2>
+      <input id="srvUrl" placeholder="Host PvP Server URL" />
+      <input id="botId" placeholder="Bot ID (e.g., my-transformer-v1)" />
+      <input id="botName" placeholder="Display Name" />
+      <input id="botAuthor" placeholder="Author / Handle" />
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button onclick="doRegister(this)">Register Bot &amp; Mint Key</button>
+        <button class="emerald" onclick="doBattle(this)">Battle Host PvP Arena Now!</button>
+      </div>
+      <pre id="battleOut"></pre>
+    </div>
+
+    <div class="card">
+      <h2>4. AI Suite Upgrade Guide (Stage 0 -> Stage 8)</h2>
+      <div class="meta">Open this whole folder in Antigravity, Cursor, Claude Code, or Codex and point it at <code>AI_BUILDER_GUIDE.md</code>.</div>
+      <pre id="guideOut" style="max-height:340px;">Loading AI_BUILDER_GUIDE.md...</pre>
+    </div>
+  </div>
+<script>
+async function refreshStatus() {
+  const st = await fetch('/api/local/status').then(r => r.json());
+  document.getElementById('srvUrl').value = (st.registered && st.registered.server_url) || st.default_server;
+  const lockLabel = st.brain_locked ? ' • BRAIN LOCKED' : '';
+  document.getElementById('hdrStatus').textContent = (st.registered
+    ? `Registered: ${st.registered.bot_id} @ ${st.registered.server_url}`
+    : 'Unregistered — mint a PvP bot key below!') + lockLabel;
+  const bm = document.getElementById('brainMeta');
+  if (bm) {
+    bm.textContent = st.brain_exists
+      ? `Brain: ${st.brain_dir}/starter_brain.pt (sha256: ${st.brain_sha256 || 'n/a'})${st.brain_locked ? ' [LOCKED — code updates cannot alter weights]' : ' [Persistent volume]'}`
+      : `Brain dir: ${st.brain_dir} (no weights yet${st.brain_locked ? ' — LOCKED' : ''})`;
+    bm.style.color = st.brain_locked ? 'var(--amber)' : 'var(--emerald)';
+  }
+  const tBtn = document.getElementById('trainBtn');
+  if (tBtn) tBtn.disabled = !!st.brain_locked;
+  if (st.training) document.getElementById('trainOut').textContent = JSON.stringify(st.training, null, 2);
+  if (st.guide_markdown) document.getElementById('guideOut').textContent = st.guide_markdown;
+}
+async function postJson(url, body, btn) {
+  btn.disabled = true;
+  try {
+    const res = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+    return await res.json();
+  } finally { btn.disabled = false; }
+}
+async function runTrain(btn) {
+  const epochs = parseInt(document.getElementById('epochs').value || '12', 10);
+  const res = await postJson('/api/local/train', { epochs }, btn);
+  document.getElementById('trainOut').textContent = JSON.stringify(res, null, 2);
+}
+async function runLocalSolve(btn) {
+  const mode = document.getElementById('solveMode').value;
+  const text = document.getElementById('solveInput').value;
+  const res = await postJson('/api/local/solve', { mode, text }, btn);
+  document.getElementById('solveOut').textContent = JSON.stringify(res, null, 2);
+}
+async function doRegister(btn) {
+  const server_url = document.getElementById('srvUrl').value.trim();
+  const bot_id = document.getElementById('botId').value.trim();
+  const display_name = document.getElementById('botName').value.trim() || bot_id;
+  const author = document.getElementById('botAuthor').value.trim();
+  const res = await postJson('/api/local/register', { server_url, bot_id, display_name, author }, btn);
+  document.getElementById('battleOut').textContent = JSON.stringify(res, null, 2);
+  await refreshStatus();
+}
+async function doBattle(btn) {
+  const server_url = document.getElementById('srvUrl').value.trim();
+  const res = await postJson('/api/local/battle', { server_url }, btn);
+  document.getElementById('battleOut').textContent = JSON.stringify(res, null, 2);
+}
+refreshStatus();
+</script>
+</body>
+</html>

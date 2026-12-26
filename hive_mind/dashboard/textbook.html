@@ -1,0 +1,1654 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lawrence's Living Universe Textbook · Ruled Scratch-Paper Classroom</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg: #080d18;
+      --panel: #0f172a;
+      --panel-2: #111c33;
+      --border: #24324d;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --sky: #38bdf8;
+      --coral: #fb7185;
+      --violet: #c084fc;
+      --amber: #fbbf24;
+      --emerald: #4ade80;
+      --paper-bg: #0b1322;
+      --paper-rule: rgba(56, 189, 248, 0.09);
+      --paper-margin: rgba(244, 63, 94, 0.36);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #13213e 0%, var(--bg) 52%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    a {
+      color: var(--sky);
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      background: rgba(15, 23, 42, 0.9);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--sky), var(--emerald));
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.65);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      letter-spacing: 0.01em;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: rgba(17, 28, 51, 0.85);
+      color: #cbd5e1;
+      text-decoration: none;
+    }
+
+    .pill.emerald {
+      background: rgba(74, 222, 128, 0.13);
+      border-color: rgba(74, 222, 128, 0.35);
+      color: #86efac;
+    }
+
+    .pill.sky {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.38);
+      color: #7dd3fc;
+    }
+
+    .pill.amber {
+      background: rgba(251, 191, 36, 0.12);
+      border-color: rgba(251, 191, 36, 0.35);
+      color: #fde68a;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: #17243f;
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    button:hover {
+      border-color: var(--sky);
+      background: #1d2e50;
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #fff;
+    }
+
+    button.primary:hover {
+      background: linear-gradient(135deg, #0ea5e9, #3b82f6);
+    }
+
+    button.ghost {
+      background: transparent;
+    }
+
+    /* Main Workspace Layout */
+    .shell {
+      display: grid;
+      grid-template-columns: 295px minmax(0, 1fr) 360px;
+      gap: 14px;
+      padding: 14px 16px 28px;
+      width: 100%;
+      max-width: 1680px;
+      margin: 0 auto;
+      flex: 1;
+      align-items: start;
+    }
+
+    .shell.tutor-collapsed {
+      grid-template-columns: 295px minmax(0, 1fr);
+    }
+
+    .shell.tutor-collapsed .tutor-pane {
+      display: none;
+    }
+
+    @media (max-width: 1220px) {
+      .shell {
+        grid-template-columns: 265px minmax(0, 1fr);
+      }
+      .tutor-pane {
+        grid-column: 1 / -1;
+        position: static !important;
+        max-height: none !important;
+      }
+    }
+
+    @media (max-width: 820px) {
+      .shell {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .sidebar {
+        position: static !important;
+        max-height: none !important;
+      }
+    }
+
+    /* Sidebar Syllabus */
+    .sidebar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      position: sticky;
+      top: 68px;
+      max-height: calc(100vh - 84px);
+      overflow-y: auto;
+    }
+
+    .mastery-box {
+      padding: 10px;
+      border-radius: 10px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      margin-bottom: 12px;
+    }
+
+    .progress-track {
+      height: 7px;
+      border-radius: 999px;
+      background: #09111f;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--emerald), var(--sky));
+      transition: width 0.35s ease;
+    }
+
+    .part-group {
+      margin-bottom: 12px;
+    }
+
+    .part-heading {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--sky);
+      font-weight: 700;
+      margin: 8px 4px 6px;
+    }
+
+    .chap-card {
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      background: rgba(15, 23, 42, 0.65);
+      margin-bottom: 6px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .chap-card:hover {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: rgba(30, 41, 59, 0.65);
+    }
+
+    .chap-card.active {
+      border-color: var(--sky);
+      background: rgba(56, 189, 248, 0.12);
+    }
+
+    .chap-card.lawrence-unique {
+      border-left: 3px solid var(--amber);
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.08), rgba(15, 23, 42, 0.72));
+    }
+
+    .badge-lawrence-unique {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(244, 63, 94, 0.16));
+      border: 1px solid rgba(251, 191, 36, 0.65);
+      color: #fde68a;
+      box-shadow: 0 0 12px rgba(251, 191, 36, 0.16);
+      white-space: nowrap;
+    }
+
+    .badge-lawrence-sub {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.66rem;
+      font-weight: 700;
+      background: rgba(244, 63, 94, 0.14);
+      border: 1px solid rgba(251, 113, 133, 0.42);
+      color: #fecdd3;
+      white-space: nowrap;
+    }
+
+    .lawrence-watermarked {
+      position: relative;
+      overflow: hidden;
+      border-color: rgba(251, 191, 36, 0.42);
+    }
+
+    .lawrence-watermark {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      user-select: none;
+      z-index: 0;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .lawrence-watermark-stamp {
+      transform: rotate(-16deg);
+      font-size: clamp(1.15rem, 2.4vw, 2.05rem);
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(251, 191, 36, 0.068);
+      border: 2px dashed rgba(251, 191, 36, 0.10);
+      padding: 10px 26px;
+      border-radius: 12px;
+      white-space: nowrap;
+    }
+
+    .lawrence-watermark-seal {
+      position: absolute;
+      right: 14px;
+      bottom: 10px;
+      font-size: 0.66rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: rgba(251, 191, 36, 0.28);
+    }
+
+    .wm-inner {
+      position: relative;
+      z-index: 1;
+    }
+
+    .unique-filter-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 8px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(251, 191, 36, 0.34);
+      background: rgba(251, 191, 36, 0.07);
+      font-size: 0.74rem;
+      color: #fde68a;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .chap-title {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: #f1f5f9;
+      margin-bottom: 4px;
+    }
+
+    .chap-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      color: var(--muted);
+      gap: 6px;
+    }
+
+    /* Main Lesson Reader */
+    .reader {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+
+    .hero-card {
+      background: linear-gradient(145deg, rgba(17, 28, 51, 0.96), rgba(12, 20, 38, 0.96));
+      border-color: rgba(56, 189, 248, 0.34);
+    }
+
+    .hero-title {
+      margin: 6px 0 8px;
+      font-size: 1.45rem;
+      line-height: 1.25;
+      color: #f8fafc;
+    }
+
+    .sec-label {
+      margin: 0 0 8px;
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--sky);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .eqn-banner {
+      background: #0a1220;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-top: 8px;
+      overflow-x: auto;
+    }
+
+    .eqn-sympy {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.74rem;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 4px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+    }
+
+    .callout-amber {
+      background: rgba(251, 191, 36, 0.07);
+      border: 1px solid rgba(251, 191, 36, 0.3);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .callout-emerald {
+      background: rgba(74, 222, 128, 0.07);
+      border: 1px solid rgba(74, 222, 128, 0.28);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    table.vars-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+
+    table.vars-table th,
+    table.vars-table td {
+      padding: 7px 9px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    table.vars-table th {
+      color: var(--muted);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    ol.deriv-list {
+      margin: 0;
+      padding-left: 20px;
+      line-height: 1.55;
+      font-size: 0.92rem;
+    }
+
+    ol.deriv-list li {
+      margin-bottom: 8px;
+    }
+
+    /* Ruled Color-Coded Scratch Paper */
+    .scratch-sheet {
+      background-color: var(--paper-bg);
+      background-image:
+        linear-gradient(90deg, transparent 54px, var(--paper-margin) 54px, var(--paper-margin) 55.5px, transparent 55.5px),
+        repeating-linear-gradient(180deg, transparent 0px, transparent 31px, var(--paper-rule) 31px, var(--paper-rule) 32px);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      border-radius: 12px;
+      padding: 12px 14px 14px;
+      box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.55);
+      margin-top: 10px;
+    }
+
+    .scratch-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-left: 52px;
+      padding-bottom: 10px;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.25);
+      margin-bottom: 8px;
+    }
+
+    .scratch-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.71rem;
+      color: #cbd5e1;
+      padding-left: 52px;
+      margin-bottom: 10px;
+    }
+
+    .leg-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .leg-swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    .scratch-row {
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr);
+      gap: 14px;
+      align-items: start;
+      padding: 8px 4px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+    }
+
+    .scratch-row:last-child {
+      border-bottom: none;
+    }
+
+    .scratch-row.hidden-step {
+      display: none;
+    }
+
+    .scratch-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--coral);
+      text-align: right;
+      padding-top: 6px;
+    }
+
+    .scratch-body {
+      min-width: 0;
+      overflow-x: auto;
+    }
+
+    .scratch-note {
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      font-style: italic;
+      margin-bottom: 4px;
+    }
+
+    .scratch-math {
+      padding: 4px 6px;
+      font-size: 1.04rem;
+      color: #f8fafc;
+      overflow-x: auto;
+    }
+
+    /* KaTeX cancel line punch */
+    .katex .cancel-pad,
+    .katex .bcancel {
+      opacity: 0.96;
+    }
+
+    /* Practice Problem Lab */
+    .prob-card {
+      background: #0c1425;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 11px;
+      padding: 14px;
+      margin-top: 10px;
+    }
+
+    .prob-card.solved {
+      border-color: rgba(74, 222, 128, 0.45);
+    }
+
+    .prob-input-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-top: 10px;
+    }
+
+    input[type="text"],
+    select,
+    textarea {
+      background: #08101f;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 0.85rem;
+    }
+
+    input[type="text"]:focus,
+    select:focus,
+    textarea:focus {
+      outline: none;
+      border-color: var(--sky);
+    }
+
+    .feedback-box {
+      margin-top: 10px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      line-height: 1.45;
+    }
+
+    .feedback-box.ok {
+      background: rgba(74, 222, 128, 0.12);
+      border: 1px solid rgba(74, 222, 128, 0.35);
+      color: #bbf7d0;
+    }
+
+    .feedback-box.err {
+      background: rgba(251, 113, 133, 0.12);
+      border: 1px solid rgba(251, 113, 133, 0.35);
+      color: #fecdd3;
+    }
+
+    pre.py-box {
+      background: #060b14;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 0.77rem;
+      color: #a5f3fc;
+      overflow-x: auto;
+      margin: 8px 0 0;
+    }
+
+    /* Ask Tutor Lawrence Drawer */
+    .tutor-pane {
+      background: var(--panel);
+      border: 1px solid rgba(251, 191, 36, 0.34);
+      border-radius: 12px;
+      padding: 12px;
+      position: sticky;
+      top: 68px;
+      max-height: calc(100vh - 84px);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tutor-log {
+      flex: 1;
+      min-height: 240px;
+      max-height: calc(100vh - 300px);
+      overflow-y: auto;
+      background: #09111f;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px;
+      font-size: 0.83rem;
+      line-height: 1.5;
+    }
+
+    .msg {
+      margin-bottom: 8px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      white-space: pre-wrap;
+    }
+
+    .msg.user {
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+
+    .msg.bot {
+      background: rgba(251, 191, 36, 0.08);
+      border: 1px solid rgba(251, 191, 36, 0.22);
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .chip {
+      font-size: 0.71rem;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: rgba(251, 191, 36, 0.1);
+      border: 1px solid rgba(251, 191, 36, 0.28);
+      color: #fde68a;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 8, 15, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--panel);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: 12px;
+      max-width: 520px;
+      width: 100%;
+      padding: 18px;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+  </style>
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <h1>Lawrence's Living Universe Textbook</h1>
+      <span class="pill emerald" title="Gate-1 SymPy SI Units + Isolated Python Execution">Gate-1 Verified</span>
+      <span class="pill sky" title="Gate-2 6-Pillar Thoroughness Critic ≥ 80/100">Critic ≥ 80/100</span>
+    </div>
+    <div class="top-actions">
+      <span id="uniqueCountPill" class="pill badge-lawrence-unique" title="Chapters synthesized or discovered uniquely by Lawrence, ScienceBot, and MathBot">★ 0 Unique to Lawrence</span>
+      <span id="masteryPill" class="pill amber">Mastery: 0/0 (0%)</span>
+      <button id="openGenModalBtn" type="button" class="primary">+ Generate Verified Lesson</button>
+      <button id="expandUniversalBtn" type="button" title="Seed Basic Physics, Parts I-XI &amp; MathBot foundations + author the next unwritten chapter">🌌 Fill Universal Textbook</button>
+      <button id="syncMathbotBtn" type="button" title="Import verified Lean 4 &amp; symbolic math proofs from MathBot into Part XII">📐 Sync MathBot</button>
+      <button id="syncBtn" type="button" title="Seed canon & scan live discoveries">Sync Lab</button>
+      <button id="toggleTutorBtn" type="button">Tutor Lawrence</button>
+      <a href="/classroom" class="pill" style="border-color:rgba(16,185,129,0.45);color:#6ee7b7;background:rgba(16,185,129,0.14);">🎓 The Classroom</a>
+      <a href="/classroom#scratchpad" class="pill" style="border-color:rgba(192,132,252,0.45);color:#e9d5ff;background:rgba(192,132,252,0.12);">✍️ Scratch Pad</a>
+      <a href="/science" class="pill">← ScienceBot &amp; Lawrence</a>
+      <a href="/chat" class="pill">Shaman Journal</a>
+    </div>
+  </header>
+
+  <main id="shellGrid" class="shell">
+    <!-- Left Syllabus -->
+    <aside class="sidebar">
+      <div class="mastery-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;">
+          <strong>Curriculum Progress</strong>
+          <span id="masteryPctText" style="color:var(--emerald);font-weight:700;">0%</span>
+        </div>
+        <div class="muted" id="masterySubText" style="font-size:0.74rem;margin-top:2px;">Loading verified chapters...</div>
+        <div class="progress-track">
+          <div id="masteryBar" class="progress-fill" style="width:0%;"></div>
+        </div>
+        <div style="margin-top:8px;">
+          <select id="hubFilter" style="width:100%;padding:6px 8px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);color:var(--text);font-size:0.78rem;">
+            <option value="">All Subject Hubs</option>
+          </select>
+        </div>
+        <label class="unique-filter-toggle">
+          <span>★ Unique to Lawrence Only</span>
+          <input id="uniqueOnlyFilter" type="checkbox" style="width:auto;accent-color:var(--amber);" />
+        </label>
+      </div>
+      <div id="syllabusContainer">
+        <div class="muted">Loading syllabus...</div>
+      </div>
+    </aside>
+
+    <!-- Center Reader -->
+    <section id="lessonReader" class="reader">
+      <div class="card">
+        <div class="muted">Select a verified chapter on the left to open your scratch-paper lesson.</div>
+      </div>
+    </section>
+
+    <!-- Right Tutor Drawer -->
+    <aside id="tutorPane" class="tutor-pane">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="color:var(--amber);font-size:0.92rem;">Ask Tutor Lawrence</strong>
+        <span class="pill amber" style="font-size:0.68rem;">Lesson-Grounded</span>
+      </div>
+      <div class="muted" id="tutorContextLabel" style="font-size:0.75rem;">
+        Isolated from Shaman Journal · Guided by verified SymPy/Python equations.
+      </div>
+      <div class="chip-row">
+        <button type="button" class="chip" onclick="sendTutorPreset('Walk me through each SI unit cancellation on the scratch paper.')">Unit Cross-Outs</button>
+        <button type="button" class="chip" onclick="sendTutorPreset('Where does this equation break down and why?')">Regime Limits</button>
+        <button type="button" class="chip" onclick="sendTutorPreset('Give me a physical intuition analogy for this lesson.')">Physical Analogy</button>
+        <button type="button" class="chip" onclick="sendTutorPreset('Give me a structured hint for the first practice problem without spoiling the final answer.')">Practice Hint</button>
+      </div>
+      <div id="tutorLog" class="tutor-log">
+        <div class="msg bot">Hi! I'm Lawrence in Classroom Tutor mode. Pick any step or scratch-paper cross-out and ask why it works.</div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <textarea id="tutorInput" rows="2" placeholder="Ask about a step, unit cancellation, or limit..." style="flex:1;resize:vertical;"></textarea>
+        <button id="tutorSendBtn" type="button" class="primary">Ask</button>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Generate Verified Lesson Modal -->
+  <div id="genModal" class="modal-backdrop">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;color:var(--sky);font-size:1.05rem;">Compile New Verified Lesson</h3>
+        <button type="button" id="closeGenModalBtn" class="ghost">✕</button>
+      </div>
+      <div class="muted" style="margin-bottom:10px;">
+        Drafted -> audited by Gate-1 (SymPy SI dimensions + isolated Python execution + KaTeX syntax) -> scored by Gate-2 Thoroughness Critic (≥ 80/100) with automatic retry/repair before publishing.
+      </div>
+      <div style="display:flex;flex-direction:column;gap:9px;">
+        <label style="font-size:0.8rem;">
+          Topic / Law to Teach
+          <input id="genTopic" type="text" placeholder="e.g. Compton Scattering Wavelength Shift or Virial Theorem" style="width:100%;margin-top:4px;" />
+        </label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <label style="font-size:0.8rem;">
+            Depth Level
+            <select id="genLevel" style="width:100%;margin-top:4px;">
+              <option value="intro">Introductory (Intuitive)</option>
+              <option value="undergrad" selected>Undergraduate Physics</option>
+              <option value="phd">Graduate / Research</option>
+            </select>
+          </label>
+          <label style="font-size:0.8rem;">
+            Textbook Section
+            <select id="genPart" style="width:100%;margin-top:4px;">
+              <option value="0">Part 0 · Basic Physics (Start to Finish)</option>
+              <option value="14">Part 0B · Basic Math (Start to Finish)</option>
+              <option value="1">Part I · Gravity &amp; Horizons</option>
+              <option value="2">Part II · Cosmology &amp; Halos</option>
+              <option value="3">Part III · Thermo &amp; Info</option>
+              <option value="4">Part IV · Fluids &amp; Waves</option>
+              <option value="5" selected>Part V · Verified Discoveries</option>
+              <option value="7">Part VI · Mechanics &amp; Orbits</option>
+              <option value="8">Part VII · Electromagnetism &amp; Optics</option>
+              <option value="9">Part VIII · Quantum &amp; Nuclear</option>
+              <option value="10">Part IX · Stars &amp; Planets</option>
+              <option value="11">Part X · Chemistry &amp; Biology</option>
+              <option value="12">Part XI · Math, Entropy &amp; Chaos</option>
+              <option value="13">Part XII · MathBot Proofs</option>
+              <option value="6">Appendix · Open Conjectures</option>
+            </select>
+          </label>
+        </div>
+        <label style="display:flex;align-items:center;gap:7px;font-size:0.8rem;color:#cbd5e1;">
+          <input id="genBlindCritic" type="checkbox" checked />
+          Include Blind Pedagogical Critic check (`sciencebot-mk5-8b`)
+        </label>
+        <div id="genStatus" class="muted" style="min-height:18px;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+          <button type="button" id="cancelGenBtn">Cancel</button>
+          <button type="button" id="submitGenBtn" class="primary">Compile &amp; Verify</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let catalogData = null;
+    let activeLesson = null;
+    let tutorHistory = [];
+    const scratchState = {}; // key -> { quizMode: bool, revealed: number }
+
+    function escHtml(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function exprToPrettyLatex(lhs, rhs) {
+      const cleanExpr = (raw) => {
+        let s = String(raw || "");
+        s = s.replace(/\*\*/g, "^");
+        s = s.replace(/\b(hbar|pi|Lambda|Delta|Gamma|Omega|Sigma|kappa|varepsilon|epsilon|sigma|omega|rho|eta|nu|mu|alpha|beta|gamma)\b/g, "\\$1");
+        s = s.replace(/\bsqrt\(/g, "\\sqrt{");
+        // Lightweight balance only when sqrt( used without nested parens:
+        s = s.replace(/\\sqrt\{([^()]+)\)/g, "\\sqrt{$1}");
+        s = s.replace(/([A-Za-z0-9\\}]+)_([A-Za-z0-9]+)/g, "$1_{$2}");
+        s = s.replace(/\s*\*\s*/g, " \\cdot ");
+        return s;
+      };
+      return `${cleanExpr(lhs)} = ${cleanExpr(rhs)}`;
+    }
+
+    function renderLatexInto(el, latex, displayMode = true) {
+      if (!el) return;
+      const src = String(latex || "");
+      if (window.katex && typeof window.katex.render === "function") {
+        try {
+          window.katex.render(src, el, {
+            displayMode: !!displayMode,
+            throwOnError: false,
+            strict: "ignore",
+            trust: false,
+          });
+          return;
+        } catch (_) { }
+      }
+      el.textContent = src;
+    }
+
+    function renderInlineMath(el) {
+      if (!el) return;
+      if (typeof window.renderMathInElement === "function") {
+        try {
+          window.renderMathInElement(el, {
+            delimiters: [
+              { left: "$$", right: "$$", display: true },
+              { left: "\\[", right: "\\]", display: true },
+              { left: "$", right: "$", display: false },
+              { left: "\\(", right: "\\)", display: false },
+            ],
+            throwOnError: false,
+            strict: "ignore",
+            trust: false,
+          });
+        } catch (_) { }
+      }
+    }
+
+    function buildScratchSheetHtml(sheetKey, steps, defaultFull = true) {
+      const arr = Array.isArray(steps) ? steps : [];
+      if (!arr.length) {
+        return `<div class="muted">No scratch steps recorded.</div>`;
+      }
+      if (!scratchState[sheetKey]) {
+        scratchState[sheetKey] = {
+          quizMode: !defaultFull,
+          revealed: defaultFull ? arr.length : 1,
+        };
+      }
+      const st = scratchState[sheetKey];
+      const shown = Math.max(1, Math.min(arr.length, st.revealed));
+
+      const rowsHtml = arr.map((stepObj, idx) => {
+        const sNum = stepObj.step || (idx + 1);
+        const hiddenClass = idx < shown ? "" : " hidden-step";
+        return `
+          <div class="scratch-row${hiddenClass}" data-step-idx="${idx}">
+            <div class="scratch-num">#${escHtml(sNum)}</div>
+            <div class="scratch-body">
+              <div class="scratch-note">${escHtml(stepObj.note || "")}</div>
+              <div class="scratch-math" data-latex="${escHtml(stepObj.latex || "")}"></div>
+            </div>
+          </div>`;
+      }).join("");
+
+      return `
+        <div class="scratch-sheet" id="sheet_${escHtml(sheetKey)}">
+          <div class="scratch-toolbar">
+            <span style="font-size:0.78rem;color:#cbd5e1;font-weight:600;">
+              Ruled Scratch Pad · Showing ${shown} of ${arr.length} steps
+            </span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" onclick="stepScratch('${escHtml(sheetKey)}', 1)">Show Next Step (+1)</button>
+              <button type="button" onclick="revealScratchAll('${escHtml(sheetKey)}', ${arr.length})">Reveal Full Sheet</button>
+              <button type="button" onclick="resetScratch('${escHtml(sheetKey)}')">Quiz Step-by-Step</button>
+            </div>
+          </div>
+          <div class="scratch-legend">
+            <span class="leg-dot"><span class="leg-swatch" style="background:var(--sky);"></span>Target Unknown</span>
+            <span class="leg-dot"><span class="leg-swatch" style="background:var(--coral);"></span>Coral <code>/cancel</code></span>
+            <span class="leg-dot"><span class="leg-swatch" style="background:var(--violet);"></span>Violet <code>\bcancel</code></span>
+            <span class="leg-dot"><span class="leg-swatch" style="background:var(--amber);"></span>Factor Shift</span>
+            <span class="leg-dot"><span class="leg-swatch" style="background:var(--emerald);"></span>Verified Boxed Result</span>
+          </div>
+          ${rowsHtml}
+        </div>`;
+    }
+
+    function hydrateScratchMath(rootEl) {
+      const container = rootEl || document;
+      container.querySelectorAll(".scratch-math[data-latex]").forEach(node => {
+        const ltx = node.getAttribute("data-latex") || "";
+        renderLatexInto(node, ltx, true);
+      });
+    }
+
+    function updateScratchVisibility(sheetKey) {
+      const sheet = document.getElementById(`sheet_${sheetKey}`);
+      if (!sheet) return;
+      const st = scratchState[sheetKey] || { revealed: 1 };
+      const rows = sheet.querySelectorAll(".scratch-row");
+      const total = rows.length;
+      const shown = Math.max(1, Math.min(total, st.revealed));
+      rows.forEach((r, idx) => {
+        if (idx < shown) r.classList.remove("hidden-step");
+        else r.classList.add("hidden-step");
+      });
+      const label = sheet.querySelector(".scratch-toolbar span");
+      if (label) label.textContent = `Ruled Scratch Pad · Showing ${shown} of ${total} steps`;
+    }
+
+    window.stepScratch = function (sheetKey, delta) {
+      const sheet = document.getElementById(`sheet_${sheetKey}`);
+      const total = sheet ? sheet.querySelectorAll(".scratch-row").length : 99;
+      if (!scratchState[sheetKey]) scratchState[sheetKey] = { quizMode: true, revealed: 1 };
+      scratchState[sheetKey].revealed = Math.min(total, (scratchState[sheetKey].revealed || 1) + delta);
+      updateScratchVisibility(sheetKey);
+    };
+
+    window.revealScratchAll = function (sheetKey, total) {
+      scratchState[sheetKey] = { quizMode: false, revealed: total };
+      updateScratchVisibility(sheetKey);
+    };
+
+    window.resetScratch = function (sheetKey) {
+      scratchState[sheetKey] = { quizMode: true, revealed: 1 };
+      updateScratchVisibility(sheetKey);
+    };
+
+    async function loadCatalog(selectLessonId = null) {
+      const res = await fetch("/api/textbook/catalog");
+      catalogData = await res.json();
+      renderMastery(catalogData);
+      renderSyllabus(catalogData);
+      let targetId = selectLessonId || (activeLesson && activeLesson.id);
+      if (!targetId) {
+        for (const ch of (catalogData.chapters || [])) {
+          if (ch.lessons && ch.lessons.length) {
+            targetId = ch.lessons[0].id;
+            break;
+          }
+        }
+      }
+      if (targetId) await loadLesson(targetId);
+    }
+
+    function renderMastery(cat) {
+      const tot = Number(cat.total_problems || 0);
+      const solved = Number(cat.problems_solved || 0);
+      const pct = Number(cat.mastery_pct || 0);
+      const uniq = Number(cat.unique_lessons || 0);
+      const uniqEl = document.getElementById("uniqueCountPill");
+      if (uniqEl) {
+        uniqEl.textContent = `★ ${uniq} Unique to Lawrence`;
+      }
+      document.getElementById("masteryPill").textContent = `Mastery: ${solved}/${tot} (${pct}%)`;
+      document.getElementById("masteryPctText").textContent = `${pct}%`;
+      document.getElementById("masterySubText").textContent =
+        `${Number(cat.total_lessons || 0)} verified lessons (${uniq} unique to Lawrence) · ${solved}/${tot} solved`;
+      document.getElementById("masteryBar").style.width = `${Math.min(100, pct)}%`;
+
+      const hubSel = document.getElementById("hubFilter");
+      if (hubSel) {
+        const prev = hubSel.value;
+        const counts = {};
+        (cat.chapters || []).forEach(ch => (ch.lessons || []).forEach(les => {
+          const hid = les.subject_hub || ch.subject_hub || "physics_foundations";
+          counts[hid] = (counts[hid] || 0) + 1;
+        }));
+        const opts = ['<option value="">All Subject Hubs (' + Number(cat.total_lessons || 0) + ')</option>'];
+        (cat.subject_hubs || []).forEach(h => {
+          const c = counts[h.id] || 0;
+          if (c > 0) opts.push(`<option value="${escHtml(h.id)}">${escHtml(h.icon || "")} ${escHtml(h.label)} (${c})</option>`);
+        });
+        hubSel.innerHTML = opts.join("");
+        if (prev) hubSel.value = prev;
+      }
+    }
+
+    function buildLawrenceWatermarkHtml(watermarkText) {
+      const txt = watermarkText || "UNIQUE TO LAWRENCE · ORIGINAL";
+      return `
+        <div class="lawrence-watermark" aria-hidden="true">
+          <div class="lawrence-watermark-stamp">★ ${escHtml(txt)}</div>
+          <div class="lawrence-watermark-seal">★ LAWRENCE ORIGINAL · VERIFIED</div>
+        </div>`;
+    }
+
+    function _renderDashSyllabusCard(les, showSubgroup = false) {
+      const isActive = activeLesson && activeLesson.id === les.id ? " active" : "";
+      const isUniq = Boolean(les.is_lawrence_unique);
+      const uniqCls = isUniq ? " lawrence-unique" : "";
+      const pTot = Number(les.problems_total || 0);
+      const pSol = Number(les.problems_solved || 0);
+      const doneMark = pTot > 0 && pSol >= pTot ? " ✓" : "";
+      const dispTitle = les.display_title || les.title;
+      const g3 = (les.gate3_passed || (les.knowledge_verification && les.knowledge_verification.passed))
+        ? `<span class="badge-lawrence-sub" style="border-color:rgba(52,211,153,0.45);color:#6ee7b7;">Gate-3 ✓</span>`
+        : "";
+      const btag = les.bridge_tag ? `<span class="badge-lawrence-sub">${escHtml(les.bridge_tag)}</span>` : "";
+      const otag = les.origin_tag ? `<span class="badge-lawrence-sub">${escHtml(les.origin_tag)}</span>` : "";
+      const badgeHtml = (isUniq || g3)
+        ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:4px;">${isUniq ? `<span class="badge-lawrence-unique">★ UNIQUE TO LAWRENCE</span>` : ""}${btag || (showSubgroup ? "" : otag)}${g3}</div>`
+        : "";
+      return `
+        <div class="chap-card${uniqCls}${isActive}" onclick="loadLesson('${escHtml(les.id)}')">
+          ${badgeHtml}
+          <div class="chap-title">${escHtml(dispTitle)}</div>
+          <div class="chap-meta">
+            <span style="text-transform:uppercase;">${escHtml(les.level)} · Critic ${Number(les.critic_score || 0)}/100</span>
+            <span style="color:${pSol >= pTot && pTot > 0 ? 'var(--emerald)' : 'var(--muted)'};font-weight:700;">${pSol}/${pTot}${doneMark}</span>
+          </div>
+        </div>`;
+    }
+
+    function renderSyllabus(cat) {
+      const wrap = document.getElementById("syllabusContainer");
+      const chapters = cat.chapters || [];
+      const hubVal = (document.getElementById("hubFilter") && document.getElementById("hubFilter").value) || "";
+      const uniqOnly = Boolean(document.getElementById("uniqueOnlyFilter") && document.getElementById("uniqueOnlyFilter").checked);
+      if (!chapters.length) {
+        wrap.innerHTML = `<div class="muted">No published chapters yet. Click Sync Lab!</div>`;
+        return;
+      }
+      const byPart = {};
+      chapters.forEach(ch => {
+        if (uniqOnly && !ch.is_lawrence_unique) return;
+        const matched = (ch.lessons || []).filter(les => {
+          const hid = les.subject_hub || ch.subject_hub || "physics_foundations";
+          if (hubVal && hid !== hubVal) return false;
+          if (uniqOnly && !les.is_lawrence_unique) return false;
+          return true;
+        });
+        if (!matched.length) return;
+        const key = `${ch.part_num}|${ch.part_title}`;
+        if (!byPart[key]) byPart[key] = [];
+        byPart[key].push({ ch, matched });
+      });
+
+      const partOrderRank = num => (num === 0 ? 0 : num === 14 ? 0.5 : num === 6 ? 999 : num);
+      const sortedKeys = Object.keys(byPart).sort((ka, kb) => {
+        const na = partOrderRank(Number(ka.split("|")[0]));
+        const nb = partOrderRank(Number(kb.split("|")[0]));
+        return na - nb;
+      });
+      if (!sortedKeys.length) {
+        wrap.innerHTML = `<div class="muted">No matching chapters for this filter.</div>`;
+        return;
+      }
+      wrap.innerHTML = sortedKeys.map(key => {
+        const [pNumStr, pTitle] = key.split("|");
+        const pNum = Number(pNumStr);
+        if (pNum === 13) {
+          const groups = {};
+          byPart[key].forEach(({ matched }) => matched.forEach(les => {
+            const g = les.math_group || "Formal Bridges & Proof Synthesis";
+            if (!groups[g]) groups[g] = [];
+            groups[g].push(les);
+          }));
+          const gHtml = Object.keys(groups).sort().map((gName, idx) => {
+            const list = groups[gName];
+            const hasAct = activeLesson && list.some(l => l.id === activeLesson.id);
+            const openAttr = (hubVal || hasAct || idx === 0) ? " open" : "";
+            return `<details${openAttr} style="margin:4px 0 7px;">
+              <summary style="cursor:pointer;font-size:0.75rem;font-weight:700;color:#fde68a;padding:5px 7px;border-radius:7px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.22);margin-bottom:5px;">${escHtml(gName)} (${list.length})</summary>
+              ${list.map(les => _renderDashSyllabusCard(les, true)).join("")}
+            </details>`;
+          }).join("");
+          return `<div class="part-group"><div class="part-heading">${escHtml(pTitle)}</div>${gHtml}</div>`;
+        }
+        const itemsHtml = byPart[key].map(({ matched }) => matched.map(les => _renderDashSyllabusCard(les, false)).join("")).join("");
+        return `<div class="part-group"><div class="part-heading">${escHtml(pTitle)}</div>${itemsHtml}</div>`;
+      }).join("");
+    }
+
+    async function loadLesson(lessonId, includeSolutions = false) {
+      const url = `/api/textbook/lesson/${encodeURIComponent(lessonId)}${includeSolutions ? "?include_solutions=1" : ""}`;
+      const res = await fetch(url);
+      if (!res.ok) return;
+      activeLesson = await res.json();
+      if (catalogData) renderSyllabus(catalogData);
+      renderLessonReader(activeLesson);
+      document.getElementById("tutorContextLabel").textContent =
+        `Teaching: ${activeLesson.title} (${activeLesson.level}) · Isolated from Shaman Journal`;
+    }
+
+    function renderLessonReader(les) {
+      const reader = document.getElementById("lessonReader");
+      const sec = les.sections || {};
+      const brk = les.critic_breakdown || {};
+      const refs = (les.source_refs || []).map(r => `<span class="pill sky">${escHtml(r)}</span>`).join(" ");
+      const criticChips = Object.entries(brk).map(([k, v]) => `<span class="pill">${escHtml(k)}: ${Number(v)}</span>`).join(" ");
+
+      const eqsHtml = (les.equations || []).map((eq, i) => `
+        <div class="eqn-banner">
+          <div class="eqn-katex" data-lhs="${escHtml(eq.lhs)}" data-rhs="${escHtml(eq.rhs)}" id="mainEq_${i}"></div>
+          <div class="eqn-sympy">SymPy Canonical: ${escHtml(eq.lhs)} = ${escHtml(eq.rhs)}</div>
+        </div>`).join("");
+
+      const varsHtml = (sec.variables || []).map(v => `
+        <tr>
+          <td><code>${escHtml(v.symbol)}</code></td>
+          <td><span class="pill sky" style="font-size:0.72rem;">${escHtml(v.units)}</span></td>
+          <td>${escHtml(v.meaning)}</td>
+        </tr>`).join("");
+
+      const derivHtml = (sec.derivation_steps || []).map(s => `<li>${escHtml(s)}</li>`).join("");
+
+      const we = sec.worked_example || {};
+      const weKey = `we_${les.id}`;
+      const weScratchHtml = buildScratchSheetHtml(weKey, we.scratch_steps || [], true);
+
+      const probsHtml = (les.problems || []).map((pr, idx) => {
+        const pKey = `prob_${pr.id}`;
+        const solvedCls = pr.solved ? " solved" : "";
+        const solvedBadge = pr.solved
+          ? `<span class="pill emerald">Solved ✓</span>`
+          : `<span class="pill">Difficulty ${Number(pr.difficulty || 1)}/3</span>`;
+        const ansValLine = pr.answer_value !== undefined && pr.answer_value !== null
+          ? `<div class="muted" style="margin-top:6px;">Verified Answer: <strong style="color:var(--emerald);">${escHtml(pr.answer_value)} ${escHtml(pr.expected_units || "")}</strong></div>`
+          : "";
+        return `
+          <div class="prob-card${solvedCls}" id="probCard_${escHtml(pr.id)}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="color:#f8fafc;">Practice Problem ${idx + 1} (${escHtml(pr.problem_type || "numeric")})</strong>
+              ${solvedBadge}
+            </div>
+            <p style="margin:8px 0 6px;line-height:1.5;font-size:0.92rem;">${escHtml(pr.prompt)}</p>
+            <div class="prob-input-row">
+              <input type="text" id="ans_${escHtml(pr.id)}" placeholder="${pr.problem_type === 'numeric' ? 'Value (e.g. 6.17e-9)' : pr.problem_type === 'symbolic' ? 'Expression (e.g. 2*x*cos(x**2))' : 'Your physical explanation...'}" style="flex:1;min-width:190px;" />
+              ${pr.problem_type === "numeric" ? `<input type="text" id="unit_${escHtml(pr.id)}" placeholder="Unit (${escHtml(pr.expected_units || '1')})" style="width:125px;" />` : ""}
+              <button type="button" class="primary" onclick="checkProblem('${escHtml(pr.id)}')">Check Answer</button>
+              <button type="button" onclick="toggleEl('hint_${escHtml(pr.id)}')">Hint</button>
+              <button type="button" onclick="revealProblemSolution('${escHtml(pr.id)}')">Scratch Solution</button>
+            </div>
+            <div id="hint_${escHtml(pr.id)}" class="callout-amber" style="display:none;margin-top:8px;font-size:0.82rem;">
+              <strong>Hint:</strong> ${escHtml(pr.hint || "")}<br>
+              <span style="color:var(--coral);">Common Pitfall:</span> ${escHtml(pr.common_pitfall || "")}
+            </div>
+            <div id="fb_${escHtml(pr.id)}"></div>
+            <div id="solWrap_${escHtml(pr.id)}" style="display:none;margin-top:10px;">
+              ${ansValLine}
+              ${buildScratchSheetHtml(pKey, pr.scratch_steps || [], true)}
+              <div id="pyBoxWrap_${escHtml(pr.id)}">
+                ${pr.solution_python ? `<pre class="py-box">${escHtml(pr.solution_python)}</pre>` : ""}
+              </div>
+            </div>
+          </div>`;
+      }).join("");
+
+      const isUniq = Boolean(les.is_lawrence_unique);
+      const wmClass = isUniq ? " lawrence-watermarked" : "";
+      const wmHtml = isUniq ? buildLawrenceWatermarkHtml(les.watermark_text) : "";
+      const heroUniqBadge = isUniq
+        ? `<span class="badge-lawrence-unique">★ UNIQUE TO LAWRENCE</span>${les.origin_tag ? `<span class="badge-lawrence-sub">${escHtml(les.origin_tag)}</span>` : ""}`
+        : "";
+
+      reader.innerHTML = `
+        <div class="card hero-card${wmClass}">
+          ${wmHtml}
+          <div class="wm-inner">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="muted">${escHtml(les.part_title)} · <strong style="color:var(--sky);text-transform:uppercase;">${escHtml(les.level)}</strong></span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                ${les.subject_hub_label ? `<span class="pill sky">${escHtml(les.subject_hub_icon || "")} ${escHtml(les.subject_hub_label)}</span>` : ""}
+                ${heroUniqBadge}
+                <span class="pill emerald">Gate-1 Verified ✓</span>
+                <span class="pill sky">Critic ${Number(les.critic_score || 0)}/100</span>
+                ${(les.knowledge_verification && les.knowledge_verification.passed) ? `<span class="pill amber">Gate-3 Mastery ${Number(les.knowledge_verification.mastery_score || 0)}/100 ✓</span>` : ""}
+                <a class="pill" href="/classroom#lesson-${encodeURIComponent(les.id)}" style="text-decoration:none;border-color:rgba(52,211,153,0.45);color:#6ee7b7;">🎓 Classroom ↗</a>
+              </div>
+            </div>
+            <h2 class="hero-title">${escHtml(les.title)}</h2>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+              ${refs || `<span class="pill">Canon Grounded</span>`}
+            </div>
+            <details style="font-size:0.78rem;color:var(--muted);">
+              <summary style="cursor:pointer;">Critic Rubric Breakdown (${escHtml(les.critic_notes || "Passed")})</summary>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">${criticChips}</div>
+            </details>
+            ${eqsHtml}
+          </div>
+        </div>
+
+        <div class="card${wmClass}">
+          ${wmHtml}
+          <div class="wm-inner">
+            <h3 class="sec-label">1. Core Physical Intuition</h3>
+            <div class="math-prose" style="line-height:1.6;font-size:0.95rem;">${escHtml(sec.intuition || "")}</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card${wmClass}">
+            ${wmHtml}
+            <div class="wm-inner">
+              <h3 class="sec-label">2. Variables, Symbols &amp; SI Units</h3>
+              <table class="vars-table">
+                <thead><tr><th>Symbol</th><th>SI Unit</th><th>Physical Meaning</th></tr></thead>
+                <tbody>${varsHtml || `<tr><td colspan="3" class="muted">None listed</td></tr>`}</tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card${wmClass}" style="display:flex;flex-direction:column;gap:10px;">
+            ${wmHtml}
+            <div class="wm-inner" style="display:flex;flex-direction:column;gap:10px;">
+              <div class="callout-amber">
+                <strong style="color:var(--amber);font-size:0.84rem;">3. Regime &amp; Breakdown Limits</strong>
+                <div class="math-prose" style="margin-top:5px;font-size:0.86rem;line-height:1.5;">${escHtml(sec.regime_limits || "")}</div>
+              </div>
+              <div class="callout-emerald">
+                <strong style="color:var(--emerald);font-size:0.84rem;">5. Real Universe &amp; Lab Anchor</strong>
+                <div class="math-prose" style="margin-top:5px;font-size:0.86rem;line-height:1.5;">${escHtml(sec.universe_anchor || "")}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card${wmClass}">
+          ${wmHtml}
+          <div class="wm-inner">
+            <h3 class="sec-label">4. First-Principles Derivation</h3>
+            <ol class="deriv-list math-prose">${derivHtml}</ol>
+          </div>
+        </div>
+
+        <div class="card${wmClass}">
+          ${wmHtml}
+          <div class="wm-inner">
+            <h3 class="sec-label">
+              <span>6. Worked Example · Ruled Scratch Paper</span>
+              ${we.answer_value !== undefined && we.answer_value !== null ? `<span class="pill emerald">Python Verified: ${escHtml(Number(we.answer_value).toExponential(4))} ${escHtml(we.answer_units || "")}</span>` : ""}
+            </h3>
+            <p class="math-prose" style="margin:0 0 8px;font-size:0.93rem;line-height:1.5;">${escHtml(we.prompt || "")}</p>
+            ${weScratchHtml}
+            ${we.solution_python ? `
+              <details style="margin-top:10px;">
+                <summary style="cursor:pointer;font-size:0.8rem;color:var(--sky);">View Isolated Python Verification Script</summary>
+                <pre class="py-box">${escHtml(we.solution_python)}</pre>
+              </details>` : ""}
+          </div>
+        </div>
+
+        <div class="card${wmClass}">
+          ${wmHtml}
+          <div class="wm-inner">
+            <h3 class="sec-label">
+              <span>7. Practice Problem Lab</span>
+              <span class="pill">${(les.problems || []).length} Verified Problems</span>
+            </h3>
+            ${probsHtml || `<div class="muted">No practice problems attached.</div>`}
+          </div>
+        </div>
+      `;
+
+      reader.querySelectorAll(".eqn-katex[data-lhs]").forEach(el => {
+        const ltx = exprToPrettyLatex(el.getAttribute("data-lhs"), el.getAttribute("data-rhs"));
+        renderLatexInto(el, ltx, true);
+      });
+      hydrateScratchMath(reader);
+      reader.querySelectorAll(".math-prose").forEach(el => renderInlineMath(el));
+    }
+
+    window.toggleEl = function (id) {
+      const el = document.getElementById(id);
+      if (el) el.style.display = el.style.display === "none" ? "block" : "none";
+    };
+
+    window.revealProblemSolution = async function (probId) {
+      const wrap = document.getElementById(`solWrap_${probId}`);
+      if (!wrap) return;
+      const opening = wrap.style.display === "none";
+      wrap.style.display = opening ? "block" : "none";
+      if (opening && activeLesson) {
+        const pyWrap = document.getElementById(`pyBoxWrap_${probId}`);
+        if (pyWrap && !pyWrap.innerHTML.trim()) {
+          const r = await fetch(`/api/textbook/lesson/${encodeURIComponent(activeLesson.id)}?include_solutions=1`);
+          if (r.ok) {
+            const full = await r.json();
+            const match = (full.problems || []).find(p => p.id === probId);
+            if (match && match.solution_python) {
+              pyWrap.innerHTML = `<pre class="py-box">${escHtml(match.solution_python)}</pre>`;
+            }
+          }
+        }
+        hydrateScratchMath(wrap);
+      }
+    };
+
+    window.checkProblem = async function (probId) {
+      const ansEl = document.getElementById(`ans_${probId}`);
+      const unitEl = document.getElementById(`unit_${probId}`);
+      const fbEl = document.getElementById(`fb_${probId}`);
+      const ans = ansEl ? ansEl.value.trim() : "";
+      const unit = unitEl ? unitEl.value.trim() : "";
+      if (!ans) {
+        if (fbEl) fbEl.innerHTML = `<div class="feedback-box err">Enter an answer before checking.</div>`;
+        return;
+      }
+      const res = await fetch("/api/textbook/problem/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ problem_id: probId, student_answer: ans, student_units: unit }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        if (fbEl) fbEl.innerHTML = `<div class="feedback-box err">${escHtml(data.error || "Check failed")}</div>`;
+        return;
+      }
+      const cls = data.correct ? "ok" : "err";
+      const errTxt = data.rel_error_pct !== null && data.rel_error_pct !== undefined ? ` (rel error: ${data.rel_error_pct}%)` : "";
+      if (fbEl) {
+        fbEl.innerHTML = `
+          <div class="feedback-box ${cls}">
+            <strong>${escHtml(data.feedback)}${escHtml(errTxt)}</strong>
+            <div style="margin-top:4px;color:#e2e8f0;">${escHtml(data.explanation || "")}</div>
+          </div>`;
+      }
+      const wrap = document.getElementById(`solWrap_${probId}`);
+      const pyWrap = document.getElementById(`pyBoxWrap_${probId}`);
+      if (pyWrap && data.solution_python) {
+        pyWrap.innerHTML = `<pre class="py-box">${escHtml(data.solution_python)}</pre>`;
+      }
+      if (data.correct && wrap) {
+        wrap.style.display = "block";
+        hydrateScratchMath(wrap);
+      }
+      if (data.correct) {
+        const catRes = await fetch("/api/textbook/catalog");
+        if (catRes.ok) {
+          catalogData = await catRes.json();
+          renderMastery(catalogData);
+          if (activeLesson) {
+            const card = document.getElementById(`probCard_${probId}`);
+            if (card) card.classList.add("solved");
+          }
+          renderSyllabus(catalogData);
+        }
+      }
+    };
+
+    // Ask Tutor Lawrence (isolated from Shaman Journal)
+    async function sendTutorMessage(text) {
+      const clean = String(text || "").trim();
+      if (!clean) return;
+      const log = document.getElementById("tutorLog");
+      const userDiv = document.createElement("div");
+      userDiv.className = "msg user";
+      userDiv.textContent = clean;
+      log.appendChild(userDiv);
+
+      const botDiv = document.createElement("div");
+      botDiv.className = "msg bot";
+      botDiv.textContent = "Thinking...";
+      log.appendChild(botDiv);
+      log.scrollTop = log.scrollHeight;
+
+      tutorHistory.push({ role: "user", content: clean });
+      try {
+        const res = await fetch("/api/chat/stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            lawrence_mode: true,
+            journal_mode: false,
+            lesson_id: activeLesson ? activeLesson.id : "",
+            messages: tutorHistory.slice(-6),
+          }),
+        });
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = "";
+        let full = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const lines = buf.split("\n");
+          buf = lines.pop() || "";
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            try {
+              const j = JSON.parse(line);
+              const piece = (j.message && j.message.content) || "";
+              if (piece) {
+                full += piece;
+                botDiv.textContent = full;
+              } else if (j.error) {
+                botDiv.textContent = `Tutor note: ${j.error}`;
+              }
+            } catch (_) { }
+          }
+          log.scrollTop = log.scrollHeight;
+        }
+        renderInlineMath(botDiv);
+        if (full) tutorHistory.push({ role: "assistant", content: full });
+      } catch (err) {
+        botDiv.textContent = `Connection error: ${err.message}`;
+      }
+    }
+
+    window.sendTutorPreset = function (txt) {
+      sendTutorMessage(txt);
+    };
+
+    document.getElementById("tutorSendBtn").addEventListener("click", () => {
+      const inp = document.getElementById("tutorInput");
+      const v = inp.value;
+      inp.value = "";
+      sendTutorMessage(v);
+    });
+
+    document.getElementById("tutorInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        document.getElementById("tutorSendBtn").click();
+      }
+    });
+
+    document.getElementById("toggleTutorBtn").addEventListener("click", () => {
+      document.getElementById("shellGrid").classList.toggle("tutor-collapsed");
+    });
+
+    document.getElementById("syncBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("syncBtn");
+      btn.textContent = "Syncing...";
+      btn.disabled = true;
+      try {
+        await fetch("/api/textbook/seed", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ force: false, sync_discoveries: true, universal: true }),
+        });
+        await loadCatalog(activeLesson && activeLesson.id);
+      } finally {
+        btn.textContent = "Sync Lab";
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("syncMathbotBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("syncMathbotBtn");
+      const orig = btn.textContent;
+      btn.textContent = "Importing MathBot...";
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/textbook/sync-mathbot", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ max_new: 1 }),
+        });
+        const data = await res.json();
+        const firstPub = ((data.mathbot && data.mathbot.results) || []).find(r => r.published && r.lesson_id);
+        await loadCatalog(firstPub ? firstPub.lesson_id : (activeLesson && activeLesson.id));
+      } finally {
+        btn.textContent = orig;
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("expandUniversalBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("expandUniversalBtn");
+      const orig = btn.textContent;
+      btn.textContent = "Authoring Universal Chapters...";
+      btn.disabled = true;
+      try {
+        await fetch("/api/textbook/expand", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ force: false, author_new: 1 }),
+        });
+        await loadCatalog(activeLesson && activeLesson.id);
+      } finally {
+        btn.textContent = orig;
+        btn.disabled = false;
+      }
+    });
+
+    // Generate Lesson Modal
+    const modal = document.getElementById("genModal");
+    document.getElementById("openGenModalBtn").addEventListener("click", () => {
+      document.getElementById("genStatus").textContent = "";
+      modal.classList.add("open");
+    });
+    document.getElementById("closeGenModalBtn").addEventListener("click", () => modal.classList.remove("open"));
+    document.getElementById("cancelGenBtn").addEventListener("click", () => modal.classList.remove("open"));
+    document.getElementById("submitGenBtn").addEventListener("click", async () => {
+      const topic = document.getElementById("genTopic").value.trim();
+      const level = document.getElementById("genLevel").value;
+      const part_num = Number(document.getElementById("genPart").value || 5);
+      const use_llm_critic = document.getElementById("genBlindCritic").checked;
+      const stEl = document.getElementById("genStatus");
+      if (!topic) {
+        stEl.textContent = "Enter a topic first.";
+        return;
+      }
+      stEl.textContent = "Compiling via Gate-1 SymPy/Python + Gate-2 Critic (up to 3 retries)...";
+      const btn = document.getElementById("submitGenBtn");
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/textbook/lesson/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ topic, level, part_num, use_llm_critic }),
+        });
+        const data = await res.json();
+        const r = data.result || {};
+        if (r.published && r.lesson_id) {
+          modal.classList.remove("open");
+          await loadCatalog(r.lesson_id);
+        } else {
+          stEl.textContent = `Rejected (${r.attempts || 0} attempts, Critic ${r.critic_score || 0}/100): ${(r.errors || []).join("; ")}`;
+        }
+      } catch (err) {
+        stEl.textContent = `Error: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    if (document.getElementById("hubFilter")) {
+      document.getElementById("hubFilter").addEventListener("change", () => {
+        if (catalogData) renderSyllabus(catalogData);
+      });
+    }
+    document.getElementById("uniqueOnlyFilter").addEventListener("change", () => {
+      if (catalogData) renderSyllabus(catalogData);
+    });
+    document.getElementById("uniqueCountPill").style.cursor = "pointer";
+    document.getElementById("uniqueCountPill").addEventListener("click", () => {
+      const cb = document.getElementById("uniqueOnlyFilter");
+      if (cb) {
+        cb.checked = !cb.checked;
+        if (catalogData) renderSyllabus(catalogData);
+      }
+    });
+
+    loadCatalog();
+  </script>
+</body>
+
+</html>

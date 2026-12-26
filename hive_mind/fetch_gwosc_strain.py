@@ -12,14 +12,43 @@ import h5py
 import requests
 
 STRAIN_DIR = Path(__file__).resolve().parent / "memory" / "gwosc_strain"
-TARGET_EVENTS = ["GW150914", "GW170817", "GW190521"]
+TARGET_EVENTS = [
+    # Flagship high-SNR & landmark black hole mergers across O1-O4 (GWTC-1 through GWTC-5)
+    "GW150914",
+    "GW151226",
+    "GW170104",
+    "GW170608",
+    "GW170809",
+    "GW170814",
+    "GW170817",
+    "GW170823",
+    "GW190412",
+    "GW190519_153544",
+    "GW190521",
+    "GW190602_175927",
+    "GW190706_222641",
+    "GW190814",
+    "GW190915_235702",
+    "GW191109_010717",
+    "GW200129_065458",
+    "GW200224_222234",
+    "GW200311_115853",
+    "GW230529_181500",
+    "GW230814_230901",
+    "GW250114_082203",
+]
 
 
 def _pick_32s_4khz_url(urls: List[str]) -> str | None:
-    """Prefer 32-second 4096 Hz HDF5 strain files (small, fast, standard)."""
+    """Prefer 32-second 4096 Hz HDF5 strain files (`-32.hdf5` / `32SEC`, ~1 MB each)."""
     hdf5_urls = [u for u in urls if u.endswith(".hdf5") or ".hdf5?" in u]
     for u in hdf5_urls:
-        if "4KHZ" in u.upper() and "32SEC" in u.upper():
+        up = u.upper()
+        if "4KHZ" in up and ("-32.HDF5" in up or "32SEC" in up):
+            return u
+    for u in hdf5_urls:
+        up = u.upper()
+        if "-32.HDF5" in up or "32SEC" in up:
             return u
     for u in hdf5_urls:
         if "4KHZ" in u.upper():
@@ -29,9 +58,28 @@ def _pick_32s_4khz_url(urls: List[str]) -> str | None:
 
 def fetch_strain_catalog() -> Dict[str, Any]:
     STRAIN_DIR.mkdir(parents=True, exist_ok=True)
-    manifest: Dict[str, Any] = {"events": {}}
+    manifest_path = STRAIN_DIR / "manifest.json"
+    existing_events: Dict[str, Any] = {}
+    if manifest_path.is_file():
+        try:
+            existing_events = json.loads(manifest_path.read_text(encoding="utf-8")).get("events", {})
+        except Exception:
+            existing_events = {}
+    # Keep only events that have BOTH H1 and L1 valid files
+    manifest: Dict[str, Any] = {
+        "events": {
+            k: v for k, v in existing_events.items()
+            if {"H1", "L1"}.issubset(v.get("detectors", {}).keys())
+            and all(Path(v["detectors"][d]["file"]).is_file() for d in ("H1", "L1"))
+        }
+    }
 
     for event_name in TARGET_EVENTS:
+        short_name = event_name.split("_")[0]
+        if event_name in manifest["events"] or short_name in manifest["events"]:
+            ev_key = event_name if event_name in manifest["events"] else short_name
+            print(f"[GWOSC] Already cached: {ev_key} (H1+L1)")
+            continue
         try:
             gps = float(gwosc.datasets.event_gps(event_name))
         except Exception as exc:
@@ -58,11 +106,11 @@ def fetch_strain_catalog() -> Dict[str, Any]:
             if not out_path.exists() or out_path.stat().st_size < 1024:
                 head = requests.head(url, allow_redirects=True, timeout=15)
                 size_bytes = int(head.headers.get("Content-Length", "0") or 0)
-                if size_bytes > 25 * 1024 * 1024:
+                if size_bytes > 50 * 1024 * 1024:
                     print(f"[GWOSC] Skipping {event_name} {det}: file too large ({size_bytes // (1024*1024)} MB)")
                     continue
                 print(f"[GWOSC] Downloading {event_name} {det} ({size_bytes // 1024} KB) -> {out_path.name}")
-                resp = requests.get(url, timeout=60)
+                resp = requests.get(url, timeout=90)
                 resp.raise_for_status()
                 out_path.write_bytes(resp.content)
 
@@ -79,7 +127,7 @@ def fetch_strain_catalog() -> Dict[str, Any]:
                 "n_samples": n_samples,
             }
 
-        if event_entry["detectors"]:
+        if {"H1", "L1"}.issubset(event_entry["detectors"].keys()):
             manifest["events"][event_name] = event_entry
 
     manifest_path = STRAIN_DIR / "manifest.json"

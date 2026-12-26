@@ -14,17 +14,20 @@ DB_FILE = BASE_DIR / "memory" / "science.db"
 OUT_DIR = BASE_DIR / "memory" / "training"
 
 WRITER_SYSTEM = (
-    "You are a computational physics & astrophysics verification agent. "
-    "Given an arXiv paper or research angle, output ONLY a valid JSON object with \"experiment_code\" FIRST, "
-    'followed by "title", "domain", "insight", "hypothesis", "mini_experiment", "open_question". '
+    "You are a Math-First computational physics & astrophysics verification agent. "
+    "Math is the foundation: define every variable with units, derive the governing equations and analytical bound FIRST, "
+    "then translate those exact equations into Python so the code follows directly from the math, and explain last. "
+    "Given an arXiv paper or research angle, output ONLY a valid JSON object with \"math_derivation\" FIRST, "
+    'followed by "experiment_code", "title", "domain", "insight", "hypothesis", "mini_experiment", "open_question". '
     "The experiment_code must be self-contained Python (numpy/scipy/sympy/math/h5py) that executes cleanly "
     "and prints quantitative verification results plus PASS or FAIL."
 )
 
 CRITIC_SYSTEM = (
-    "You are a strict computational physics Critic. Audit the draft, Python code, and measured output. "
-    "Start with 'VERDICT: VALID' if math, units, and code are physically sound within the stated regime, "
-    "or 'VERDICT: FATAL_ERROR' if there is an actual formula/unit/code error or trivial stub."
+    "You are a strict Math-First & Scientific Method Critic. Audit the equations, variable definitions, units, "
+    "falsification controls (negative/null/limiting-case checks), and Python code FIRST. "
+    "Start with 'VERDICT: VALID' only if math, units, variables, code, AND the Scientific Method checklist are sound within the stated regime, "
+    "or 'VERDICT: FATAL_ERROR' if there is any formula, unit, variable, code, or missing-control/Scientific-Method error."
 )
 
 JUDGE_SYSTEM = (
@@ -68,16 +71,17 @@ def _format_user_prompt(row: Dict[str, Any]) -> str:
 
 
 def _format_writer_json(row: Dict[str, Any]) -> str:
-    # Put experiment_code first to match ScienceBot's inference schema
-    obj = {
-        "experiment_code": row.get("experiment_code") or "",
-        "title": row.get("title") or "",
-        "domain": row.get("domain") or "",
-        "insight": row.get("insight") or "",
-        "hypothesis": row.get("hypothesis") or "",
-        "mini_experiment": row.get("mini_experiment") or "",
-        "open_question": row.get("open_question") or "",
-    }
+    # Math-First schema: math_derivation (when present) -> experiment_code -> explanation fields
+    obj: Dict[str, Any] = {}
+    if row.get("math_derivation"):
+        obj["math_derivation"] = row["math_derivation"]
+    obj["experiment_code"] = row.get("experiment_code") or ""
+    obj["title"] = row.get("title") or ""
+    obj["domain"] = row.get("domain") or ""
+    obj["insight"] = row.get("insight") or ""
+    obj["hypothesis"] = row.get("hypothesis") or ""
+    obj["mini_experiment"] = row.get("mini_experiment") or ""
+    obj["open_question"] = row.get("open_question") or ""
     return json.dumps(obj, ensure_ascii=False)
 
 
@@ -226,21 +230,30 @@ def export_datasets() -> Dict[str, Any]:
             f.write(n_line + "\n")
             critic_count += 1
 
-        # Merge captured Self-Repair trajectories
-        repair_path = OUT_DIR / "self_repair_sft.jsonl"
-        if repair_path.exists():
-            for line in repair_path.read_text(encoding="utf-8", errors="ignore").splitlines():
-                if not line.strip():
-                    continue
-                total_chars += len(line)
-                f.write(line.strip() + "\n")
-                repair_count += 1
+        # Merge captured Self-Repair trajectories + v8 Math-First/Field-Data + v9 Scientific Method Workup SFT
+        for extra_name in ("self_repair_sft.jsonl", "v8_lab_sft.jsonl", "v9_lab_sft.jsonl", "v9_repair_sft.jsonl"):
+            extra_path = OUT_DIR / extra_name
+            if extra_path.exists():
+                for line in extra_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if not line.strip():
+                        continue
+                    try:
+                        obj = json.loads(line)
+                        if "messages" in obj:
+                            clean_line = json.dumps({"messages": obj["messages"]}, ensure_ascii=False)
+                            total_chars += len(clean_line)
+                            f.write(clean_line + "\n")
+                            repair_count += 1
+                    except Exception:
+                        pass
 
     # DPO preference pairs: prioritize sciencebot-4b v2 mistakes, then stock 4B mistakes, then domain rejections
     dpo_count = 0
     seen_dpo_prompts = set()
     with dpo_path.open("w", encoding="utf-8") as f:
         for onpolicy_path in (
+            OUT_DIR / "v9_lab_dpo.jsonl",
+            OUT_DIR / "v8_lab_dpo.jsonl",
             OUT_DIR / "onpolicy_dpo_pairs_v3.jsonl",
             OUT_DIR / "onpolicy_dpo_pairs_4b_runpod.jsonl",
             OUT_DIR / "onpolicy_dpo_pairs_v2.jsonl",

@@ -1,0 +1,103 @@
+services:
+  mathwhiz-host:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.host
+    image: mathwhiz-host:latest
+    container_name: mathwhiz-host
+    ports:
+      - "8765:8765"
+    env_file:
+      - .env
+    environment:
+      - MATH_WHIZ_WORKERS=${MATH_WHIZ_WORKERS:-2}
+      - MATH_WHIZ_PAUSED=${MATH_WHIZ_PAUSED:-0}
+      - MATH_WHIZ_AUTO_PVP_STAGE=${MATH_WHIZ_AUTO_PVP_STAGE:-1}
+      - MATH_WHIZ_PVP_STAGE_INTERVAL_SEC=${MATH_WHIZ_PVP_STAGE_INTERVAL_SEC:-900}
+      - MATH_WHIZ_LLM_URL=${DOCKER_HOST_LLM_URL:-http://host.docker.internal:11434/v1}
+      - MATH_WHIZ_PROVER_URL=${DOCKER_HOST_PROVER_URL:-http://host.docker.internal:11434/v1}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - host_data:/app/data
+      - host_checkpoints:/app/checkpoints
+      - host_lean_ws:/app/lean_workspace
+    restart: unless-stopped
+
+  challenger-bot:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.challenger
+    image: mathwhiz-challenger:latest
+    container_name: mathwhiz-challenger
+    ports:
+      - "8790:8790"
+    environment:
+      - PVP_ARENA_URL=http://mathwhiz-host:8765
+      - CHALLENGER_BRAIN_DIR=/app/brain
+      - CHALLENGER_BRAIN_LOCK=${CHALLENGER_BRAIN_LOCK:-0}
+      - CHALLENGER_DEV_RELOAD=${CHALLENGER_DEV_RELOAD:-1}
+      - MATH_WHIZ_LLM_URL=http://host.docker.internal:11434/v1
+      - MATH_WHIZ_LLM_MODEL=${CHALLENGER_LLM_MODEL:-qwen2.5:3b}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # Dev mode: edit ./challenger_bot/bot or ./challenger_bot/ui on host and hot-reload immediately.
+      # Persistent brain volume is completely isolated from image updates and from mathwhiz-host.
+      - ./challenger_bot/bot:/app/bot
+      - ./challenger_bot/ui:/app/ui
+      - ./challenger_bot/tests:/app/tests
+      - ./challenger_bot/AI_BUILDER_GUIDE.md:/app/AI_BUILDER_GUIDE.md:ro
+      - challenger_brain:/app/brain
+    depends_on:
+      - mathwhiz-host
+    restart: unless-stopped
+
+  mathwhiz-rookie:
+    image: mathwhiz-host:latest
+    container_name: mathwhiz-rookie
+    cpus: "1.0"
+    ports:
+      - "8770:8765"
+    environment:
+      - MATH_WHIZ_WORKERS=1
+      - MATH_WHIZ_FINETUNE_THREADS=1
+      - MATH_WHIZ_LEAN_LSP_POOL=1
+      - OMP_NUM_THREADS=1
+      - MKL_NUM_THREADS=1
+      - TORCH_NUM_THREADS=1
+      - MATH_WHIZ_PAUSED=${ROOKIE_PAUSED:-0}
+      - MATH_WHIZ_ROOKIE_MODE=1
+      - MATH_WHIZ_PVP_OPPONENT_URL=http://mathwhiz-host:8765
+      - MATH_WHIZ_PVP_BOT_ID=rookie-1c
+      - MATH_WHIZ_PVP_BOT_NAME=Rookie Math Whiz (1-CPU From Scratch)
+      - MATH_WHIZ_PVP_POLL_SEC=${ROOKIE_PVP_POLL_SEC:-240}
+      - MATH_WHIZ_LLM_URL=${ROOKIE_LLM_URL:-}
+      - MATH_WHIZ_LLM_MODEL=${ROOKIE_LLM_MODEL:-}
+      - MATH_WHIZ_LLM_KEY=${ROOKIE_LLM_KEY:-}
+      - MATH_WHIZ_PROVER_URL=${ROOKIE_PROVER_URL:-${ROOKIE_LLM_URL:-}}
+      - MATH_WHIZ_PROVER_MODEL=${ROOKIE_PROVER_MODEL:-${ROOKIE_LLM_MODEL:-}}
+      - MATH_WHIZ_PROVER_KEY=${ROOKIE_PROVER_KEY:-${ROOKIE_LLM_KEY:-}}
+      - MATH_WHIZ_RESEARCHER_URL=${ROOKIE_RESEARCHER_URL:-${ROOKIE_LLM_URL:-}}
+      - MATH_WHIZ_RESEARCHER_MODEL=${ROOKIE_RESEARCHER_MODEL:-${ROOKIE_LLM_MODEL:-}}
+      - MATH_WHIZ_LLM_MIN_INTERVAL_SEC=${ROOKIE_LLM_MIN_INTERVAL_SEC:-120}
+      - MATH_WHIZ_LLM_DAILY_CAP=${ROOKIE_LLM_DAILY_CAP:-45}
+      - MATH_WHIZ_PROVER_TIMEOUT_S=${ROOKIE_PROVER_TIMEOUT_S:-45}
+      - OPENAI_API_KEY=${ROOKIE_LLM_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - rookie_data:/app/data
+      - rookie_checkpoints:/app/checkpoints
+      - host_lean_ws:/app/lean_workspace:ro
+    depends_on:
+      - mathwhiz-host
+    restart: unless-stopped
+
+volumes:
+  host_data:
+  host_checkpoints:
+  host_lean_ws:
+  rookie_data:
+  rookie_checkpoints:
+  challenger_brain:
