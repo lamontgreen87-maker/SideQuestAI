@@ -415,16 +415,20 @@ async def blackhole_v100_dashboard():
 @app.get("/api/bh-lab/status")
 async def bh_lab_status():
     import blackhole_v100_platform as bh
+    import horizon_scientist as hs
     loop = asyncio.get_event_loop()
     def _load():
         bh.seed_24x7_mission_queue()
-        return bh.get_platform_status_and_atlas()
+        out = bh.get_platform_status_and_atlas()
+        out["horizon"] = hs.get_horizon_status()
+        return out
     return await loop.run_in_executor(None, _load)
 
 
 @app.post("/api/bh-lab/step")
 async def bh_lab_step(request: Request):
     import blackhole_v100_platform as bh
+    import horizon_scientist as hs
     try:
         body = await request.json()
     except Exception:
@@ -434,8 +438,55 @@ async def bh_lab_step(request: Request):
     def _run():
         bh.seed_24x7_mission_queue()
         res = bh.run_next_sweep_batch(max_jobs=max_jobs, prefer_device="auto", round_robin=True)
-        return {"ok": True, "results": res, "status": bh.get_platform_status_and_atlas()}
+        out = bh.get_platform_status_and_atlas()
+        out["horizon"] = hs.get_horizon_status()
+        return {"ok": True, "results": res, "status": out}
     return await loop.run_in_executor(None, _run)
+
+
+@app.post("/api/bh-lab/horizon/step")
+async def bh_lab_horizon_step(request: Request):
+    import blackhole_v100_platform as bh
+    import horizon_scientist as hs
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    target = (body or {}).get("target_label") or None
+    max_prop = (body or {}).get("max_proposals")
+    auto_report = bool((body or {}).get("auto_report", True))
+    loop = asyncio.get_event_loop()
+    def _run():
+        res = hs.run_neural_discovery_cycle(
+            target_label=str(target) if target else None,
+            max_proposals=int(max_prop) if max_prop else None,
+        )
+        rep = hs.report_discoveries_to_lawrence() if auto_report else None
+        out = bh.get_platform_status_and_atlas()
+        out["horizon"] = hs.get_horizon_status()
+        return {"ok": True, "cycle": res, "lawrence_report": rep, "status": out}
+    return await loop.run_in_executor(None, _run)
+
+
+@app.post("/api/bh-lab/horizon/report")
+async def bh_lab_horizon_report():
+    import horizon_scientist as hs
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, hs.report_discoveries_to_lawrence)
+
+
+@app.post("/api/bh-lab/horizon/ask")
+async def bh_lab_horizon_ask(request: Request):
+    import horizon_scientist as hs
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    q = str((body or {}).get("question") or "").strip()
+    as_dir = bool((body or {}).get("as_directive", False))
+    use_llm = bool((body or {}).get("use_llm", True))
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, lambda: hs.ask_horizon_bot(q, as_directive=as_dir, use_llm=use_llm))
 
 
 @app.get("/chat")

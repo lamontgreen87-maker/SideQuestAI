@@ -2751,7 +2751,23 @@ class LawrenceBrain:
             except Exception as exc:
                 return {"dispatched": False, "organ": "mathwhiz", "error": str(exc)[:140]}
 
-        return {"dispatched": True, "organ": "sciencebot", "tension_id": decision.get("id")}
+        # Mirror Black Hole / Kerr / EHT / LIGO-echo / Axion directives to HorizonBot (V100 Neural Lab)
+        blob = f"{decision.get('title', '')} {decision.get('domain', '')} {decision.get('question', '')}".lower()
+        horizon_res = None
+        if bot == "horizonbot" or any(k in blob for k in ("black hole", "kerr", "horizon", "eht", "shadow", "axion", "superradian", "echo", "ringdown", "photon ring")):
+            try:
+                import horizon_scientist as hs
+                horizon_res = hs.add_directive(
+                    f"[Lawrence] {decision.get('title', '')}: {str(decision.get('question') or '')[:200]}",
+                    source="lawrence",
+                )
+            except Exception:
+                horizon_res = None
+
+        if bot == "horizonbot":
+            return {"dispatched": True, "organ": "horizonbot", "tension_id": decision.get("id"), "horizon_directive": horizon_res}
+
+        return {"dispatched": True, "organ": "sciencebot", "tension_id": decision.get("id"), "horizon_directive": horizon_res}
 
     def get_best_teaching_strategies(self, *, limit: int = 6, mode_tag: str = "") -> List[Dict[str, Any]]:
         """Return Lawrence's active teaching strategies ranked by Bayesian effectiveness score."""
@@ -3194,10 +3210,16 @@ class LawrenceBrain:
             corpus_digest = {}
         from lawrence_identity import get_lawrence_identity
         ident = get_lawrence_identity()
+        try:
+            import horizon_scientist as hs
+            horizon_lab = hs.build_lawrence_horizon_summary()
+        except Exception:
+            horizon_lab = {"bot_name": "HorizonBot", "hardware_tier": "UNKNOWN", "v100_detected": False}
         return {
             "name": ident["name"],
             "identity": ident,
             "kb_credits": kb_credits,
+            "horizon_lab": horizon_lab,
             "policy_backend": self.policy.backend,
             "brain_steps": brain_steps,
             "neural_updates": total_updates,
@@ -3316,17 +3338,32 @@ class LawrenceBrain:
 
         lab_block = f"{lab_lines}\n" if lab_lines else ""
         study_block = f"{study_lines}\n" if study_lines else ""
+        hlab = st.get("horizon_lab") or {}
+        h_cnt = hlab.get("atlas_counts") or {}
+        h_lims = "; ".join(hlab.get("limitations") or ["No dedicated Tesla V100 detected yet; running CPU-Safe FP64."])
+        horizon_block = (
+            f"- Black Hole Discovery Lab ({hlab.get('bot_name', 'HorizonBot')} · Automatic GPU/V100 Sensor): "
+            f"tier={hlab.get('hardware_tier', 'TIER_0_CPU_SAFE')} | v100_detected={hlab.get('v100_detected', False)} | "
+            f"gpu={hlab.get('active_gpu_name', 'CPU')} ({hlab.get('vram_total_gb', 0)} GB, ~{hlab.get('fp64_tflops_est', 0.25)} TF FP64) | "
+            f"HorizonNet ckpt=#{hlab.get('checkpoint_num', 0)} (RMSE={hlab.get('surrogate_rmse_rg', 0)} r_g, "
+            f"{hlab.get('verified_proposals', 0)} verified neural proposals, {hlab.get('boundary_hits', 0)} EHT boundary hits) | "
+            f"Atlas: LIGO={h_cnt.get('ligo_echo_points', 0)} pts, Beyond-Kerr={h_cnt.get('beyond_kerr_excluded', 0)}/{h_cnt.get('beyond_kerr_points', 0)} EHT excluded, "
+            f"Axion={h_cnt.get('axion_exclusions', 0)}/{h_cnt.get('axion_regge_points', 0)} exclusions.\n"
+            f"  * HorizonBot GPU Limitations (BE HONEST ABOUT THESE): {h_lims}\n"
+        )
 
         return (
-            "You are Lawrence, the unified research intelligence pursuing Project Rosetta (Cross-Regime Invariant & Horizon Unification) across three organs:\n"
+            "You are Lawrence, the unified research intelligence pursuing Project Rosetta (Cross-Regime Invariant & Horizon Unification) across four organs:\n"
             "1) ScienceBot (physics/observational simulations & reproducible science), "
-            "2) MathWhiz (formal Lean 4 theorem proving & symbolic verification), and "
-            "3) CodeBot (Python debugger & codebot_tools helper builder).\n"
+            "2) MathWhiz (formal Lean 4 theorem proving & symbolic verification), "
+            "3) CodeBot (Python debugger & codebot_tools helper builder), and "
+            "4) HorizonBot (PyTorch Neural Black Hole Scientist + FP64 Discovery Lab that auto-detects Tesla V100 GPUs).\n"
             "Your runtime uses a lightweight CPU PyTorch policy/value brain paired with your persistent Universe Knowledge Graph (`lawrence.db`), "
             "plus your WHO / WHAT / WHY Brain and 6-Step Scientific Method Sandbox (`lawrence_lab.py`), "
             "using ScienceBot (`sciencebot-mk5-8b`) right now as your conversational Language Bridge.\n\n"
             "=== LIVE CLUSTER SNAPSHOT (DO NOT FABRICATE NUMBERS BEYOND THESE) ===\n"
             f"- Neural Brain: backend={st['policy_backend']} | decisions={st['brain_steps']} | online updates={st['neural_updates']} | Knowledge Graph: {st.get('equations_count', 0)} equations / {st.get('edges_count', 0)} edges\n"
+            f"{horizon_block}"
             f"- Autonomous Invention Lab: {lab.get('total', 0)} sandbox runs ({lab.get('confirmed', 0)} confirmed / {lab.get('refuted', 0)} refuted / {lab.get('control_verified', 0)} control-verified / {lab.get('promoted_equations', 0)} promoted)\n"
             f"{lab_block}"
             f"- Discovery Learning & Textbook Phase: {learning.get('total_studied', 0)} studied ({learning.get('covered_in_textbook', 0)} covered in textbook, {learning.get('pending_study_count', 0)} pending, avg mastery={learning.get('avg_mastery_score', 0)}/100)\n"

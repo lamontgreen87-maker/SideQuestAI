@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>24/7 V100 FP64 Black Hole Discovery Platform · SideQuestAI</title>
+  <title>HorizonBot · 24/7 V100 FP64 Black Hole Discovery Lab · SideQuestAI</title>
   <style>
     :root {
       --bg: #070b14;
       --surface: #111827;
+      --surface2: #0d1526;
       --border: #1e293b;
       --text: #f8fafc;
       --muted: #94a3b8;
@@ -19,18 +20,25 @@
     }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--text); padding: 16px; }
-    .wrap { max-width: 1320px; margin: 0 auto; }
+    .wrap { max-width: 1340px; margin: 0 auto; }
     .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
     h1 { margin: 0; font-size: 1.35rem; color: var(--gold); }
     .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; border: 1px solid rgba(56,189,248,0.4); background: rgba(56,189,248,0.12); color: #7dd3fc; }
+    .pill-v100 { border-color: rgba(52,211,153,0.6); background: rgba(52,211,153,0.16); color: #6ee7b7; }
+    .pill-warn { border-color: rgba(251,191,36,0.55); background: rgba(251,191,36,0.14); color: #fde68a; }
     .btn { padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(251,191,36,0.5); background: rgba(251,191,36,0.16); color: #fde68a; font-weight: 700; cursor: pointer; font-size: 0.82rem; }
     .btn:hover { background: rgba(251,191,36,0.28); }
+    .btn-purple { border-color: rgba(192,132,252,0.55); background: rgba(192,132,252,0.18); color: #e9d5ff; }
+    .btn-purple:hover { background: rgba(192,132,252,0.3); }
+    .btn-cyan { border-color: rgba(56,189,248,0.55); background: rgba(56,189,248,0.16); color: #bae6fd; }
+    .btn-cyan:hover { background: rgba(56,189,248,0.28); }
     .btn:disabled { opacity: 0.5; cursor: wait; }
     .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 10px; margin-bottom: 14px; }
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
     .stat-lbl { font-size: 0.74rem; color: var(--muted); }
-    .stat-val { font-size: 1.25rem; font-weight: 800; margin-top: 2px; }
+    .stat-val { font-size: 1.2rem; font-weight: 800; margin-top: 2px; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(390px, 1fr)); gap: 14px; margin-bottom: 14px; }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 14px; margin-bottom: 14px; }
     .panel h2 { margin: 0 0 4px 0; font-size: 0.98rem; color: var(--accent); }
     .sub { font-size: 0.76rem; color: var(--muted); margin-bottom: 10px; }
     canvas { width: 100%; height: 260px; background: #020617; border-radius: 8px; border: 1px solid #1e293b; display: block; }
@@ -38,28 +46,63 @@
     table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
     th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #1e293b; }
     th { color: var(--muted); }
+    .lim-list { margin: 6px 0 0 0; padding-left: 18px; font-size: 0.78rem; color: #cbd5e1; line-height: 1.45; }
+    .lim-list li { margin-bottom: 4px; }
+    .ask-row { display: flex; gap: 8px; margin-top: 8px; }
+    .ask-input { flex: 1; background: #020617; border: 1px solid #334155; color: #f8fafc; border-radius: 8px; padding: 8px 10px; font-size: 0.84rem; }
+    .reply-box { margin-top: 10px; background: #020617; border: 1px solid #1e293b; border-radius: 8px; padding: 10px 12px; font-size: 0.8rem; line-height: 1.5; white-space: pre-wrap; color: #e2e8f0; max-height: 220px; overflow-y: auto; }
   </style>
 </head>
 <body>
 <div class="wrap">
   <div class="header">
     <div>
-      <h1>🕳️ 24/7 Tesla V100 FP64 Black Hole Discovery Platform</h1>
-      <div style="font-size:0.8rem;color:var(--muted);margin-top:3px;">Real GWOSC `.hdf5` Echo Atlas · Beyond-Kerr EHT Shadow Exclusion · Ultralight Axion Regge-Plane Scanner</div>
+      <h1>🕳️ HorizonBot · 24/7 V100 FP64 Black Hole Discovery Lab</h1>
+      <div style="font-size:0.8rem;color:var(--muted);margin-top:3px;">PyTorch Active-Discovery Scientist (`HorizonNet`) + Automatic V100 Capability Sensor · Answers Directly to Lawrence</div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-      <span id="hwPill" class="pill">Detecting FP64 Hardware...</span>
-      <button id="stepBtn" class="btn" type="button">▶ Run Next 3-Track Batch</button>
+      <span id="hwPill" class="pill">Detecting Hardware...</span>
+      <button id="nnBtn" class="btn btn-purple" type="button">🧠 Run Neural Discovery Cycle</button>
+      <button id="stepBtn" class="btn" type="button">▶ Run 3-Track Sweep</button>
+      <button id="repBtn" class="btn btn-cyan" type="button">📡 Report to Lawrence</button>
       <a href="/science" style="color:#7dd3fc;font-size:0.82rem;text-decoration:none;">← Back to ScienceBot</a>
     </div>
   </div>
 
   <div class="stats">
-    <div class="card"><div class="stat-lbl">FP64 Compute Backend</div><div id="stHw" class="stat-val" style="color:var(--gold);font-size:0.98rem;">—</div></div>
+    <div class="card"><div class="stat-lbl">Auto-Detected Hardware Tier</div><div id="stTier" class="stat-val" style="color:var(--gold);font-size:0.96rem;">—</div></div>
+    <div class="card"><div class="stat-lbl">HorizonNet PyTorch Brain</div><div id="stNn" class="stat-val" style="color:var(--purple);font-size:0.98rem;">Ckpt #0</div></div>
     <div class="card"><div class="stat-lbl">24/7 Mission Queue</div><div id="stQueue" class="stat-val" style="color:var(--green);">0 / 0</div></div>
     <div class="card"><div class="stat-lbl">Track 1 · LIGO Echo Points</div><div id="stLigo" class="stat-val" style="color:var(--accent);">0</div></div>
     <div class="card"><div class="stat-lbl">Track 2 · Beyond-Kerr EHT Excluded</div><div id="stBk" class="stat-val" style="color:var(--red);">0</div></div>
-    <div class="card"><div class="stat-lbl">Track 3 · Axion Regge Exclusions</div><div id="stAx" class="stat-val" style="color:var(--purple);">0</div></div>
+    <div class="card"><div class="stat-lbl">Track 3 · Axion Regge Exclusions</div><div id="stAx" class="stat-val" style="color:#f472b6;">0</div></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card panel" style="background:linear-gradient(135deg, rgba(17,24,39,1), rgba(30,27,75,0.45)); border-color: rgba(192,132,252,0.35);">
+      <h2 style="color:var(--purple);">🧠 HorizonBot · GPU Awareness & Automatic V100 Unlock</h2>
+      <div id="modeLine" class="sub">Probing NVIDIA CUDA / V100 hardware...</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div>
+          <div style="font-size:0.75rem;font-weight:700;color:var(--green);">✅ Active Capabilities Right Now</div>
+          <ul id="canRunList" class="lim-list"><li>Loading...</li></ul>
+        </div>
+        <div>
+          <div style="font-size:0.75rem;font-weight:700;color:var(--gold);">⚠️ Current GPU Limitations (Auto-Unlocks on V100)</div>
+          <ul id="limList" class="lim-list"><li>Loading...</li></ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="card panel" style="background:linear-gradient(135deg, rgba(17,24,39,1), rgba(14,42,71,0.45)); border-color: rgba(56,189,248,0.35);">
+      <h2>💬 Talk to HorizonBot / Send Directive from Lawrence</h2>
+      <div id="llmPolicyLine" class="sub">Small LLM Lab Director + Zero-VRAM Grounded Briefing fallback</div>
+      <div class="ask-row">
+        <input id="askInput" class="ask-input" type="text" placeholder="Ask about GPU limits, latest findings, or type 'Focus on M87* shadow boundary'..." />
+        <button id="askBtn" class="btn btn-cyan" type="button">Send</button>
+      </div>
+      <div id="replyBox" class="reply-box">Ask HorizonBot anything about its current GPU limits, neural discoveries, or queue a new directive for the lab.</div>
+    </div>
   </div>
 
   <div class="grid">
@@ -71,9 +114,9 @@
     </div>
     <div class="card panel">
       <h2>2. Beyond-Kerr EHT Shadow Exclusion Map (a* vs α₁₃)</h2>
-      <div class="sub">Double-precision photon-ring shadow width vs real EHT Sgr A* / M87* calibrated bounds</div>
+      <div class="sub">Double-precision photon-ring shadow width vs real EHT Sgr A* / M87* calibrated bounds + HorizonNet boundary zoom</div>
       <canvas id="cvBk" width="560" height="260"></canvas>
-      <div class="legend"><span>🟩 EHT Allowed (GR Kerr α₁₃=0)</span><span>🟥 Excluded by EHT Shadow Bound</span></div>
+      <div class="legend"><span>🟩 EHT Allowed (GR Kerr α₁₃=0)</span><span>🟥 Excluded by EHT Shadow Bound</span><span>🟣 HorizonNet Neural Proposals</span></div>
     </div>
     <div class="card panel">
       <h2>3. Ultralight Axion Superradiance Regge Plane</h2>
@@ -83,12 +126,21 @@
     </div>
   </div>
 
-  <div class="card">
-    <h2 style="margin:0 0 8px 0;font-size:0.95rem;color:#e2e8f0;">Recent 24/7 FP64 Sweep Runs</h2>
-    <table>
-      <thead><tr><th>Job Key</th><th>Track</th><th>Status</th><th>Backend</th><th>Time</th><th>Verdict</th></tr></thead>
-      <tbody id="jobsBody"><tr><td colspan="6" style="color:var(--muted);">Loading...</td></tr></tbody>
-    </table>
+  <div class="grid2">
+    <div class="card">
+      <h2 style="margin:0 0 8px 0;font-size:0.95rem;color:var(--purple);">Recent HorizonNet Active-Discovery Proposals (Exact FP64 Verified)</h2>
+      <table>
+        <thead><tr><th>Target</th><th>Spin a*</th><th>α₁₃</th><th>Pred d_sh</th><th>Exact d_sh</th><th>Err</th><th>Verdict</th></tr></thead>
+        <tbody id="nnBody"><tr><td colspan="7" style="color:var(--muted);">Click "Run Neural Discovery Cycle" to train HorizonNet & hunt boundaries.</td></tr></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2 style="margin:0 0 8px 0;font-size:0.95rem;color:#e2e8f0;">Recent 24/7 FP64 Sweep Runs</h2>
+      <table>
+        <thead><tr><th>Job Key</th><th>Track</th><th>Status</th><th>Backend</th><th>Time</th><th>Verdict</th></tr></thead>
+        <tbody id="jobsBody"><tr><td colspan="6" style="color:var(--muted);">Loading...</td></tr></tbody>
+      </table>
+    </div>
   </div>
 </div>
 
@@ -99,7 +151,7 @@ function drawLigo(pts) {
   ctx.clearRect(0, 0, cv.width, cv.height);
   if (!pts || !pts.length) {
     ctx.fillStyle = "#94a3b8"; ctx.font = "13px system-ui";
-    ctx.fillText("Click 'Run Next 3-Track Batch' to scan real GWOSC .hdf5 events.", 20, 130); return;
+    ctx.fillText("Click 'Run 3-Track Sweep' to scan real GWOSC .hdf5 events.", 20, 130); return;
   }
   const events = [...new Set(pts.map(p => p.event))];
   const delays = [...new Set(pts.map(p => p.delay_s))].sort((a,b) => a-b);
@@ -117,7 +169,7 @@ function drawLigo(pts) {
   delays.forEach((d, i) => ctx.fillText(`${Math.round(d*1000)}ms`, padL + i * cw + 4, cv.height - 10));
 }
 
-function drawBeyondKerr(pts) {
+function drawBeyondKerr(pts, nnDisc) {
   const cv = document.getElementById("cvBk");
   const ctx = cv.getContext("2d");
   ctx.clearRect(0, 0, cv.width, cv.height);
@@ -126,7 +178,8 @@ function drawBeyondKerr(pts) {
     ctx.fillText("No Beyond-Kerr points yet — run a sweep batch.", 20, 130); return;
   }
   const firstTgt = pts[0].target_label;
-  const sub = pts.filter(p => p.target_label === firstTgt);
+  const gridPts = pts.filter(p => p.target_label === firstTgt && !(p.backend || "").startsWith("horizon_net"));
+  const sub = gridPts.length ? gridPts : pts.filter(p => p.target_label === firstTgt);
   const spins = [...new Set(sub.map(p => p.a_star))].sort((a,b) => a-b);
   const alphas = [...new Set(sub.map(p => p.alpha_13))].sort((a,b) => a-b);
   const padL = 54, padT = 22, padR = 16, padB = 34;
@@ -137,8 +190,18 @@ function drawBeyondKerr(pts) {
     ctx.fillStyle = p.eht_verdict === "EHT_ALLOWED" ? "rgba(52,211,153,0.72)" : "rgba(248,113,113,0.72)";
     ctx.fillRect(padL + xi * cw + 1, padT + yi * ch + 1, cw - 2, ch - 2);
   });
+  // Overlay HorizonNet continuous active-discovery proposals
+  const aMin = Math.min(...alphas, -3), aMax = Math.max(...alphas, 3);
+  const sMin = Math.min(...spins, 0), sMax = Math.max(...spins, 1);
+  (nnDisc || []).filter(p => p.target_label === firstTgt).forEach(p => {
+    const px = padL + ((p.alpha_13 - aMin) / Math.max(0.1, aMax - aMin)) * (cv.width - padL - padR);
+    const py = padT + (1.0 - (p.a_star - sMin) / Math.max(0.1, sMax - sMin)) * (cv.height - padT - padB);
+    ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = p.is_boundary_hit ? "#c084fc" : "#e2e8f0";
+    ctx.fill(); ctx.strokeStyle = "#020617"; ctx.lineWidth = 1.2; ctx.stroke();
+  });
   ctx.fillStyle = "#e2e8f0"; ctx.font = "11px monospace";
-  ctx.fillText(`Target: ${firstTgt} (EHT Shadow)`, padL, 14);
+  ctx.fillText(`Target: ${firstTgt} (EHT Shadow + HorizonNet Overlay)`, padL, 14);
   spins.forEach((s, i) => ctx.fillText(`a=${s.toFixed(2)}`, 4, padT + (spins.length - 1 - i + 0.65) * ch));
   alphas.forEach((a, i) => ctx.fillText(a.toFixed(1), padL + i * cw + 8, cv.height - 10));
 }
@@ -163,7 +226,6 @@ function drawAxion(pts, realBhs) {
     ctx.fillStyle = p.excludes_axion ? "rgba(236,72,153,0.85)" : (p.instability_status === "RAPID_SPIN_DOWN" ? "rgba(192,132,252,0.55)" : (p.instability_status === "COSMIC_SPIN_DOWN" ? "rgba(129,140,248,0.35)" : "rgba(30,41,59,0.55)"));
     ctx.fillRect(padL + xi * cw + 1, padT + yi * ch + 1, cw - 2, ch - 2);
   });
-  // Overlay real observed BHs in this mass window
   const mMin = masses[0] - 0.25, mMax = masses[masses.length - 1] + 0.25;
   (realBhs || []).forEach(bh => {
     if (bh.log10_mass >= mMin && bh.log10_mass <= mMax) {
@@ -179,29 +241,68 @@ function drawAxion(pts, realBhs) {
   masses.forEach((m, i) => ctx.fillText(`10^${m.toFixed(1)}`, padL + i * cw + 4, cv.height - 10));
 }
 
+function esc(s) { return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
 async function refresh() {
   const res = await fetch("/api/bh-lab/status", { cache: "no-store" });
   if (!res.ok) return;
   const d = await res.json();
-  const hw = d.hardware || {};
-  document.getElementById("hwPill").textContent = hw.is_v100_class
-    ? `⚡ CUDA V100 FP64 TURBO (${hw.fp64_tflops_est} TFLOPS)`
-    : (hw.training_lock_active ? "🛡️ CPU FP64 Safe Mode (GPU Training Active)" : "💻 CPU FP64 Exact Mode (V100 Ready)");
-  document.getElementById("stHw").textContent = `${hw.gpu_name} · ${hw.fp64_tflops_est} TF`;
+  const hz = d.horizon || {};
+  const cap = hz.capabilities || {};
+  const nn = hz.neural_scientist || {};
+
+  const pill = document.getElementById("hwPill");
+  pill.className = "pill " + (cap.v100_detected ? "pill-v100" : "pill-warn");
+  pill.textContent = cap.v100_detected
+    ? `⚡ ${cap.active_gpu_name} (${cap.vram_total_gb} GB · ${cap.fp64_tflops_est} TF FP64)`
+    : `${cap.tier || "TIER_0_CPU_SAFE"} · 0 MB GPU VRAM (V100 Auto-Ready)`;
+
+  document.getElementById("stTier").textContent = `${cap.tier || "—"} (${cap.fp64_tflops_est || 0.25} TF)`;
+  document.getElementById("stNn").textContent = `Ckpt #${nn.checkpoint_num || 0} · RMSE ${(nn.surrogate_rmse_rg || 0).toFixed(3)} r_g`;
   document.getElementById("stQueue").textContent = `${d.queue.done} / ${d.queue.total} (${d.queue.pct}%)`;
   document.getElementById("stLigo").textContent = `${d.counts.ligo_echo_points} (${d.counts.ligo_candidates} leads)`;
   document.getElementById("stBk").textContent = `${d.counts.beyond_kerr_excluded} / ${d.counts.beyond_kerr_points}`;
   document.getElementById("stAx").textContent = `${d.counts.axion_exclusions} / ${d.counts.axion_regge_points}`;
 
+  document.getElementById("modeLine").textContent = cap.mode_label || "";
+  document.getElementById("canRunList").innerHTML = (cap.can_run || []).map(x => `<li>${esc(x)}</li>`).join("");
+  document.getElementById("limList").innerHTML = (cap.limitations || []).map(x => `<li>${esc(x)}</li>`).join("");
+  const lp = cap.llm_policy || {};
+  document.getElementById("llmPolicyLine").textContent = `Director Policy: ${lp.recommended_model || "auto"} · Lawrence Directives: ${(hz.lawrence_link || {}).active_directives_count || 0}`;
+
   drawLigo((d.atlas || {}).ligo_echo);
-  drawBeyondKerr((d.atlas || {}).beyond_kerr);
+  drawBeyondKerr((d.atlas || {}).beyond_kerr, hz.recent_discoveries);
   drawAxion((d.atlas || {}).axion_regge, (d.atlas || {}).real_bhs);
+
+  const ntb = document.getElementById("nnBody");
+  ntb.innerHTML = (hz.recent_discoveries || []).map(r =>
+    `<tr><td>${esc(r.target_label)}</td><td>${Number(r.a_star).toFixed(3)}</td><td>${Number(r.alpha_13).toFixed(2)}</td><td>${Number(r.pred_d_eff).toFixed(3)}</td><td><strong>${Number(r.exact_d_eff).toFixed(3)}</strong></td><td>${Number(r.abs_error).toFixed(3)}</td><td>${r.is_boundary_hit ? "🎯 " : ""}${esc(r.eht_verdict)}</td></tr>`
+  ).join("") || `<tr><td colspan="7" style="color:var(--muted);">No neural discovery cycles yet — click "Run Neural Discovery Cycle".</td></tr>`;
 
   const tb = document.getElementById("jobsBody");
   tb.innerHTML = (d.recent_jobs || []).map(j =>
-    `<tr><td><code>${j.job_key}</code></td><td>${j.track}</td><td><strong>${j.status}</strong></td><td>${j.backend || "—"}</td><td>${j.elapsed_s ? j.elapsed_s + "s" : "—"}</td><td>${j.verdict || "—"}</td></tr>`
+    `<tr><td><code>${esc(j.job_key)}</code></td><td>${esc(j.track)}</td><td><strong>${esc(j.status)}</strong></td><td>${esc(j.backend || "—")}</td><td>${j.elapsed_s ? j.elapsed_s + "s" : "—"}</td><td>${esc(j.verdict || "—")}</td></tr>`
   ).join("") || `<tr><td colspan="6">No jobs queued yet.</td></tr>`;
 }
+
+document.getElementById("nnBtn").onclick = async () => {
+  const btn = document.getElementById("nnBtn");
+  btn.disabled = true; btn.textContent = "🧠 Training HorizonNet + FP64 Verify...";
+  try {
+    const res = await fetch("/api/bh-lab/horizon/step", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ auto_report: true }) });
+    const data = await res.json();
+    if (data.cycle) {
+      document.getElementById("replyBox").textContent =
+        `HorizonNet Cycle Complete (Ckpt #${data.cycle.checkpoint_num} · ${data.cycle.hardware_tier}):\n` +
+        `• Verified ${data.cycle.proposals_verified} continuous FP64 proposals on ${data.cycle.target_label} (${data.cycle.boundary_hits} EHT boundary hits)\n` +
+        `• Surrogate RMSE: ${data.cycle.surrogate_rmse_rg} r_g | Mean proposal error: ${data.cycle.mean_pred_error_rg} r_g\n` +
+        `• Auto-reported to Lawrence: ${data.lawrence_report ? data.lawrence_report.pushed_principles + " principles credited to " + data.lawrence_report.credited_to : "skipped"}`;
+    }
+    await refresh();
+  } finally {
+    btn.disabled = false; btn.textContent = "🧠 Run Neural Discovery Cycle";
+  }
+};
 
 document.getElementById("stepBtn").onclick = async () => {
   const btn = document.getElementById("stepBtn");
@@ -210,9 +311,49 @@ document.getElementById("stepBtn").onclick = async () => {
     await fetch("/api/bh-lab/step", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ max_jobs: 3 }) });
     await refresh();
   } finally {
-    btn.disabled = false; btn.textContent = "▶ Run Next 3-Track Batch";
+    btn.disabled = false; btn.textContent = "▶ Run 3-Track Sweep";
   }
 };
+
+document.getElementById("repBtn").onclick = async () => {
+  const btn = document.getElementById("repBtn");
+  btn.disabled = true; btn.textContent = "📡 Reporting...";
+  try {
+    const res = await fetch("/api/bh-lab/horizon/report", { method: "POST" });
+    const data = await res.json();
+    document.getElementById("replyBox").textContent = data.ok
+      ? `✅ Reported ${data.pushed_principles} verified Black Hole principles to Lawrence (credited to ${data.credited_to}, tier=${data.hardware_tier}).`
+      : `Report error: ${data.error || "unknown"}`;
+    await refresh();
+  } finally {
+    btn.disabled = false; btn.textContent = "📡 Report to Lawrence";
+  }
+};
+
+async function sendAsk() {
+  const inp = document.getElementById("askInput");
+  const q = inp.value.trim();
+  if (!q) return;
+  const btn = document.getElementById("askBtn");
+  btn.disabled = true;
+  document.getElementById("replyBox").textContent = "HorizonBot is inspecting live hardware & verified atlas...";
+  try {
+    const res = await fetch("/api/bh-lab/horizon/ask", {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({ question: q, use_llm: true })
+    });
+    const data = await res.json();
+    document.getElementById("replyBox").textContent = `[${data.responder} | ${data.hardware_tier}]\n\n${data.answer || ""}`;
+    inp.value = "";
+    await refresh();
+  } finally {
+    btn.disabled = false;
+  }
+}
+document.getElementById("askBtn").onclick = sendAsk;
+document.getElementById("askInput").addEventListener("keydown", e => { if (e.key === "Enter") sendAsk(); });
+
 refresh();
 setInterval(refresh, 15000);
 </script>
