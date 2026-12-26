@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any, AsyncIterator
 
 from .lawrence_cluster import LAWRENCE_AGENT_ID, route_lawrence_agent_model
+from .navi_head import NAVI_AGENT_ID, execute_navi_presteps, plan_with_navi
 from .llm import LLMClient, parse_fallback_tool_calls
 from .mcp_client import MCPManager
 from .storage import Storage
@@ -458,13 +459,46 @@ class AgentRunner:
 
                 step_settings = dict(settings)
                 routed_label = ""
-                if str(settings.get("model") or "").strip().lower() == LAWRENCE_AGENT_ID:
-                    eff_model, routed_label = route_lawrence_agent_model(
+                navi_chain_briefing = ""
+                req_model_id = str(settings.get("model") or "").strip().lower()
+                if req_model_id in (NAVI_AGENT_ID, LAWRENCE_AGENT_ID):
+                    navi_plan = await plan_with_navi(
                         user_message,
                         has_images=bool(images),
+                        ollama_host=str(settings.get("ollama_host") or "http://127.0.0.1:11434"),
                         loaded_models=list(q_info.get("loaded_models") or []),
                     )
+                    routed_label = str(navi_plan.get("routed_label") or "")
+                    # Instant front-desk direct English reply from Navi (<0.5s, zero heavy GPU wakeup!)
+                    if step_idx == 0 and navi_plan.get("mode") == "direct" and navi_plan.get("reply"):
+                        direct_turn_id = str(uuid.uuid4())
+                        direct_reply = str(navi_plan["reply"]).strip()
+                        yield {"type": "assistant_start", "turn_id": direct_turn_id, "step": 1}
+                        yield {
+                            "type": "queue_status",
+                            "turn_id": direct_turn_id,
+                            "model": str(navi_plan.get("planner") or "navi-1.7b"),
+                            "routed_label": routed_label or "✨ Navi (Instant Direct)",
+                            "cpu_only": bool(step_settings.get("cpu_only", False)),
+                            "co_resident": True,
+                            "lawrence_active": bool(q_info.get("lawrence_active")),
+                            "loaded_models": list(q_info.get("loaded_models") or []),
+                            "vram_used_gb": float(q_info.get("vram_used_gb") or 0.0),
+                        }
+                        yield {"type": "token", "turn_id": direct_turn_id, "text": direct_reply}
+                        self.store.add_message(conversation_id, "assistant", direct_reply)
+                        yield {"type": "assistant_end", "turn_id": direct_turn_id, "content": direct_reply, "tool_calls": []}
+                        yield {"type": "done", "conversation_id": conversation_id}
+                        return
+
+                    eff_model = str(navi_plan.get("resolved_model") or "sciencebot-mk8-8b:latest")
                     step_settings["model"] = eff_model
+                    # Execute preparatory specialist chain steps if Navi planned a multi-brain pipeline
+                    if step_idx == 0 and navi_plan.get("mode") == "chain" and len(navi_plan.get("steps") or []) >= 2:
+                        navi_chain_briefing = await execute_navi_presteps(
+                            list(navi_plan["steps"]),
+                            ollama_host=str(settings.get("ollama_host") or "http://127.0.0.1:11434"),
+                        )
                     # Re-check co_resident against the resolved brain model
                     eff_base = eff_model.lower().split(":")[0]
                     q_info["co_resident"] = any(
@@ -492,6 +526,8 @@ class AgentRunner:
                     model_name=str(step_settings.get("model") or ""),
                     compact=use_compact,
                 )
+                if navi_chain_briefing:
+                    llm_messages.append({"role": "system", "content": navi_chain_briefing})
                 if nudged_passive:
                     llm_messages.append(
                         {

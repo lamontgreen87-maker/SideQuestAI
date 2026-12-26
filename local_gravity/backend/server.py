@@ -25,6 +25,7 @@ from .agent import AgentRunner, ApprovalManager
 from .auth import COOKIE_NAME, SESSION_TTL_SECONDS, AuthManager
 from .gamepad import GamepadBridge
 from .lawrence_cluster import LAWRENCE_AGENT_ID, get_cluster_status
+from .navi_head import NAVI_AGENT_ID
 from .config import (
     APP_ROOT,
     DEFAULT_PORT,
@@ -405,7 +406,9 @@ def create_app(
         existing_ids = {m.get("id") if isinstance(m, dict) else str(m) for m in models}
         if LAWRENCE_AGENT_ID not in existing_ids:
             models.insert(0, {"id": LAWRENCE_AGENT_ID, "size_gb": 0, "vision": True})
-            status["models"] = models
+        if NAVI_AGENT_ID not in existing_ids:
+            models.insert(0, {"id": NAVI_AGENT_ID, "size_gb": 1.2, "vision": True})
+        status["models"] = models
         return status
 
     @app.get("/api/cluster/status")

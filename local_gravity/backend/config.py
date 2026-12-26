@@ -44,6 +44,15 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 # Curated presets tuned for AMD Radeon RX 9060 XT 16GB (RDNA 4, Windows ROCm/Vulkan)
 RX_9060_XT_PRESETS: list[dict[str, Any]] = [
     {
+        "id": "navi-multibrain-head",
+        "name": "✨ Navi · Multi-Brain Head (Fast 1.7B Voice + Auto-Chains All 4 Brains)",
+        "ollama_tag": "navi-agent",
+        "vram_estimate_gb": 1.2,
+        "recommended_ctx": 4096,
+        "vision": True,
+        "strengths": "Fast English front-desk companion at the head of LocalGravity! Replies instantly on casual chat, delegates & chains PC Agent (Gemma 4 12B), CodeBot 3.0, ScienceBot Mk8, and MathWhiz automatically.",
+    },
+    {
         "id": "lawrence-4brain-agent",
         "name": "⚡ Lawrence 4-Brain Agent (Auto: CodeBot + ScienceBot + MathBot)",
         "ollama_tag": "lawrence-agent",

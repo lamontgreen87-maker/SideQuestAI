@@ -189,7 +189,12 @@
       if (ids.length === 0) ids.push("qwen2.5-coder:14b");
       sel.innerHTML = ids
         .map((id) => {
-          const label = id === "lawrence-agent" ? "⚡ Lawrence 4-Brain Agent" : id;
+          const label =
+            id === "navi-agent"
+              ? "✨ Navi · Multi-Brain Head"
+              : id === "lawrence-agent"
+              ? "⚡ Lawrence 4-Brain Agent"
+              : id;
           return `<option value="${escapeHtml(id)}" ${id === current ? "selected" : ""}>${escapeHtml(label)}</option>`;
         })
         .join("");
