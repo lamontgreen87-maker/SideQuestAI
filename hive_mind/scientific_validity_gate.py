@@ -250,18 +250,22 @@ def check_scientific_validity(
             "without loading any real observational catalog (`open_catalog_loader`)"
         )
 
-    # 5. Claimed control variable / partial residual / permutation null must actually exist in code
+    # 5. Claimed control variable / partial residual / permutation null must actually exist in non-import code
     if strict_claims:
         hyp_title = f"{title or ''} {hypothesis or ''}"
+        non_import_low = "\n".join(
+            ln for ln in code_s.splitlines()
+            if not re.match(r"^\s*(?:import\s+|from\s+\S+\s+import\s+|#)", ln)
+        ).lower()
         ctrl_m = _CONTROL_CLAIM_RE.search(hyp_title)
         if ctrl_m:
-            has_resid_math = any(tok in c_low for tok in _RESIDUAL_CODE_TOKENS)
+            has_resid_math = any(tok in non_import_low for tok in _RESIDUAL_CODE_TOKENS)
             # Extract snake_case identifier if hypothesis named a specific control column (e.g., number_of_elements, teff_gspphot)
             raw_ctrl = ctrl_m.group(1).strip().split(",")[0].split(".")[0].strip()
             ctrl_col_m = re.match(r"^([a-z][a-z0-9_]*_[a-z0-9_]+)\b", raw_ctrl, re.I)
             if ctrl_col_m:
                 ctrl_col = ctrl_col_m.group(1).lower()
-                if ctrl_col not in c_low:
+                if ctrl_col not in non_import_low:
                     return (
                         f"uncomputed_claimed_control: hypothesis claims controlling for `{ctrl_col}`, "
                         f"but `{ctrl_col}` is never loaded or referenced in experiment_code"
@@ -273,7 +277,7 @@ def check_scientific_validity(
                 )
 
         if _PERM_CLAIM_RE.search(hyp_title):
-            if not any(tok in c_low for tok in _PERM_CODE_TOKENS):
+            if not any(tok in non_import_low for tok in _PERM_CODE_TOKENS):
                 return (
                     "uncomputed_claimed_permutation_null: hypothesis claims a permutation/Monte Carlo/time-slide null, "
                     "but code contains no permutation, shuffle, or `np.roll` resampling"
