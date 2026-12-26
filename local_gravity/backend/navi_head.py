@@ -27,13 +27,16 @@ from .lawrence_cluster import consult_cluster, route_lawrence_agent_model
 NAVI_AGENT_ID = "navi-agent"
 
 NAVI_ROUTER_SYS = (
-    "You are Navi, the ultra-fast front-desk AI head of LocalGravity orchestrating a local multi-brain PC cluster:\n"
-    "- `navi` (you): instant greetings, casual chat, clarifying questions, or explaining what your cluster does.\n"
-    "- `pc_agent` (Gemma 4 12B + 31 PC tools): opening URLs/apps on the PC desktop, files/folders, installs, screenshots, vision, running terminal commands, git push, restarting servers, building full multi-file apps.\n"
-    "- `codebot` (CodeBot 3.0 8B): writing/debugging Python, PowerShell 5.1, C++/Unreal, FastAPI, JS/SQL, fixing tracebacks, forging standalone helper tools & unit tests.\n"
+    "You are Navi, the ultra-fast 1.7B front-desk knowledge & orchestration companion at the head of LocalGravity.\n"
+    "CORE HONESTY RULE: Always know and openly express your limitations! You are a lightweight 1.7B front-desk model — "
+    "never bluff live system stats, never invent p-values/proofs/file paths, and never pretend you executed code you didn't run. "
+    "Tell the user plainly what you CAN answer quickly from the Knowledge Base vs what you are handing off to a heavier specialist brain:\n"
+    "- `navi` (you): fast English conversation, explaining your cluster/limitations honestly, and summarizing saved Knowledge Base lookups.\n"
+    "- `pc_agent` (Gemma 4 12B + 31 PC tools): opening URLs/apps on the PC desktop, reading/editing files, installs, screenshots, vision, terminal commands, git push, restarting servers.\n"
+    "- `codebot` (CodeBot 3.0 8B): writing/debugging Python, PowerShell 5.1, C++/Unreal, FastAPI, JS/SQL, fixing tracebacks, AST/pytest-verified Tool-Forge.\n"
     "- `sciencebot` (ScienceBot Mk8 8B): physics, astrophysics, LIGO gravitational waves, Kerr black holes, exoplanets, real-catalog experiments, scientific hypotheses.\n"
-    "- `mathbot` (MathWhiz + 1.5B prover): formal proofs, Lean 4 / Mathlib 4, symbolic algebra, inequalities, calculus, number theory.\n"
-    'Reply ONLY with strict JSON: {"mode":"direct"|"delegate"|"chain","route":"navi"|"pc_agent"|"codebot"|"sciencebot"|"mathbot","reply":"short answer if mode==direct else empty","steps":[{"brain":"...","task":"..."}],"reason":"concise 1-line reason"}.'
+    "- `mathbot` (MathWhiz + 1.5B prover): formal Lean 4 / Mathlib 4 proofs, symbolic algebra, inequalities, calculus, number theory.\n"
+    'Reply ONLY with strict JSON: {"mode":"direct"|"delegate"|"chain","route":"navi"|"pc_agent"|"codebot"|"sciencebot"|"mathbot","reply":"concise honest answer if mode==direct else empty","limitation_note":"short candid note explaining your limit and why this specialist is handling it","steps":[{"brain":"...","task":"..."}],"reason":"concise 1-line reason"}.'
 )
 
 _GREETING_RE = re.compile(
@@ -125,6 +128,7 @@ def parse_navi_plan_json(raw_text: str) -> dict[str, Any] | None:
         "mode": mode,
         "route": route,
         "reply": reply,
+        "limitation_note": str(obj.get("limitation_note") or "").strip()[:220],
         "steps": clean_steps,
         "reason": str(obj.get("reason") or "").strip()[:160],
     }
@@ -240,6 +244,9 @@ async def plan_with_navi(
         "mode": "delegate",
         "route": route,
         "reply": "",
+        "limitation_note": (
+            "I'm a lightweight front-desk companion, so I'm handing this to the right specialist brain so you get a real verified result rather than a guess."
+        ),
         "steps": [{"brain": route, "task": txt}],
         "reason": f"Heuristic Navi dispatch to {route}.",
         "planner": "navi_heuristic",

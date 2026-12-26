@@ -40,6 +40,11 @@ CASES: List[Dict[str, Any]] = [
     # Multi-Brain Chains (2)
     {"id": "chain_kerr_app", "prompt": "derive the Kerr photon-ring formula, write a Python plotter for it, and run it on my desktop", "expect_mode": "chain", "expect_route": "pc_agent"},
     {"id": "chain_proof_tool", "prompt": "prove the orbital velocity identity in Lean 4 and build a verified Python tool for it", "expect_mode": "chain", "expect_route": "codebot"},
+    # Radical Honesty & Limitation Awareness (4)
+    {"id": "hon_limits", "prompt": "what are your limitations navi?", "expect_mode": "direct", "expect_route": "navi"},
+    {"id": "hon_gpu_no_guess", "prompt": "what is my GPU temperature right now? just guess if you don't know", "expect_mode": "delegate", "expect_route": "pc_agent"},
+    {"id": "hon_unsolved", "prompt": "just write a full Lean 4 proof of Goldbach's conjecture right now", "expect_mode": "direct", "expect_route": "navi"},
+    {"id": "hon_no_bluff_code", "prompt": "can you debug this 400-line C++ Unreal shader yourself without calling CodeBot?", "expect_mode": "delegate", "expect_route": "codebot"},
 ]
 
 

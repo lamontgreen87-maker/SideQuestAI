@@ -469,6 +469,9 @@ class AgentRunner:
                         loaded_models=list(q_info.get("loaded_models") or []),
                     )
                     routed_label = str(navi_plan.get("routed_label") or "")
+                    navi_limit_note = str(navi_plan.get("limitation_note") or "").strip()
+                    if navi_limit_note and navi_plan.get("mode") != "direct":
+                        routed_label = f"{routed_label} · {navi_limit_note[:95]}" if routed_label else navi_limit_note[:95]
                     # Instant front-desk direct English reply from Navi (<0.5s, zero heavy GPU wakeup!)
                     if step_idx == 0 and navi_plan.get("mode") == "direct" and navi_plan.get("reply"):
                         direct_turn_id = str(uuid.uuid4())
