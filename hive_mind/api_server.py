@@ -407,6 +407,37 @@ async def science_dashboard():
     return FileResponse(os.path.join(DASHBOARD_DIR, "science.html"), headers={"Cache-Control": "no-store"})
 
 
+@app.get("/bh-lab")
+async def blackhole_v100_dashboard():
+    return FileResponse(os.path.join(DASHBOARD_DIR, "bh_lab.html"), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/bh-lab/status")
+async def bh_lab_status():
+    import blackhole_v100_platform as bh
+    loop = asyncio.get_event_loop()
+    def _load():
+        bh.seed_24x7_mission_queue()
+        return bh.get_platform_status_and_atlas()
+    return await loop.run_in_executor(None, _load)
+
+
+@app.post("/api/bh-lab/step")
+async def bh_lab_step(request: Request):
+    import blackhole_v100_platform as bh
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    max_jobs = max(1, min(6, int((body or {}).get("max_jobs") or 3)))
+    loop = asyncio.get_event_loop()
+    def _run():
+        bh.seed_24x7_mission_queue()
+        res = bh.run_next_sweep_batch(max_jobs=max_jobs, prefer_device="auto", round_robin=True)
+        return {"ok": True, "results": res, "status": bh.get_platform_status_and_atlas()}
+    return await loop.run_in_executor(None, _run)
+
+
 @app.get("/chat")
 async def chat_dashboard():
     return FileResponse(os.path.join(DASHBOARD_DIR, "chat.html"), headers={"Cache-Control": "no-store"})

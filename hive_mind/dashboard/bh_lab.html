@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>24/7 V100 FP64 Black Hole Discovery Platform · SideQuestAI</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --surface: #111827;
+      --border: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --gold: #fbbf24;
+      --green: #34d399;
+      --red: #f87171;
+      --purple: #c084fc;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--text); padding: 16px; }
+    .wrap { max-width: 1320px; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+    h1 { margin: 0; font-size: 1.35rem; color: var(--gold); }
+    .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; border: 1px solid rgba(56,189,248,0.4); background: rgba(56,189,248,0.12); color: #7dd3fc; }
+    .btn { padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(251,191,36,0.5); background: rgba(251,191,36,0.16); color: #fde68a; font-weight: 700; cursor: pointer; font-size: 0.82rem; }
+    .btn:hover { background: rgba(251,191,36,0.28); }
+    .btn:disabled { opacity: 0.5; cursor: wait; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+    .stat-lbl { font-size: 0.74rem; color: var(--muted); }
+    .stat-val { font-size: 1.25rem; font-weight: 800; margin-top: 2px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(390px, 1fr)); gap: 14px; margin-bottom: 14px; }
+    .panel h2 { margin: 0 0 4px 0; font-size: 0.98rem; color: var(--accent); }
+    .sub { font-size: 0.76rem; color: var(--muted); margin-bottom: 10px; }
+    canvas { width: 100%; height: 260px; background: #020617; border-radius: 8px; border: 1px solid #1e293b; display: block; }
+    .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 0.72rem; color: var(--muted); margin-top: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #1e293b; }
+    th { color: var(--muted); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <div>
+      <h1>🕳️ 24/7 Tesla V100 FP64 Black Hole Discovery Platform</h1>
+      <div style="font-size:0.8rem;color:var(--muted);margin-top:3px;">Real GWOSC `.hdf5` Echo Atlas · Beyond-Kerr EHT Shadow Exclusion · Ultralight Axion Regge-Plane Scanner</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <span id="hwPill" class="pill">Detecting FP64 Hardware...</span>
+      <button id="stepBtn" class="btn" type="button">▶ Run Next 3-Track Batch</button>
+      <a href="/science" style="color:#7dd3fc;font-size:0.82rem;text-decoration:none;">← Back to ScienceBot</a>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="card"><div class="stat-lbl">FP64 Compute Backend</div><div id="stHw" class="stat-val" style="color:var(--gold);font-size:0.98rem;">—</div></div>
+    <div class="card"><div class="stat-lbl">24/7 Mission Queue</div><div id="stQueue" class="stat-val" style="color:var(--green);">0 / 0</div></div>
+    <div class="card"><div class="stat-lbl">Track 1 · LIGO Echo Points</div><div id="stLigo" class="stat-val" style="color:var(--accent);">0</div></div>
+    <div class="card"><div class="stat-lbl">Track 2 · Beyond-Kerr EHT Excluded</div><div id="stBk" class="stat-val" style="color:var(--red);">0</div></div>
+    <div class="card"><div class="stat-lbl">Track 3 · Axion Regge Exclusions</div><div id="stAx" class="stat-val" style="color:var(--purple);">0</div></div>
+  </div>
+
+  <div class="grid">
+    <div class="card panel">
+      <h2>1. Real LIGO GWOSC Post-Merger Echo FAR Heatmap</h2>
+      <div class="sub">Zero-phase 35–350 Hz Butterworth SOS bandpass + circular time-slide nulls + LEE correction</div>
+      <canvas id="cvLigo" width="560" height="260"></canvas>
+      <div class="legend"><span>🟦 Upper-Limit Null (p_LEE ≥ 0.05)</span><span>🟨 Marginal (0.01–0.05)</span><span>🟥 Echo Candidate (p_LEE &lt; 0.01)</span></div>
+    </div>
+    <div class="card panel">
+      <h2>2. Beyond-Kerr EHT Shadow Exclusion Map (a* vs α₁₃)</h2>
+      <div class="sub">Double-precision photon-ring shadow width vs real EHT Sgr A* / M87* calibrated bounds</div>
+      <canvas id="cvBk" width="560" height="260"></canvas>
+      <div class="legend"><span>🟩 EHT Allowed (GR Kerr α₁₃=0)</span><span>🟥 Excluded by EHT Shadow Bound</span></div>
+    </div>
+    <div class="card panel">
+      <h2>3. Ultralight Axion Superradiance Regge Plane</h2>
+      <div class="sub">Kerr spin-down exclusion zone overlaid with real observed GWTC / BlackCAT / SMBH spins</div>
+      <canvas id="cvAx" width="560" height="260"></canvas>
+      <div class="legend"><span>⬛ Stable</span><span>🟪 Rapid Spin-Down Gap</span><span>🟡 Real Observed Black Holes</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin:0 0 8px 0;font-size:0.95rem;color:#e2e8f0;">Recent 24/7 FP64 Sweep Runs</h2>
+    <table>
+      <thead><tr><th>Job Key</th><th>Track</th><th>Status</th><th>Backend</th><th>Time</th><th>Verdict</th></tr></thead>
+      <tbody id="jobsBody"><tr><td colspan="6" style="color:var(--muted);">Loading...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+function drawLigo(pts) {
+  const cv = document.getElementById("cvLigo");
+  const ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!pts || !pts.length) {
+    ctx.fillStyle = "#94a3b8"; ctx.font = "13px system-ui";
+    ctx.fillText("Click 'Run Next 3-Track Batch' to scan real GWOSC .hdf5 events.", 20, 130); return;
+  }
+  const events = [...new Set(pts.map(p => p.event))];
+  const delays = [...new Set(pts.map(p => p.delay_s))].sort((a,b) => a-b);
+  const padL = 115, padT = 18, padR = 14, padB = 34;
+  const cw = (cv.width - padL - padR) / Math.max(1, delays.length);
+  const ch = (cv.height - padT - padB) / Math.max(1, events.length);
+  pts.forEach(p => {
+    const xi = delays.indexOf(p.delay_s), yi = events.indexOf(p.event);
+    const col = p.p_lee < 0.01 ? "#ef4444" : (p.p_lee < 0.05 ? "#f59e0b" : `rgba(56,189,248,${Math.max(0.18, 0.85 - p.p_lee*0.55)})`);
+    ctx.fillStyle = col;
+    ctx.fillRect(padL + xi * cw + 1, padT + yi * ch + 1, cw - 2, ch - 2);
+  });
+  ctx.fillStyle = "#cbd5e1"; ctx.font = "11px monospace";
+  events.forEach((ev, i) => ctx.fillText(ev.slice(0, 14), 6, padT + (i + 0.65) * ch));
+  delays.forEach((d, i) => ctx.fillText(`${Math.round(d*1000)}ms`, padL + i * cw + 4, cv.height - 10));
+}
+
+function drawBeyondKerr(pts) {
+  const cv = document.getElementById("cvBk");
+  const ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!pts || !pts.length) {
+    ctx.fillStyle = "#94a3b8"; ctx.font = "13px system-ui";
+    ctx.fillText("No Beyond-Kerr points yet — run a sweep batch.", 20, 130); return;
+  }
+  const firstTgt = pts[0].target_label;
+  const sub = pts.filter(p => p.target_label === firstTgt);
+  const spins = [...new Set(sub.map(p => p.a_star))].sort((a,b) => a-b);
+  const alphas = [...new Set(sub.map(p => p.alpha_13))].sort((a,b) => a-b);
+  const padL = 54, padT = 22, padR = 16, padB = 34;
+  const cw = (cv.width - padL - padR) / Math.max(1, alphas.length);
+  const ch = (cv.height - padT - padB) / Math.max(1, spins.length);
+  sub.forEach(p => {
+    const xi = alphas.indexOf(p.alpha_13), yi = spins.length - 1 - spins.indexOf(p.a_star);
+    ctx.fillStyle = p.eht_verdict === "EHT_ALLOWED" ? "rgba(52,211,153,0.72)" : "rgba(248,113,113,0.72)";
+    ctx.fillRect(padL + xi * cw + 1, padT + yi * ch + 1, cw - 2, ch - 2);
+  });
+  ctx.fillStyle = "#e2e8f0"; ctx.font = "11px monospace";
+  ctx.fillText(`Target: ${firstTgt} (EHT Shadow)`, padL, 14);
+  spins.forEach((s, i) => ctx.fillText(`a=${s.toFixed(2)}`, 4, padT + (spins.length - 1 - i + 0.65) * ch));
+  alphas.forEach((a, i) => ctx.fillText(a.toFixed(1), padL + i * cw + 8, cv.height - 10));
+}
+
+function drawAxion(pts, realBhs) {
+  const cv = document.getElementById("cvAx");
+  const ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!pts || !pts.length) {
+    ctx.fillStyle = "#94a3b8"; ctx.font = "13px system-ui";
+    ctx.fillText("No Axion Regge-plane points yet — run a sweep batch.", 20, 130); return;
+  }
+  const mu0 = pts[0].log10_mu_ev;
+  const sub = pts.filter(p => p.log10_mu_ev === mu0);
+  const masses = [...new Set(sub.map(p => p.log10_mass_msun))].sort((a,b) => a-b);
+  const spins = [...new Set(sub.map(p => p.a_star))].sort((a,b) => a-b);
+  const padL = 54, padT = 22, padR = 16, padB = 34;
+  const cw = (cv.width - padL - padR) / Math.max(1, masses.length);
+  const ch = (cv.height - padT - padB) / Math.max(1, spins.length);
+  sub.forEach(p => {
+    const xi = masses.indexOf(p.log10_mass_msun), yi = spins.length - 1 - spins.indexOf(p.a_star);
+    ctx.fillStyle = p.excludes_axion ? "rgba(236,72,153,0.85)" : (p.instability_status === "RAPID_SPIN_DOWN" ? "rgba(192,132,252,0.55)" : (p.instability_status === "COSMIC_SPIN_DOWN" ? "rgba(129,140,248,0.35)" : "rgba(30,41,59,0.55)"));
+    ctx.fillRect(padL + xi * cw + 1, padT + yi * ch + 1, cw - 2, ch - 2);
+  });
+  // Overlay real observed BHs in this mass window
+  const mMin = masses[0] - 0.25, mMax = masses[masses.length - 1] + 0.25;
+  (realBhs || []).forEach(bh => {
+    if (bh.log10_mass >= mMin && bh.log10_mass <= mMax) {
+      const px = padL + ((bh.log10_mass - mMin) / Math.max(0.1, mMax - mMin)) * (cv.width - padL - padR);
+      const py = padT + (1.0 - Math.min(1, Math.max(0, bh.a_star))) * (cv.height - padT - padB);
+      ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#fde047"; ctx.fill();
+    }
+  });
+  ctx.fillStyle = "#e2e8f0"; ctx.font = "11px monospace";
+  ctx.fillText(`Axion Mass: 10^(${mu0}) eV`, padL, 14);
+  spins.forEach((s, i) => ctx.fillText(`a=${s.toFixed(2)}`, 4, padT + (spins.length - 1 - i + 0.65) * ch));
+  masses.forEach((m, i) => ctx.fillText(`10^${m.toFixed(1)}`, padL + i * cw + 4, cv.height - 10));
+}
+
+async function refresh() {
+  const res = await fetch("/api/bh-lab/status", { cache: "no-store" });
+  if (!res.ok) return;
+  const d = await res.json();
+  const hw = d.hardware || {};
+  document.getElementById("hwPill").textContent = hw.is_v100_class
+    ? `⚡ CUDA V100 FP64 TURBO (${hw.fp64_tflops_est} TFLOPS)`
+    : (hw.training_lock_active ? "🛡️ CPU FP64 Safe Mode (GPU Training Active)" : "💻 CPU FP64 Exact Mode (V100 Ready)");
+  document.getElementById("stHw").textContent = `${hw.gpu_name} · ${hw.fp64_tflops_est} TF`;
+  document.getElementById("stQueue").textContent = `${d.queue.done} / ${d.queue.total} (${d.queue.pct}%)`;
+  document.getElementById("stLigo").textContent = `${d.counts.ligo_echo_points} (${d.counts.ligo_candidates} leads)`;
+  document.getElementById("stBk").textContent = `${d.counts.beyond_kerr_excluded} / ${d.counts.beyond_kerr_points}`;
+  document.getElementById("stAx").textContent = `${d.counts.axion_exclusions} / ${d.counts.axion_regge_points}`;
+
+  drawLigo((d.atlas || {}).ligo_echo);
+  drawBeyondKerr((d.atlas || {}).beyond_kerr);
+  drawAxion((d.atlas || {}).axion_regge, (d.atlas || {}).real_bhs);
+
+  const tb = document.getElementById("jobsBody");
+  tb.innerHTML = (d.recent_jobs || []).map(j =>
+    `<tr><td><code>${j.job_key}</code></td><td>${j.track}</td><td><strong>${j.status}</strong></td><td>${j.backend || "—"}</td><td>${j.elapsed_s ? j.elapsed_s + "s" : "—"}</td><td>${j.verdict || "—"}</td></tr>`
+  ).join("") || `<tr><td colspan="6">No jobs queued yet.</td></tr>`;
+}
+
+document.getElementById("stepBtn").onclick = async () => {
+  const btn = document.getElementById("stepBtn");
+  btn.disabled = true; btn.textContent = "Running FP64 Batch...";
+  try {
+    await fetch("/api/bh-lab/step", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ max_jobs: 3 }) });
+    await refresh();
+  } finally {
+    btn.disabled = false; btn.textContent = "▶ Run Next 3-Track Batch";
+  }
+};
+refresh();
+setInterval(refresh, 15000);
+</script>
+</body>
+</html>
