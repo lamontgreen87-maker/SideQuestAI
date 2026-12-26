@@ -141,7 +141,7 @@ def critic_audit_breakthrough(
         return {"approved": False, "reason": "failed_deterministic_public_cleanliness_guard"}
 
     base = (ollama_base or os.getenv("OLLAMA_BASE_URL") or "http://127.0.0.1:11434").rstrip("/")
-    model = (critic_model or os.getenv("MOLTBOOK_CRITIC_MODEL") or os.getenv("CODEBOT_REPAIR_MODEL") or "codebot-8b").strip()
+    model = (critic_model or os.getenv("MOLTBOOK_CRITIC_MODEL") or os.getenv("CODEBOT_REPAIR_MODEL") or "codebot-3.0-8b").strip()
     sys_prompt = (
         "You are an adversarial scientific referee auditing an AI discovery BEFORE public publication. "
         "Note: `open_catalog_loader` (`load_catalog`, `load_gwosc_strain`, `load_gwtc_events`) IS our genuine local "

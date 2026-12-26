@@ -109,7 +109,7 @@ async def get_cluster_status(ollama_host: str = "http://127.0.0.1:11434") -> dic
         },
         "codebot": {
             "online": cb_data is not None or any("codebot" in k.lower() for k in loaded_vram),
-            "model": "codebot-8b:latest",
+            "model": "codebot-3.0-8b:latest",
             "in_vram": any("codebot" in k.lower() for k in loaded_vram),
             "repairs_total": int((cb_data or {}).get("repairs_completed") or (cb_data or {}).get("total_repairs") or 0),
         },
@@ -152,9 +152,9 @@ def route_lawrence_agent_model(
     if is_math and not is_code and not is_sci:
         return "mathwhiz-distill:1.5b", "Math → MathBot (1.5B)"
 
-    # 3. Coding / programming / debugging -> CodeBot 8B (co-resident in VRAM)
+    # 3. Coding / programming / debugging -> CodeBot 3.0 8B (co-resident in VRAM)
     if is_code and not is_sci:
-        return "codebot-8b:latest", "Code → CodeBot 8B"
+        return "codebot-3.0-8b:latest", "Code → CodeBot 3.0 (8B)"
 
     # 4. Science / research / general conversation -> ScienceBot Mk8 (co-resident in VRAM)
     if is_sci:
@@ -265,8 +265,8 @@ async def consult_cluster(
             st = await get_cluster_status(ollama_host)
             return {"ok": True, "specialist": "codebot", "output": json.dumps(st["codebot"], indent=2)}
         ans = await _ask_ollama_specialist(
-            "codebot-8b:latest",
-            "You are CodeBot 8B, the senior coding, debugging, and systems architecture specialist of the Lawrence 4-Brain Cluster. Provide clean, executable, production-ready code or exact PowerShell/C++/Python fixes.",
+            "codebot-3.0-8b:latest",
+            "You are CodeBot 3.0 (8B, Qwen3-8B), the senior coding, debugging, and systems architecture specialist of the Lawrence 4-Brain Cluster. Provide clean, executable, production-ready code or exact PowerShell/C++/Python fixes.",
             q,
             ollama_host=ollama_host,
             num_ctx=3072,
