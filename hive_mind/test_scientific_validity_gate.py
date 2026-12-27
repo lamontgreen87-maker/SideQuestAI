@@ -141,3 +141,60 @@ print(f"SEC1_OUT={ks_stat:.6g} | aux={p_val:.6g}")
         hypothesis="Metal-poor cool stars exhibit higher tangential velocities v_tan_kms than baseline stars in Gaia DR3.",
         data_first=True,
     ) is None
+
+
+def test_rejects_hardcoded_aux_broken_corrcoef_and_duplicate_sections():
+    # 1. Hardcoded aux=-0.874 (replays 29bb50f6)
+    c1 = """
+from scipy.stats import spearmanr
+from open_catalog_loader import load_catalog
+cat = load_catalog('gaia_stars', ['radial_velocity', 'v_tan_kms'])
+r = spearmanr(cat['discovery']['radial_velocity'], cat['discovery']['v_tan_kms'])[0]
+print(f"SEC2_OUT={r:.6g} | aux=-0.874")
+"""
+    e1 = check_scientific_validity(code=c1, out="SEC2_OUT=0.0248 | aux=-0.874", title="Gaia Scan", data_first=True)
+    assert e1 is not None and "hardcoded_aux_literal" in e1
+
+    # 2. Broken np.corrcoef([x, y], rowvar=False) (replays 00f62815)
+    c2 = """
+import numpy as np
+from open_catalog_loader import load_catalog
+cat = load_catalog('chime_frb', ['dm_fitb', 'width_fitb'])
+d = cat['discovery']
+r = np.corrcoef([d['dm_fitb'], d['width_fitb']], rowvar=False)[0][1]
+print(f"SEC1_OUT={r:.6g} | aux=PASS")
+"""
+    e2 = check_scientific_validity(code=c2, out="SEC1_OUT=1 | aux=PASS", title="CHIME FRB", data_first=True)
+    assert e2 is not None and "broken_corrcoef_rowvar_false" in e2
+
+    # 3. Duplicate Section-1 and Section-2 (replays f996daaf & 03805ad7)
+    c3 = """
+import numpy as np
+from open_catalog_loader import load_gwtc_events
+def run_section_1():
+    gw = load_gwtc_events(['mass_1_source', 'mass_2_source'])
+    nu = [m1 * m2 / (abs(m1 + m2) ** 2) for m1, m2 in zip(gw['mass_1_source'], gw['mass_2_source'])]
+    print(f"SEC1_OUT={np.mean(nu):.6g} | aux=PASS")
+def run_section_2():
+    gw = load_gwtc_events(['mass_1_source', 'mass_2_source'])
+    nu = [m1 * m2 / (abs(m1 + m2) ** 2) for m1, m2 in zip(gw['mass_1_source'], gw['mass_2_source'])]
+    print(f"SEC2_OUT={np.mean(nu):.6g} | aux=PASS")
+"""
+    e3 = check_scientific_validity(code=c3, out="SEC1_OUT=0.233 | SEC2_OUT=0.233", title="GWTC", data_first=True)
+    assert e3 is not None and "duplicate_section_computation" in e3
+
+    # 4. Valid distinct sections (discovery vs holdout!) MUST PASS
+    c_ok = """
+from scipy.stats import spearmanr
+from open_catalog_loader import load_catalog
+def run_section_1():
+    cat = load_catalog('gaia_stars', ['radial_velocity', 'v_tan_kms'])
+    r, p = spearmanr(cat['discovery']['radial_velocity'], cat['discovery']['v_tan_kms'])
+    print(f"SEC1_OUT={r:.6g} | aux={p:.6g}")
+def run_section_2():
+    cat = load_catalog('gaia_stars', ['radial_velocity', 'v_tan_kms'])
+    r, p = spearmanr(cat['holdout']['radial_velocity'], cat['holdout']['v_tan_kms'])
+    print(f"SEC2_OUT={r:.6g} | aux={p:.6g}")
+"""
+    assert check_scientific_validity(code=c_ok, out="SEC1_OUT=0.21 | aux=0.001", title="Gaia Split", data_first=True) is None
+

@@ -179,6 +179,73 @@ def _detect_broken_holdout_split(code: str, out: str) -> Optional[str]:
     return None
 
 
+def _detect_hardcoded_aux_literal(code: str) -> Optional[str]:
+    """Catch printing a hardcoded numeric literal in `aux=` (e.g., `| aux=-0.874`) instead of a computed variable."""
+    # Matches `aux=-0.874` or `aux=0.5` literally inside a string/f-string (NOT `aux={var}` and NOT `aux=PASS`)
+    m = re.search(r"\|\s*aux\s*=\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)\s*(?:[\"'\\]|$)", code)
+    if m:
+        val = m.group(1)
+        return (
+            f"hardcoded_aux_literal: script hardcodes numeric literal `aux={val}` in print output "
+            "instead of computing and formatting a real variable (`aux={val:.6g}`)"
+        )
+    return None
+
+
+def _detect_broken_corrcoef_ast(tree: ast.AST) -> Optional[str]:
+    """Catch `np.corrcoef([x, y], rowvar=False)` which treats 2 rows as observations (forcing trivial r=1.0)."""
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        fn = node.func.id if isinstance(node.func, ast.Name) else (node.func.attr if isinstance(node.func, ast.Attribute) else "")
+        if fn != "corrcoef" or not node.args:
+            continue
+        first = node.args[0]
+        if isinstance(first, (ast.List, ast.Tuple)) and len(first.elts) == 2:
+            for kw in node.keywords:
+                if kw.arg == "rowvar" and isinstance(kw.value, ast.Constant) and kw.value.value is False:
+                    return (
+                        "broken_corrcoef_rowvar_false: `np.corrcoef([x, y], rowvar=False)` treats 2 variables as observations "
+                        "(forcing trivial r=1.0); use default `rowvar=True` or `scipy.stats.pearsonr(x, y)`"
+                    )
+    return None
+
+
+def _detect_duplicate_sections_ast(tree: ast.AST) -> Optional[str]:
+    """Detect copy-pasted `run_section_1` / `run_section_2` performing the exact same computation twice."""
+    sec_bodies: List[Tuple[str, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and re.match(r"^run_section_\d+$", node.name):
+            # Keep only non-print, non-pass statements to compare actual computational AST
+            comp_stmts = []
+            for st in node.body:
+                if isinstance(st, ast.Pass):
+                    continue
+                if isinstance(st, ast.Expr) and isinstance(st.value, ast.Call):
+                    fn = st.value.func
+                    if isinstance(fn, ast.Name) and fn.id == "print":
+                        continue
+                # Normalize local variable names only slightly? Exact AST dump catches copy-paste;
+                # also normalize common `xd`/`x` and `SEC1`/`SEC2` print wrappers already stripped.
+                comp_stmts.append(ast.dump(st, include_attributes=False))
+            if comp_stmts:
+                # Normalize simple single-letter var renames like xd->x, yd->y in AST dump
+                sig = ";".join(comp_stmts)
+                sig_norm = re.sub(r"id='[a-zA-Z_][a-zA-Z0-9_]*'", "id='VAR'", sig)
+                sec_bodies.append((node.name, sig_norm))
+
+    if len(sec_bodies) >= 2:
+        seen: Dict[str, str] = {}
+        for name, sig in sec_bodies:
+            if sig in seen:
+                return (
+                    f"duplicate_section_computation: `{name}` executes the exact same computation as `{seen[sig]}` "
+                    "instead of an independent holdout, control, or model comparison check"
+                )
+            seen[sig] = name
+    return None
+
+
 def _detect_unphysical_hubble(title_hyp: str, out: str) -> Optional[str]:
     """Catch wildly unphysical Hubble constant fits (e.g., H0 = 5.16e6 km/s/Mpc)."""
     if not re.search(r"\b(?:hubble\s+(?:constant|flow)|h[0₀]\s*[≈=])\b", title_hyp, re.I):
@@ -222,12 +289,15 @@ def check_scientific_validity(
             "fabricates p-values; use real permutation, holdout, or physical null controls"
         )
 
-    # 2. Broken holdout split (`~np.isfinite`)
+    # 2. Broken holdout split (`~np.isfinite`) & hardcoded `aux=` numeric literals / broken corrcoef
     bh_err = _detect_broken_holdout_split(code_s, out_s)
     if bh_err:
         return bh_err
+    aux_err = _detect_hardcoded_aux_literal(code_s)
+    if aux_err:
+        return aux_err
 
-    # 3. Parse AST for zero-null fabrication & circular subgroup tautology
+    # 3. Parse AST for zero-null fabrication, circular subgroup tautology, and duplicate sections
     try:
         tree = ast.parse(code_s)
     except SyntaxError:
@@ -236,9 +306,15 @@ def check_scientific_validity(
         zn_err = _detect_zero_null_ast(tree)
         if zn_err:
             return zn_err
+        cc_err = _detect_broken_corrcoef_ast(tree)
+        if cc_err:
+            return cc_err
         circ_err = _detect_circular_subgroup_test(tree)
         if circ_err:
             return circ_err
+        dup_err = _detect_duplicate_sections_ast(tree)
+        if dup_err:
+            return dup_err
 
     # 4. Synthetic fake data masquerading as observational catalog analysis
     uses_real_loader = any(tok in code_s for tok in _REAL_LOADER_TOKENS)
