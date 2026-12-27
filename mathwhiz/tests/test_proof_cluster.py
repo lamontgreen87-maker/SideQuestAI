@@ -493,13 +493,17 @@ def test_fleet_worker_control_and_universal_cluster_key(tmp_path: Path) -> None:
     r_unauth = client.post("/api/fleet/workers/control", json={"target_url": "local", "parallel_workers": 6})
     assert r_unauth.status_code == 401
 
-    # Listing fleet workers works and shows local PC
+    # Listing fleet workers works and shows local PC with full stats + activity
     r_list = client.get("/api/fleet/workers")
     assert r_list.status_code == 200
     body = r_list.json()
     assert body["universal_key_active"] is True
     assert len(body["nodes"]) >= 1
     assert body["nodes"][0]["is_local"] is True
+    assert "completed_equations" in body["nodes"][0]["stats"]
+    assert "lean4_verified" in body["nodes"][0]["stats"]
+    assert "active_workers" in body["nodes"][0]["activity"]
+    assert "recent_events" in body["nodes"][0]["activity"]
 
     # Set a brand-new Universal Cluster Key using initial token
     r_key = client.post(

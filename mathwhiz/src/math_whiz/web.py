@@ -4731,8 +4731,12 @@ async function loadFleetWorkers(force = false) {
       }
       const sig = JSON.stringify(nodes.map(n => [
         n.url, n.online, n.auto_pilot, n.parallel_workers, n.finetune_threads,
-        n.active_worker_count, n.cluster_enabled, n.cluster_active,
+        n.active_worker_count, n.cluster_enabled, n.cluster_active, n.cluster_target && n.cluster_target.id,
         n.cluster_proved, n.critic_passed_total, n.critic_rejected_total,
+        n.stats && n.stats.lean4_verified, n.stats && n.stats.completed_equations, n.stats && n.stats.session_completed,
+        n.activity && (n.activity.active_workers || []).map(w => w.label),
+        n.activity && (n.activity.recent_events || []).slice(0, 2).map(ev => ev.ts),
+        n.activity && n.activity.cluster_workers,
       ]));
       if (!force && sig === LAST_FLEET_SIG) return;
       LAST_FLEET_SIG = sig;
@@ -4748,17 +4752,87 @@ async function loadFleetWorkers(force = false) {
         const clCls = n.cluster_enabled ? 'small emerald' : 'small';
         const pw = Number(n.parallel_workers || 4);
         const ft = Number(n.finetune_threads || 4);
-        const clLine = n.online
-          ? (n.cluster_active && n.cluster_target
-              ? `<span style="color:var(--accent);font-weight:600;">4W Attacking: #${esc(n.cluster_target.id)} ${esc((n.cluster_target.title || '').slice(0, 34))}</span>`
-              : `Active: <strong>${esc(n.active_worker_count || 0)}/${esc(pw)}</strong> • 4W Proved: ${esc(n.cluster_proved || 0)} • Critic: ${esc(n.critic_passed_total || 0)}✓/${esc(n.critic_rejected_total || 0)}✗`)
-          : `Unreachable (${esc(n.error || 'offline')})`;
-        return `<div style="padding:9px 10px;border-radius:9px;border:1px solid ${n.online ? 'rgba(52,211,153,0.32)' : 'rgba(248,113,113,0.28)'};background:rgba(9,14,29,0.58);">` +
-          `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px;">` +
-            `<div><strong style="font-size:0.86rem;">${esc(n.hostname || n.url)}</strong> <span class="step-meta" style="font-size:0.71rem;">${esc(n.display_url || n.url)}</span></div>` +
+        const st = n.stats || {};
+        const act = n.activity || {};
+        const modelShort = formatLlmShortLabel(st.primary_model || '');
+        const stageTag = n.online
+          ? `<span class="badge b-winner" style="font-size:0.66rem;">Stage ${esc(st.stage_level ?? '--')}/8 • ${esc(modelShort)}</span>`
+          : '';
+        const upSec = Number(st.uptime_sec || 0);
+        const upStr = upSec >= 3600 ? `${Math.floor(upSec / 3600)}h ${Math.floor((upSec % 3600) / 60)}m` : `${Math.floor(upSec / 60)}m`;
+
+        let bodyHtml = '';
+        if (!n.online) {
+          bodyHtml = `<div class="step-meta" style="font-size:0.75rem;margin-bottom:8px;color:var(--amber);">Unreachable (${esc(n.error || 'offline')})</div>`;
+        } else {
+          const statPills = [
+            ['Equations', Number(st.completed_equations || 0).toLocaleString()],
+            ['Lean 4', `${Number(st.lean4_verified || 0).toLocaleString()}${st.lean4_last_24h ? ` (+${Number(st.lean4_last_24h).toLocaleString()})` : ''}`],
+            ['Stage 8', `${Number(st.stage8_proved || 0).toLocaleString()}P / ${Number(st.stage8_queued || 0)}Q`],
+            ['Patterns', Number(st.solved_patterns || 0).toLocaleString()],
+            ['Brain Ckpt', `#${st.checkpoint_id ?? '--'} (${Number(st.checkpoint_score || 0).toFixed(2)})`],
+            ['4W / Critic', `${Number(n.cluster_proved || 0)}P • ${Number(n.critic_passed_total || 0)}✓/${Number(n.critic_rejected_total || 0)}✗`],
+          ];
+          const statsGridHtml = `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:7px;">` +
+            statPills.map(([k, v]) =>
+              `<div style="padding:4px 6px;border-radius:6px;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.07);">` +
+                `<div class="step-meta" style="font-size:0.65rem;">${esc(k)}</div>` +
+                `<div style="font-size:0.74rem;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(v)}">${esc(v)}</div>` +
+              `</div>`
+            ).join('') + `</div>`;
+
+          // Live 4W Cluster banner + worker pills if active
+          let clusterLiveHtml = '';
+          if (n.cluster_active && n.cluster_target) {
+            const cw = act.cluster_workers || {};
+            const wPills = ['W1', 'W2', 'W3', 'W4'].map(wid => {
+              const info = cw[wid] || { state: 'IDLE' };
+              const sUp = String(info.state || 'IDLE').toUpperCase();
+              const cls = (sUp === 'PROVED' || sUp === 'VERIFIED_LEMMA') ? 'b-verified' : (sUp === 'CRITIC_REJECTED' ? 'b-rejected' : ((sUp === 'PROVING' || sUp === 'SYNTHESIZING' || sUp === 'HELPING') ? 'b-winner' : 'b-partial'));
+              return `<span class="badge ${cls}" style="font-size:0.62rem;" title="${esc(info.detail || '')}">${wid}:${esc(sUp)}</span>`;
+            }).join(' ');
+            const rTag = act.cluster_round ? `R${act.cluster_round}` : 'R1';
+            const lTag = act.cluster_lifeline ? '+LIFELINE' : '';
+            clusterLiveHtml = `<div style="padding:5px 7px;border-radius:7px;background:rgba(56,189,248,0.10);border:1px solid rgba(56,189,248,0.28);margin-bottom:6px;font-size:0.73rem;">` +
+              `<div style="margin-bottom:4px;"><strong style="color:var(--accent);">⚡ 4W ${esc(rTag)}${esc(lTag)}:</strong> #${esc(n.cluster_target.id)} ${esc((n.cluster_target.title || '').slice(0, 46))}</div>` +
+              `<div style="display:flex;gap:4px;flex-wrap:wrap;">${wPills}</div>` +
+            `</div>`;
+          }
+
+          // Active worker lanes list
+          const awList = Array.isArray(act.active_workers) ? act.active_workers : [];
+          const workersListHtml = awList.length
+            ? `<div style="margin-bottom:6px;padding:5px 7px;border-radius:7px;background:rgba(15,23,42,0.55);border:1px solid rgba(255,255,255,0.06);">` +
+                `<div class="step-meta" style="font-size:0.68rem;font-weight:700;color:#93c5fd;margin-bottom:3px;">Active Lanes (${awList.length}/${pw}) • Session +${esc(st.session_completed || 0)} • Uptime ${esc(upStr)}</div>` +
+                awList.slice(0, 5).map(w =>
+                  `<div class="step-meta" style="font-size:0.70rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(w.label || '')}">• ${esc(w.label || 'working')} <span style="opacity:0.75;">(${esc(w.elapsed_s ?? 0)}s)</span></div>`
+                ).join('') +
+              `</div>`
+            : `<div class="step-meta" style="font-size:0.71rem;margin-bottom:6px;">Active Lanes: 0/${pw} (Idle) • Session +${esc(st.session_completed || 0)} • Uptime ${esc(upStr)}</div>`;
+
+          // Focus + latest events
+          const focusTxt = act.focus_reason ? `<div class="step-meta" style="font-size:0.70rem;margin-bottom:4px;"><strong>Focus:</strong> ${esc(act.focus_reason)}</div>` : '';
+          const recEvs = Array.isArray(act.recent_events) ? act.recent_events.slice(0, 3) : [];
+          const recHtml = recEvs.length
+            ? `<div style="margin-bottom:7px;padding:4px 7px;border-radius:6px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.05);">` +
+                `<div class="step-meta" style="font-size:0.66rem;font-weight:700;margin-bottom:2px;">Latest Activity</div>` +
+                recEvs.map(ev => `<div class="step-meta" style="font-size:0.68rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(ev.message || '')}">› ${esc(ev.message || '')}</div>`).join('') +
+              `</div>`
+            : '';
+
+          bodyHtml = statsGridHtml + focusTxt + clusterLiveHtml + workersListHtml + recHtml;
+        }
+
+        return `<div style="padding:10px 11px;border-radius:10px;border:1px solid ${n.online ? 'rgba(52,211,153,0.34)' : 'rgba(248,113,113,0.28)'};background:rgba(9,14,29,0.62);">` +
+          `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">` +
+            `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">` +
+              `<strong style="font-size:0.89rem;">${esc(n.hostname || n.url)}</strong>` +
+              `<span class="step-meta" style="font-size:0.70rem;">${esc(n.display_url || n.url)}</span>` +
+              stageTag +
+            `</div>` +
             onlineBadge +
           `</div>` +
-          `<div class="step-meta" style="font-size:0.74rem;margin-bottom:7px;">${clLine}</div>` +
+          bodyHtml +
           `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px;">` +
             `<button class="${apCls}" type="button" ${n.online ? '' : 'disabled'} onclick="fleetControlUI('${safeUrl}', {auto_pilot: ${!n.auto_pilot}}, this)">Auto-Pilot: ${n.auto_pilot ? 'ON' : 'OFF'}</button>` +
             `<button class="${clCls}" type="button" ${n.online ? '' : 'disabled'} onclick="fleetControlUI('${safeUrl}', {cluster_enabled: ${!n.cluster_enabled}}, this)">4W Cluster: ${n.cluster_enabled ? 'ON' : 'OFF'}</button>` +
@@ -6433,31 +6507,109 @@ def create_app(
                 urls.append(nu)
         return urls
 
+    def _build_fleet_node_payload(
+        *,
+        node_id: str,
+        hostname: str,
+        url: str,
+        display_url: str,
+        is_local: bool,
+        status_obj: dict[str, Any],
+        eng_st: dict[str, Any],
+        cl_st: dict[str, Any],
+    ) -> dict[str, Any]:
+        now_t = time.time()
+        cf = eng_st.get("curriculum_focus") if isinstance(eng_st.get("curriculum_focus"), dict) else {}
+        s8q = cf.get("stage8_queue") if isinstance(cf.get("stage8_queue"), dict) else {}
+        ck = status_obj.get("active_checkpoint") if isinstance(status_obj.get("active_checkpoint"), dict) else {}
+        llm = status_obj.get("llm_stack") if isinstance(status_obj.get("llm_stack"), dict) else {}
+        aw_out: list[dict[str, Any]] = []
+        for w in list(eng_st.get("active_workers") or [])[:8]:
+            st_at = float(w.get("started_at") or now_t)
+            aw_out.append(
+                {
+                    "label": str(w.get("label") or "worker")[:84],
+                    "kind": str(w.get("kind") or ""),
+                    "elapsed_s": max(0, int(round(now_t - st_at))),
+                }
+            )
+        rec_evs = [
+            {
+                "kind": str(ev.get("kind") or ""),
+                "message": str(ev.get("message") or "")[:120],
+                "ts": ev.get("ts"),
+            }
+            for ev in list(eng_st.get("recent_events") or [])[:5]
+        ]
+        return {
+            "node_id": node_id,
+            "hostname": hostname,
+            "url": url,
+            "display_url": display_url,
+            "is_local": is_local,
+            "online": True,
+            "auto_pilot": bool(eng_st.get("auto_pilot")),
+            "parallel_workers": int(eng_st.get("parallel_workers") or 2),
+            "finetune_threads": int(eng_st.get("finetune_threads") or 4),
+            "active_worker_count": len(aw_out),
+            "cluster_enabled": bool(cl_st.get("enabled", False)),
+            "cluster_active": bool(cl_st.get("active", False)),
+            "cluster_target": cl_st.get("active_target"),
+            "cluster_proved": int(cl_st.get("cluster_proved") or 0),
+            "critic_passed_total": int(cl_st.get("critic_passed_total") or 0),
+            "critic_rejected_total": int(cl_st.get("critic_rejected_total") or 0),
+            "stats": {
+                "completed_equations": int(status_obj.get("completed_equations") or 0),
+                "lean4_verified": int(status_obj.get("lean4_verified") or 0),
+                "lean4_last_24h": int(status_obj.get("lean4_last_24h") or 0),
+                "theorems_proved": int(status_obj.get("theorems_proved") or 0),
+                "solved_patterns": int(status_obj.get("solved_patterns") or 0),
+                "traps_caught": int(status_obj.get("traps_caught") or 0),
+                "stage_level": int(eng_st.get("stage_level") or 0),
+                "checkpoint_id": ck.get("id"),
+                "checkpoint_score": float(ck.get("arena_score") or 0.0),
+                "primary_model": str(llm.get("primary_model") or llm.get("prover_model") or llm.get("local_model") or ""),
+                "session_completed": int(eng_st.get("session_completed") or 0),
+                "uptime_sec": float(eng_st.get("uptime_sec") or 0.0),
+                "stage8_proved": int(s8q.get("proved") or 0),
+                "stage8_queued": int(s8q.get("queued") or 0),
+                "stage8_deferred": int(s8q.get("deferred") or 0),
+            },
+            "activity": {
+                "focus_mode": str(cf.get("mode") or ""),
+                "focus_reason": str(cf.get("reason") or "")[:120],
+                "active_workers": aw_out,
+                "recent_events": rec_evs,
+                "cluster_round": int(cl_st.get("round") or 1),
+                "cluster_lifeline": bool(cl_st.get("lifeline_used", False)),
+                "cluster_workers": dict(cl_st.get("workers") or {}),
+            },
+        }
+
     @app.get("/api/fleet/workers")
     def api_fleet_workers() -> dict[str, Any]:
         store = get_store()
         ident = get_node_identity(store)
         eng_st = engine.get_status()
         cl_st = get_proof_cluster_status(store)
+        local_stats = _cached_stats(store)
+        local_stats["llm_stack"] = _resolve_llm_stack_status()
+        if not (eng_st.get("curriculum_focus") or {}).get("stage8_queue"):
+            s8_q = store.get_stage8_queue_stats()
+            cf_copy = dict(eng_st.get("curriculum_focus") or {})
+            cf_copy["stage8_queue"] = s8_q
+            eng_st = {**eng_st, "curriculum_focus": cf_copy}
         lan_ips = detect_local_ipv4s()
-        local_node = {
-            "node_id": ident["node_id"],
-            "hostname": ident["hostname"],
-            "url": "local",
-            "display_url": f"http://{lan_ips[0]}:{http_port}" if lan_ips else f"http://127.0.0.1:{http_port}",
-            "is_local": True,
-            "online": True,
-            "auto_pilot": bool(eng_st.get("auto_pilot")),
-            "parallel_workers": int(eng_st.get("parallel_workers") or 2),
-            "finetune_threads": int(eng_st.get("finetune_threads") or 4),
-            "active_worker_count": len(eng_st.get("active_workers") or []),
-            "cluster_enabled": bool(cl_st.get("enabled")),
-            "cluster_active": bool(cl_st.get("active")),
-            "cluster_target": cl_st.get("active_target"),
-            "cluster_proved": int(cl_st.get("cluster_proved") or 0),
-            "critic_passed_total": int(cl_st.get("critic_passed_total") or 0),
-            "critic_rejected_total": int(cl_st.get("critic_rejected_total") or 0),
-        }
+        local_node = _build_fleet_node_payload(
+            node_id=str(ident["node_id"]),
+            hostname=str(ident["hostname"]),
+            url="local",
+            display_url=f"http://{lan_ips[0]}:{http_port}" if lan_ips else f"http://127.0.0.1:{http_port}",
+            is_local=True,
+            status_obj=local_stats,
+            eng_st=eng_st,
+            cl_st=cl_st,
+        )
 
         peer_urls = _collect_peer_urls(store)
         ukey = _get_universal_key(store)
@@ -6466,7 +6618,10 @@ def create_app(
 
         def _probe_peer(purl: str) -> dict[str, Any]:
             try:
-                p_eng = _fleet_http_json(f"{purl}/api/engine/status", tokens=toks, timeout_s=3.5)
+                p_status = _fleet_http_json(f"{purl}/api/status", tokens=toks, timeout_s=4.5)
+                p_eng = p_status.get("engine") if isinstance(p_status.get("engine"), dict) else {}
+                if not p_eng:
+                    p_eng = _fleet_http_json(f"{purl}/api/engine/status", tokens=toks, timeout_s=3.5)
                 try:
                     p_cl = _fleet_http_json(f"{purl}/api/cluster-prover/status", tokens=toks, timeout_s=3.0)
                 except Exception:
@@ -6475,24 +6630,16 @@ def create_app(
                     p_peer = _fleet_http_json(f"{purl}/api/peer/status", tokens=toks, timeout_s=3.0)
                 except Exception:
                     p_peer = {}
-                return {
-                    "node_id": str(p_peer.get("node_id") or purl),
-                    "hostname": str(p_peer.get("hostname") or purl),
-                    "url": purl,
-                    "display_url": purl,
-                    "is_local": False,
-                    "online": True,
-                    "auto_pilot": bool(p_eng.get("auto_pilot")),
-                    "parallel_workers": int(p_eng.get("parallel_workers") or 2),
-                    "finetune_threads": int(p_eng.get("finetune_threads") or 4),
-                    "active_worker_count": len(p_eng.get("active_workers") or []),
-                    "cluster_enabled": bool(p_cl.get("enabled", False)),
-                    "cluster_active": bool(p_cl.get("active", False)),
-                    "cluster_target": p_cl.get("active_target"),
-                    "cluster_proved": int(p_cl.get("cluster_proved") or 0),
-                    "critic_passed_total": int(p_cl.get("critic_passed_total") or 0),
-                    "critic_rejected_total": int(p_cl.get("critic_rejected_total") or 0),
-                }
+                return _build_fleet_node_payload(
+                    node_id=str(p_peer.get("node_id") or purl),
+                    hostname=str(p_peer.get("hostname") or purl),
+                    url=purl,
+                    display_url=purl,
+                    is_local=False,
+                    status_obj=p_status,
+                    eng_st=p_eng,
+                    cl_st=p_cl,
+                )
             except Exception as exc:
                 return {
                     "node_id": purl,
