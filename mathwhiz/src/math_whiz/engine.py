@@ -2490,12 +2490,19 @@ class EngineCoordinator:
                                 "exclusive": False,
                             }
                             effective_slots_used += 4
+                            cluster_active = True
+
+                    # Reserve 4 slots for the cooperative cluster when enabled & not yet active so solo items never starve it!
+                    reserve_for_cluster = (
+                        4 if (will_drain_stage8 and cluster_mode_on and not cluster_active and stage8_candidates) else 0
+                    )
+                    solo_slot_cap = max(0, self.config.parallel_workers - reserve_for_cluster)
 
                     s8_idx = 0
                     while (
                         will_drain_stage8
                         and s8_idx < len(stage8_candidates)
-                        and effective_slots_used < self.config.parallel_workers
+                        and effective_slots_used < solo_slot_cap
                     ):
                         picked_q = stage8_candidates[s8_idx]
                         s8_idx += 1

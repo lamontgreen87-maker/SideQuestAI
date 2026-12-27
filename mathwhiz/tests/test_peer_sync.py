@@ -924,23 +924,41 @@ def test_two_way_makeup_and_piping_reflection_over_http(tmp_path: Path) -> None:
     assert (repo_b / "src" / "math_whiz" / "custom_pipe.py").is_file()
     assert (repo_b / ".env").read_text(encoding="utf-8") == "MACHINE_SECRET=B_ONLY\n"
 
-    # 3. Edit helper on Node B (newer mtime) -> Node B pushes reverse update to Node A cleanly
+    # 3. Edit helper on Node B (newer mtime) + add new module + edit engine.py -> batch pushes new dep first, defers reload, commits last
     even_newer_ts = newer_ts + 120.0
+    (repo_a / "src" / "math_whiz" / "engine.py").write_text("CORE = 1\n", encoding="utf-8")
+    os.utime(repo_a / "src" / "math_whiz" / "engine.py", (base_ts, base_ts))
     b_helper = repo_b / "scripts" / "helper.py"
     b_helper.write_text("HELPER = 'v2_from_gaming_pc'\n", encoding="utf-8")
-    os.utime(b_helper, (even_newer_ts, even_newer_ts))
+    b_eng = repo_b / "src" / "math_whiz" / "engine.py"
+    b_eng.write_text("from math_whiz.zebra_dep import VAL\nCORE = VAL\n", encoding="utf-8")
+    b_z = repo_b / "src" / "math_whiz" / "zebra_dep.py"
+    b_z.write_text("VAL = 99\n", encoding="utf-8")
+    for pf in (b_helper, b_eng, b_z):
+        os.utime(pf, (even_newer_ts, even_newer_ts))
+
+    recorded_posts: list[tuple[str, dict]] = []
+
+    class _RecordingTransport(_AppTransport):
+        def post_json(self, path: str, body: dict) -> dict:
+            recorded_posts.append((path, dict(body)))
+            return super().post_json(path, body)
 
     res_push = sync_makeup_with_peer(
         store_b,
-        _AppTransport(client_a, "shared_tok"),
+        _RecordingTransport(client_a, "shared_tok"),
         peer_url="http://node-a:8765",
         local_node_id=str(id_b.get("node_id") or "node-b"),
         local_hostname="PC-B",
         project_root=repo_b,
     )
-    assert res_push["pushed_files"] == ["scripts/helper.py"]
+    assert res_push["pushed_files"][0] == "src/math_whiz/zebra_dep.py"
+    assert res_push["pushed_files"][-1] == "src/math_whiz/engine.py"
+    assert all(b.get("defer_reload") is True for p, b in recorded_posts if p == "/api/peer/makeup")
+    assert recorded_posts[-1][0] == "/api/peer/makeup/commit"
     assert res_push["in_sync"] is True
     assert (repo_a / "scripts" / "helper.py").read_text(encoding="utf-8") == "HELPER = 'v2_from_gaming_pc'\n"
+    assert (repo_a / "src" / "math_whiz" / "zebra_dep.py").is_file()
     assert (repo_a / ".env").read_text(encoding="utf-8") == "MACHINE_SECRET=A_ONLY\n"
     assert store_a.get_app_setting("peer_makeup_status", {}).get("pending_restart") is True
 

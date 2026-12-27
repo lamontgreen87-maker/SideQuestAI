@@ -220,7 +220,7 @@ class SharedProofBlackboard:
                 }
             )
             self.help_event.set()
-        msg = f"Need help on `{title}`" if lean_subgoal else f"Hit barrier: {err_clean[:90]}"
+        msg = f"Need help on `{title}`" if lean_subgoal else f"Hit Lean barrier: {_clean_lean_detail(err_clean, 'tactic rejected')[:90]}"
         self.log_relay(wid, "W2/W3", "help_req", msg)
 
     def claim_next_help_request(self, wid: str) -> dict[str, Any] | None:
@@ -624,12 +624,21 @@ def _persist_verified_lemmas_as_bridges(store: ExperienceStore, parent_item: dic
     return saved
 
 
+def _clean_lean_detail(raw: str | None, fallback: str = "Tactic search exhausted") -> str:
+    txt = str(raw or "").strip()
+    if not txt:
+        return fallback
+    txt = re.sub(r"<stdin>:\d+:\d+:\s*error:\s*", "", txt, flags=re.IGNORECASE).strip()
+    first_ln = txt.splitlines()[0].strip() if txt.splitlines() else txt
+    return (first_ln or fallback)[:110]
+
+
 def run_cooperative_4worker_proof(
     db_path: Path,
     item: dict[str, Any],
     *,
     timeout_s: float = 35.0,
-    overall_budget_s: float = 135.0,
+    overall_budget_s: float = 160.0,
     prove_fn: Callable[..., LeanProveResult] | None = None,
     decompose_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     lifeline_fn: Callable[[dict[str, Any], SharedProofBlackboard], dict[str, Any]] | None = None,
@@ -760,7 +769,7 @@ def run_cooperative_4worker_proof(
             target_for_w1,
             store=w_store,
             timeout_s=float(timeout_s),
-            overall_budget_s=max(35.0, overall_budget_s * 0.42),
+            overall_budget_s=max(32.0, overall_budget_s * 0.36),
             record_memory=True,
             prior_rejected=board.snapshot_failed(),
             extra_hints=_make_lemma_hints(init_lemmas) + base_bridge_hints + plan["strategy_a_hints"],
@@ -770,7 +779,7 @@ def run_cooperative_4worker_proof(
             board.set_worker("W1", "Direct Neural+Tactic", "PROVED", res.winning_label or "tactic_search")
         else:
             _post_barrier_and_help("W1", res)
-            board.set_worker("W1", "Direct Neural+Tactic", "DONE", str(res.error_summary or "passed barrier to team")[:90])
+            board.set_worker("W1", "Direct Neural+Tactic", "DONE", f"R1 barrier: {_clean_lean_detail(res.error_summary, 'passed to R2')}")
         return "W1", res
 
     def _r1_w2_subgoal_a() -> tuple[str, LeanProveResult | None]:
@@ -794,7 +803,7 @@ def run_cooperative_4worker_proof(
                 board.post_verified_lemma("W2", plan["subgoal_a"]["title"], sub_t, res.winning_label or "tactic", res.full_lean_code, for_worker="W1/W4")
                 board.set_worker("W2", "Subgoal Lemma A", "VERIFIED_LEMMA", f"Injected `{plan['subgoal_a']['title']}`")
             else:
-                board.set_worker("W2", "Subgoal Lemma A", "UNPROVED", str(res.error_summary or "")[:80])
+                board.set_worker("W2", "Subgoal Lemma A", "UNPROVED", f"Subgoal A stalled: {_clean_lean_detail(res.error_summary, 'no tactic')}")
             # Immediately check if W1/W4 posted a stuck residual subgoal we can solve!
             _try_help_teammate("W2", "Subgoal A + HelpDesk")
             return "W2", res
@@ -828,10 +837,11 @@ def run_cooperative_4worker_proof(
         try:
             from math_whiz.stage8_researcher import passes_numerical_falsifier
             ok_num, reason_num = passes_numerical_falsifier(lean_target, trials=16, seed=77, allow_lean_typecheck=False)
-            if not ok_num:
+            r_low = str(reason_num or "").lower()
+            if not ok_num and any(tok in r_low for tok in ("counterexample", "violated", "indefinite quadratic", "trivial constant")):
                 with board.lock:
-                    board.falsifier_warning = str(reason_num or "numerical check flagged")[:160]
-                board.log_relay("W3", "ALL", "warning", f"Numerical scout flag: {board.falsifier_warning[:90]}")
+                    board.falsifier_warning = str(reason_num or "counterexample found")[:160]
+                board.log_relay("W3", "ALL", "warning", f"Counterexample scout flag: {board.falsifier_warning[:90]}")
         except Exception:
             pass
 
@@ -854,7 +864,7 @@ def run_cooperative_4worker_proof(
                 board.post_verified_lemma("W3", plan["subgoal_b"]["title"], sub_t, res.winning_label or "tactic", res.full_lean_code, for_worker="W1/W4")
                 board.set_worker("W3", "Subgoal Lemma B + Scout", "VERIFIED_LEMMA", f"Injected `{plan['subgoal_b']['title']}`")
             else:
-                board.set_worker("W3", "Subgoal Lemma B + Scout", "UNPROVED", str(res.error_summary or "")[:80])
+                board.set_worker("W3", "Subgoal Lemma B + Scout", "UNPROVED", f"Subgoal B stalled: {_clean_lean_detail(res.error_summary, 'no tactic')}")
             _try_help_teammate("W3", "Subgoal B + HelpDesk")
             return "W3", res
 
@@ -904,7 +914,7 @@ def run_cooperative_4worker_proof(
             enriched_target,
             store=w_store,
             timeout_s=float(timeout_s),
-            overall_budget_s=max(35.0, overall_budget_s * 0.42),
+            overall_budget_s=max(32.0, overall_budget_s * 0.36),
             record_memory=True,
             allow_pass1_heuristics=False,
             check_falsifier=False,
@@ -916,7 +926,7 @@ def run_cooperative_4worker_proof(
             board.set_worker("W4", "Recombiner Synthesizer", "PROVED", f"{res.winning_label or 'recombined'} ({len(lemmas)} lemmas)")
         else:
             _post_barrier_and_help("W4", res)
-            board.set_worker("W4", "Recombiner Synthesizer", "DONE", str(res.error_summary or "ready for Round 2")[:90])
+            board.set_worker("W4", "Recombiner Synthesizer", "DONE", f"R1 barrier: {_clean_lean_detail(res.error_summary, 'ready for R2')}")
         return "W4", res
 
     worker_results: dict[str, LeanProveResult | None] = {}

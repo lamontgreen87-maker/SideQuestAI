@@ -9,14 +9,18 @@ after unexpected exits.
 from __future__ import annotations
 
 import argparse
+import base64
 import ctypes
 import datetime as dt
+import hashlib
 import json
 import os
+import sqlite3
 import socket
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -208,6 +212,91 @@ def _probe_ui_health(port: int, timeout_s: float = 8.0) -> bool:
         return False
 
 
+def _collect_recovery_peers(db_path: Path) -> tuple[list[str], str]:
+    """Read configured peer URLs and shared token using stdlib only for crash recovery."""
+    tok = str(os.environ.get("MATH_WHIZ_PEER_TOKEN") or os.environ.get("MATH_WHIZ_TOKEN") or "").strip()
+    peers: list[str] = []
+    for raw in str(os.environ.get("MATH_WHIZ_PEER_URL") or "").replace(";", ",").split(","):
+        u = raw.strip().rstrip("/")
+        if u and u not in peers:
+            peers.append(u)
+    if db_path.is_file():
+        try:
+            con = sqlite3.connect(str(db_path), timeout=5.0)
+            try:
+                for key in ("peer_sync_config", "peer_sync_status", "peer_makeup_status"):
+                    row = con.execute("SELECT value_json FROM app_settings WHERE key = ?", (key,)).fetchone()
+                    if not row or not row[0]:
+                        continue
+                    obj = json.loads(row[0])
+                    if not isinstance(obj, dict):
+                        continue
+                    if key == "peer_sync_config" and obj.get("token") and not tok:
+                        tok = str(obj["token"]).strip()
+                    for cand in list(obj.get("peers") or []) if isinstance(obj.get("peers"), list) else list((obj.get("peers") or {}).keys()):
+                        u = str(cand or "").strip().rstrip("/")
+                        if u and u not in peers:
+                            peers.append(u)
+            finally:
+                con.close()
+        except Exception:
+            pass
+    return peers, tok
+
+
+def _recover_makeup_before_boot(log_path: Path) -> int:
+    """Self-heal missing/partial synced modules from a healthy peer after an unexpected boot crash."""
+    peers, tok = _collect_recovery_peers(ROOT_DIR / "data" / "math_whiz.db")
+    if not peers:
+        return 0
+    hdrs = {"Authorization": f"Bearer {tok}"} if tok else {}
+    fixed = 0
+    for purl in peers:
+        try:
+            req = urllib.request.Request(f"{purl}/api/peer/makeup", headers=hdrs)
+            with urllib.request.urlopen(req, timeout=6.0) as resp:
+                man = json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            continue
+        for fmeta in man.get("files") or []:
+            rel = str(fmeta.get("path") or "").replace("\\", "/").lstrip("/")
+            if not rel or ".." in rel or ":" in rel:
+                continue
+            if not (rel == "pyproject.toml" or rel.startswith(("src/math_whiz/", "scripts/", "tests/")) and rel.endswith(".py")):
+                continue
+            dst = ROOT_DIR / rel
+            p_sha = str(fmeta.get("sha256") or "")
+            p_mtime = float(fmeta.get("mtime") or 0.0)
+            need = not dst.is_file()
+            if not need and p_sha:
+                cur_sha = hashlib.sha256(dst.read_bytes()).hexdigest()
+                if cur_sha != p_sha and p_mtime > float(dst.stat().st_mtime) + 1.0:
+                    need = True
+            if not need:
+                continue
+            try:
+                fq = urllib.parse.quote(rel)
+                freq = urllib.request.Request(f"{purl}/api/peer/makeup/file?path={fq}", headers=hdrs)
+                with urllib.request.urlopen(freq, timeout=8.0) as fresp:
+                    fdata = json.loads(fresp.read().decode("utf-8"))
+                raw = base64.b64decode(str(fdata.get("content_b64") or "").encode("ascii"))
+                if rel.endswith(".py"):
+                    compile(raw.decode("utf-8"), rel, "exec")
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                tmp = dst.with_name(f".{dst.name}.recover_tmp")
+                tmp.write_bytes(raw)
+                os.replace(tmp, dst)
+                if p_mtime > 0.0:
+                    os.utime(dst, (time.time(), p_mtime))
+                fixed += 1
+            except Exception as exc:
+                _log(log_path, f"Recovery skip {rel} from {purl}: {exc}")
+        if fixed > 0:
+            _log(log_path, f"Self-healed {fixed} missing/newer makeup file(s) from peer {purl} before reboot.")
+            return fixed
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Math Whiz autonomous watchdog")
     parser.add_argument("--host", default="0.0.0.0")
@@ -310,7 +399,8 @@ def main() -> int:
                 _log(log_path, "Server exited with code 42 (makeup code reload); restarting in 1s...")
                 time.sleep(1)
             else:
-                _log(log_path, f"Server exited with code {rc}; restarting in {args.restart_delay}s...")
+                _log(log_path, f"Server exited with code {rc}; checking peers for recovery before restarting in {args.restart_delay}s...")
+                _recover_makeup_before_boot(log_path)
                 time.sleep(max(1, args.restart_delay))
     finally:
         if mutex_handle and os.name == "nt":

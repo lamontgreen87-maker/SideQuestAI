@@ -440,6 +440,9 @@ def sync_makeup_with_peer(
     warnings: list[str] = []
 
     if local_man.get("makeup_fingerprint") != peer_man.get("makeup_fingerprint"):
+        pull_items: list[tuple[str, dict[str, Any], dict[str, Any] | None, float]] = []
+        push_items: list[tuple[int, str, dict[str, Any] | None]] = []
+
         for rel in all_paths:
             try:
                 norm = normalize_makeup_path(rel)
@@ -454,37 +457,65 @@ def sync_makeup_with_peer(
             p_mtime = float(pf["mtime"]) if pf is not None else -1.0
 
             if pf is not None and (lf is None or p_mtime > l_mtime + 1.0):
-                try:
-                    f_data = transport.get_json(f"/api/peer/makeup/file?path={urllib.parse.quote(norm)}")
-                    raw_b = base64.b64decode(str(f_data.get("content_b64") or "").encode("ascii"))
-                    res = receive_makeup_file(
-                        rel_path=norm,
-                        raw_bytes=raw_b,
-                        expected_sha256=str(f_data.get("sha256") or pf["sha256"]),
-                        incoming_mtime=float(f_data.get("mtime") or p_mtime),
-                        force=(lf is None),
-                        project_root=root,
-                    )
-                    if res.get("applied"):
-                        pulled_files.append(norm)
-                except Exception as exc:
-                    warnings.append(f"pull:{norm}:{exc}")
+                pull_items.append((norm, pf, lf, p_mtime))
             elif lf is not None and (pf is None or l_mtime > p_mtime + 1.0):
-                try:
-                    local_payload = read_makeup_file(norm, project_root=root)
-                    ack = transport.post_json(
-                        "/api/peer/makeup",
-                        {
-                            "source_node_id": local_node_id,
-                            "source_hostname": local_hostname,
-                            "force": (pf is None),
-                            **local_payload,
-                        },
-                    )
-                    if ack.get("applied"):
-                        pushed_files.append(norm)
-                except Exception as exc:
-                    warnings.append(f"push:{norm}:{exc}")
+                # Push brand-new modules first, non-core modules next, and entrypoints last
+                if pf is None:
+                    prio = 0
+                elif norm in ("src/math_whiz/engine.py", "src/math_whiz/web.py", "src/math_whiz/cli.py"):
+                    prio = 2
+                else:
+                    prio = 1
+                push_items.append((prio, norm, pf))
+
+        for norm, pf, lf, p_mtime in pull_items:
+            try:
+                f_data = transport.get_json(f"/api/peer/makeup/file?path={urllib.parse.quote(norm)}")
+                raw_b = base64.b64decode(str(f_data.get("content_b64") or "").encode("ascii"))
+                res = receive_makeup_file(
+                    rel_path=norm,
+                    raw_bytes=raw_b,
+                    expected_sha256=str(f_data.get("sha256") or pf["sha256"]),
+                    incoming_mtime=float(f_data.get("mtime") or p_mtime),
+                    force=(lf is None),
+                    project_root=root,
+                )
+                if res.get("applied"):
+                    pulled_files.append(norm)
+            except Exception as exc:
+                warnings.append(f"pull:{norm}:{exc}")
+
+        push_items.sort(key=lambda item: (item[0], item[1]))
+        for _prio, norm, pf in push_items:
+            try:
+                local_payload = read_makeup_file(norm, project_root=root)
+                ack = transport.post_json(
+                    "/api/peer/makeup",
+                    {
+                        "source_node_id": local_node_id,
+                        "source_hostname": local_hostname,
+                        "force": (pf is None),
+                        "defer_reload": True,
+                        **local_payload,
+                    },
+                )
+                if ack.get("applied"):
+                    pushed_files.append(norm)
+            except Exception as exc:
+                warnings.append(f"push:{norm}:{exc}")
+
+        if pushed_files:
+            try:
+                transport.post_json(
+                    "/api/peer/makeup/commit",
+                    {
+                        "source_node_id": local_node_id,
+                        "source_hostname": local_hostname,
+                        "pushed_files": pushed_files,
+                    },
+                )
+            except Exception:
+                pass
 
     # Refresh both manifests when files changed so fingerprints & pipeline snapshots reflect settled state
     final_local = (

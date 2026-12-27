@@ -438,6 +438,13 @@ class PeerMakeupFileRequest(BaseModel):
     mtime: float = 0.0
     content_b64: str
     force: bool = False
+    defer_reload: bool = False
+
+
+class PeerMakeupCommitRequest(BaseModel):
+    source_node_id: str = ""
+    source_hostname: str = ""
+    pushed_files: list[str] = Field(default_factory=list)
 
 
 _INDEX_HTML = r"""<!DOCTYPE html>
@@ -6131,8 +6138,23 @@ def create_app(
                 "updated_files": prev_files[-30:],
             })
             store.set_app_setting("peer_makeup_status", st_map)
-            engine.request_reload_if_enabled(store, reason=f"received {res['path']} from {req.source_hostname or 'peer'}")
+            if not req.defer_reload:
+                engine.request_reload_if_enabled(store, reason=f"received {res['path']} from {req.source_hostname or 'peer'}")
         return {"ok": True, **res}
+
+    @app.post("/api/peer/makeup/commit", dependencies=[Depends(require_auth)])
+    def api_peer_makeup_commit(req: PeerMakeupCommitRequest | None = None) -> dict[str, Any]:
+        store = get_store()
+        st_map = store.get_app_setting("peer_makeup_status", {})
+        pending = isinstance(st_map, dict) and bool(st_map.get("pending_restart"))
+        body = req or PeerMakeupCommitRequest()
+        triggered = False
+        if pending:
+            triggered = engine.request_reload_if_enabled(
+                store,
+                reason=f"batch commit ({len(body.pushed_files)} file(s)) from {body.source_hostname or 'peer'}",
+            )
+        return {"ok": True, "pending_restart": pending, "reload_triggered": triggered}
 
     @app.post("/api/peer/makeup/sync", dependencies=[Depends(require_auth)])
     def api_peer_makeup_sync(req: PeerSyncTriggerRequest | None = None) -> dict[str, Any]:
