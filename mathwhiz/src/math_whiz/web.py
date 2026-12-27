@@ -62,6 +62,11 @@ from math_whiz.peer_sync import (
     validate_and_install_peer_brain,
 )
 from math_whiz.makeup_sync import sync_makeup_with_peer
+from math_whiz.proof_cluster import (
+    get_proof_cluster_status,
+    is_cluster_proof_mode_enabled,
+    set_cluster_proof_mode,
+)
 from math_whiz.stage7_frontier import (
     run_frontier_session,
     run_stage7_qualifying_exam,
@@ -1001,6 +1006,21 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     </div>
     <div id="learningProgressWrap" style="display:none;"></div>
     <div id="rookieTelemetryStrip" style="display:none;margin-top:8px;"></div>
+    <div id="proofClusterBox" style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(56,189,248,0.35);background:linear-gradient(135deg,rgba(14,165,233,0.09),rgba(139,92,246,0.08));">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong style="font-size:0.9rem;">⚡ 4-Worker Cooperative Proof Cluster</strong>
+          <span class="badge b-verified" id="clusterModeBadge">CLUSTER: ON</span>
+          <span class="step-meta" id="clusterStatsMeta">Proved: 0 • Helper Lemmas Verified: 0</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button id="clusterToggleBtn" class="small emerald" type="button" onclick="toggleClusterProverUI(this)">Cluster Mode: ON</button>
+          <button id="clusterRunNowBtn" class="small amber" type="button" onclick="runClusterProverNowUI(this)">⚡ Attack Hardest Theorem (4W)</button>
+        </div>
+      </div>
+      <div class="step-meta" id="clusterTargetLine" style="margin-top:6px;font-size:0.79rem;">All 4 lanes team up on ONE hard Lean 4 theorem: W1 Direct Neural • W2 Subgoal A • W3 Subgoal B + Scout • W4 Recombiner.</div>
+      <div id="clusterWorkersGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:6px;margin-top:8px;"></div>
+    </div>
     <div class="live-strip">
       <div class="feed-box" id="activeWorkersBox"><div class="step-meta">Workers idle</div></div>
       <div class="feed-box" id="recentFeedBox"><div class="step-meta">Waiting for live events...</div></div>
@@ -4566,8 +4586,85 @@ async function syncPeersNowUI(btn) {
   } catch (e) { showToast('Peer sync error: ' + e.message); }
 }
 
+let CLUSTER_MODE_ENABLED = true;
+
+async function loadClusterProverStatus() {
+  return runSingleFlight('cluster_prover', async () => {
+    try {
+      const st = await fetchJsonWithTimeout('/api/cluster-prover/status', 8000);
+      CLUSTER_MODE_ENABLED = Boolean(st.enabled);
+      const badge = document.getElementById('clusterModeBadge');
+      const btn = document.getElementById('clusterToggleBtn');
+      const meta = document.getElementById('clusterStatsMeta');
+      const tLine = document.getElementById('clusterTargetLine');
+      const grid = document.getElementById('clusterWorkersGrid');
+      if (badge) {
+        badge.textContent = st.active ? '4W ATTACKING NOW' : (CLUSTER_MODE_ENABLED ? 'CLUSTER: ON' : 'CLUSTER: OFF (SOLO LANES)');
+        badge.className = 'badge ' + (st.active ? 'b-winner' : (CLUSTER_MODE_ENABLED ? 'b-verified' : 'b-partial'));
+      }
+      if (btn) {
+        btn.textContent = CLUSTER_MODE_ENABLED ? 'Cluster Mode: ON' : 'Cluster Mode: OFF';
+        btn.className = CLUSTER_MODE_ENABLED ? 'small emerald' : 'small';
+      }
+      if (meta) {
+        meta.textContent = `Runs: ${st.total_runs || 0} • Cluster Proved: ${st.cluster_proved || 0} • Helper Lemmas Verified: ${st.lemmas_verified_total || 0}`;
+      }
+      if (tLine) {
+        if (st.active && st.active_target) {
+          tLine.innerHTML = `<strong style="color:var(--accent);">Active Target:</strong> [${esc(st.active_target.track || 'open')}] #${esc(st.active_target.id)} ${esc(st.active_target.title || '')} <span style="opacity:0.8;">(Decomposer: ${esc(st.active_target.decomposer || 'codebot-3.0-8b')})</span>`;
+        } else if (Array.isArray(st.recent_runs) && st.recent_runs.length) {
+          const r = st.recent_runs[0];
+          const resBadge = r.proved ? `<span class="badge b-verified">PROVED via ${esc(r.winning_worker || 'cluster')}</span>` : `<span class="badge b-partial">UNPROVED</span>`;
+          tLine.innerHTML = `Last Cluster Attack: #${esc(r.id)} ${esc(r.title || '')} ${resBadge} • ${esc(r.lemmas_verified || 0)} helper lemmas • ${esc(r.elapsed_s || 0)}s`;
+        } else {
+          tLine.textContent = 'All 4 lanes team up on ONE hard Lean 4 theorem: W1 Direct Neural • W2 Subgoal A • W3 Subgoal B + Scout • W4 Recombiner.';
+        }
+      }
+      if (grid) {
+        const ws = st.workers || {};
+        const defs = [
+          ['W1', 'Direct Neural+Tactic'],
+          ['W2', 'Subgoal Lemma A'],
+          ['W3', 'Subgoal Lemma B + Scout'],
+          ['W4', 'Recombiner Synthesizer'],
+        ];
+        grid.innerHTML = defs.map(([wid, fallbackRole]) => {
+          const w = ws[wid] || { role: fallbackRole, state: 'IDLE', detail: 'Ready for next hard theorem' };
+          const stUp = String(w.state || 'IDLE').toUpperCase();
+          const bCls = (stUp === 'PROVED' || stUp === 'VERIFIED_LEMMA') ? 'b-verified' : ((stUp === 'PROVING' || stUp === 'SYNTHESIZING' || stUp === 'STARTING') ? 'b-winner' : 'b-partial');
+          return `<div style="padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.09);background:rgba(9,14,29,0.52);font-size:0.75rem;">` +
+            `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;"><strong>${esc(wid)} • ${esc(w.role || fallbackRole)}</strong><span class="badge ${bCls}" style="font-size:0.65rem;">${esc(stUp)}</span></div>` +
+            `<div class="step-meta" style="margin-top:3px;font-size:0.71rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(w.detail || '')}">${esc(w.detail || 'Ready')}</div>` +
+            `</div>`;
+        }).join('');
+      }
+    } catch (_) {}
+  });
+}
+
+async function toggleClusterProverUI(btn) {
+  try {
+    const res = await apiPost('/api/cluster-prover/toggle', { enabled: !CLUSTER_MODE_ENABLED }, btn);
+    CLUSTER_MODE_ENABLED = Boolean(res.enabled);
+    showToast(CLUSTER_MODE_ENABLED ? '4-Worker Cooperative Proof Cluster: ON (all 4 lanes attack 1 hard theorem)' : '4-Worker Cluster: OFF (back to independent solo lanes)');
+    await loadClusterProverStatus();
+  } catch (e) { showToast('Cluster toggle error: ' + e.message); }
+}
+
+async function runClusterProverNowUI(btn) {
+  try {
+    const res = await apiPost('/api/cluster-prover/run', {}, btn);
+    if (!res.started) {
+      showToast(res.error || 'Could not launch cluster right now');
+    } else {
+      showToast(`4-Worker Cluster attacking #${res.target_id}: ${res.title}`);
+    }
+    await Promise.allSettled([loadClusterProverStatus(), loadStatus()]);
+  } catch (e) { showToast('Cluster launch error: ' + e.message); }
+}
+
 async function refreshAll() {
-  await Promise.allSettled([loadStatus(), loadProgress(), loadStage8Roadmap(), loadPeerSyncStatus()]);
+  await Promise.allSettled([loadStatus(), loadClusterProverStatus(), loadProgress(), loadStage8Roadmap(), loadPeerSyncStatus()]);
   setTimeout(() => {
     Promise.allSettled([loadAlerts(), loadBountyRepos(), loadDiscoveries(), loadDailyArena(), loadSwarmLookup(), loadLeaderboard(), loadPvpArena(), loadQueue(), loadFrontier()]);
   }, 150);
@@ -4586,6 +4683,7 @@ async function pollLoop() {
       metaEl.textContent = 'Connection paused / reconnecting to SER5 node...';
     }
   }
+  loadClusterProverStatus().catch(() => {});
   loadAlerts().catch(() => {});
   if (LAST_EVOLUTION === null || (POLL_TICK % 3) === 0) {
     loadProgress().catch(() => {});
@@ -6065,6 +6163,31 @@ def create_app(
         saved = save_peer_config(store, patch)
         engine._wake_event.set()
         return saved
+
+    @app.get("/api/cluster-prover/status")
+    def api_cluster_prover_status() -> dict[str, Any]:
+        store = get_store()
+        st = get_proof_cluster_status(store)
+        st["parallel_workers"] = int(engine.config.parallel_workers)
+        return st
+
+    @app.post("/api/cluster-prover/toggle", dependencies=[Depends(require_auth)])
+    def api_cluster_prover_toggle(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        store = get_store()
+        body = payload or {}
+        if "enabled" in body:
+            enabled = set_cluster_proof_mode(store, bool(body["enabled"]))
+        else:
+            enabled = set_cluster_proof_mode(store, not is_cluster_proof_mode_enabled(store))
+        engine._wake_event.set()
+        return {"ok": True, "enabled": enabled}
+
+    @app.post("/api/cluster-prover/run", dependencies=[Depends(require_auth)])
+    def api_cluster_prover_run(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        body = payload or {}
+        raw_tid = body.get("target_id")
+        tid = int(raw_tid) if raw_tid is not None and str(raw_tid).strip() else None
+        return engine.trigger_cluster_proof(target_id=tid)
 
     @app.post("/api/peer/sync", dependencies=[Depends(require_auth)])
     def api_peer_sync(req: PeerSyncTriggerRequest | None = None) -> dict[str, Any]:

@@ -57,6 +57,11 @@ from math_whiz.peer_sync import (
     sync_makeup_all_peers,
 )
 from math_whiz.physics import run_physics_session
+from math_whiz.proof_cluster import (
+    get_proof_cluster_status,
+    is_cluster_proof_mode_enabled,
+    run_cooperative_4worker_proof,
+)
 from math_whiz.rung3 import run_rung3_session
 from math_whiz.sandbox import create_initial_state, equations_from_strs, shutdown_sandbox_worker
 from math_whiz.state import Verdict
@@ -1580,6 +1585,94 @@ class EngineCoordinator:
                 self._in_flight_stage8_ids.discard(sid)
             self._wake_event.set()
 
+    def _run_idle_stage8_cluster(self, item: dict[str, Any]) -> None:
+        """Deploy all 4 workers cooperatively onto ONE hard Stage 8/9 theorem."""
+        sid = int(item["id"])
+        try:
+            res = run_cooperative_4worker_proof(self.db_path, item)
+            lemmas_n = int(res.get("verified_lemmas_count") or 0)
+            elapsed_s = res.get("elapsed_s", 0.0)
+            if res.get("proved"):
+                with self._lock:
+                    self._session_completed += 1
+                if res.get("money_alert"):
+                    self._log_event(
+                        "trophy",
+                        f"4-WORKER CLUSTER BREAKTHROUGH: Proved [{res.get('track', 'open')}] #{sid} {str(res.get('title') or '')[:42]} via {res.get('winning_worker')} ({lemmas_n} lemmas, {elapsed_s}s)",
+                    )
+                self._log_event(
+                    "autopilot",
+                    f"4W-Cluster PROVED [{res.get('track', 'open')}] #{sid} {str(res.get('title') or '')[:32]} via {res.get('winning_worker')} ({lemmas_n} lemmas, {elapsed_s}s)",
+                )
+            else:
+                self._log_event(
+                    "autopilot",
+                    f"4W-Cluster [{res.get('track', 'open')}] #{sid} -> {res.get('status')} ({lemmas_n} lemmas, {elapsed_s}s: {str(res.get('error') or '')[:55]})",
+                )
+        finally:
+            with self._lock:
+                self._in_flight_stage8_ids.discard(sid)
+            self._wake_event.set()
+
+    def trigger_cluster_proof(self, target_id: int | None = None) -> dict[str, Any]:
+        """Manually launch a 4-worker cooperative proof cluster on one queued Stage 8 theorem."""
+        store = ExperienceStore(self.db_path)
+        item: dict[str, Any] | None = None
+        if target_id is not None:
+            item = store.get_stage8_target(int(target_id))
+            if item is None:
+                return {"started": False, "error": f"Stage 8 target #{target_id} not found"}
+        else:
+            cands = store.fetch_stage8_queue(status="QUEUED", limit=60)
+            with self._lock:
+                in_flight = set(self._in_flight_stage8_ids)
+            avail = [c for c in cands if int(c["id"]) not in in_flight]
+            if not avail:
+                return {"started": False, "error": "No available QUEUED Stage 8 theorem right now"}
+            # Prefer hardest open/multi-attempt theorem
+            avail.sort(
+                key=lambda r: (
+                    1 if r.get("is_external_open") else 0,
+                    int(r.get("difficulty") or 1),
+                    int(r.get("attempts") or 0),
+                ),
+                reverse=True,
+            )
+            item = avail[0]
+
+        qid = int(item["id"])
+        with self._lock:
+            if qid in self._in_flight_stage8_ids:
+                return {"started": False, "error": f"Theorem #{qid} is already in flight"}
+            if any(m.get("kind") == "autopilot_stage8_cluster" for m in self._active_futures.values()):
+                return {"started": False, "error": "A 4-worker cooperative proof cluster is already running"}
+            self._in_flight_stage8_ids.add(qid)
+            trk_lbl = str(item.get("track") or "open")
+            ttl_lbl = str(item.get("title") or f"Theorem #{qid}")[:30]
+            if self._executor is not None:
+                fut = self._executor.submit(self._run_idle_stage8_cluster, item)
+                self._active_futures[fut] = {
+                    "label": f"4-Worker Cluster [{trk_lbl}] #{qid}: {ttl_lbl}",
+                    "kind": "autopilot_stage8_cluster",
+                    "started_at": time.time(),
+                    "job": None,
+                    "exclusive": False,
+                }
+            else:
+                threading.Thread(
+                    target=self._run_idle_stage8_cluster,
+                    args=(item,),
+                    name=f"mw-manual-cluster-{qid}",
+                    daemon=True,
+                ).start()
+        self._log_event("autopilot", f"Launched 4-Worker Cooperative Cluster on #{qid}: {str(item.get('title') or '')[:44]}")
+        return {
+            "started": True,
+            "target_id": qid,
+            "title": str(item.get("title") or f"Theorem #{qid}"),
+            "track": str(item.get("track") or "open"),
+        }
+
     def _run_idle_discovery(self, mode: str) -> None:
         try:
             store = ExperienceStore(self.db_path)
@@ -2348,14 +2441,61 @@ class EngineCoordinator:
                         }
                         aux_active = True
 
-                    # 2. Fan out distinct Stage 8/9 open queue theorems across ALL remaining free worker slots!
+                    # 2. Cooperative 4-Worker Proof Cluster + remaining parallel Stage 8/9 theorem slots
                     will_drain_stage8 = bool(stage8_open_now > 0 or curriculum_mode == "stage8_drill")
-                    s8_idx = 0
+                    effective_slots_used = sum(
+                        4 if meta.get("kind") == "autopilot_stage8_cluster" else 1
+                        for meta in self._active_futures.values()
+                    )
+                    cluster_active = "autopilot_stage8_cluster" in active_kinds
+                    cluster_mode_on = bool(
+                        is_cluster_proof_mode_enabled(store) and self.config.parallel_workers >= 4
+                    )
                     dispatched_s8 = 0
+                    if (
+                        will_drain_stage8
+                        and cluster_mode_on
+                        and not cluster_active
+                        and (effective_slots_used + 4) <= self.config.parallel_workers
+                        and stage8_candidates
+                    ):
+                        avail_cluster = [
+                            c for c in stage8_candidates if int(c["id"]) not in self._in_flight_stage8_ids
+                        ]
+                        if avail_cluster:
+                            # Prioritize hard / open / retried theorems for the 4-worker cluster
+                            avail_cluster.sort(
+                                key=lambda r: (
+                                    1 if r.get("is_external_open") else 0,
+                                    1 if int(r.get("difficulty") or 1) >= 2 else 0,
+                                    int(r.get("attempts") or 0),
+                                ),
+                                reverse=True,
+                            )
+                            picked_c = avail_cluster[0]
+                            cid = int(picked_c["id"])
+                            self._in_flight_stage8_ids.add(cid)
+                            self._idle_cycle += 1
+                            self._mode_last_cycle["stage8_drill"] = scan_cycle
+                            self._log_event("autopilot", f"4-Worker Cluster Mode: {curriculum_reason}")
+                            dispatched_s8 += 1
+                            fut = self._executor.submit(self._run_idle_stage8_cluster, picked_c)
+                            trk_lbl = str(picked_c.get("track") or "open")
+                            ttl_lbl = str(picked_c.get("title") or f"Theorem #{cid}")[:28]
+                            self._active_futures[fut] = {
+                                "label": f"4-Worker Cluster [{trk_lbl}] #{cid}: {ttl_lbl}",
+                                "kind": "autopilot_stage8_cluster",
+                                "started_at": time.time(),
+                                "job": None,
+                                "exclusive": False,
+                            }
+                            effective_slots_used += 4
+
+                    s8_idx = 0
                     while (
                         will_drain_stage8
                         and s8_idx < len(stage8_candidates)
-                        and len(self._active_futures) < self.config.parallel_workers
+                        and effective_slots_used < self.config.parallel_workers
                     ):
                         picked_q = stage8_candidates[s8_idx]
                         s8_idx += 1
@@ -2378,6 +2518,7 @@ class EngineCoordinator:
                             "job": None,
                             "exclusive": False,
                         }
+                        effective_slots_used += 1
 
                     fresh_candidates = [
                         p
@@ -2387,7 +2528,7 @@ class EngineCoordinator:
                     idx = 0
                     while (
                         idx < len(fresh_candidates)
-                        and len(self._active_futures) < self.config.parallel_workers
+                        and effective_slots_used < self.config.parallel_workers
                     ):
                         picked = fresh_candidates[idx]
                         idx += 1
@@ -2400,6 +2541,7 @@ class EngineCoordinator:
                             "job": None,
                             "exclusive": False,
                         }
+                        effective_slots_used += 1
 
                     # Keep queue fed ahead of workers when neither active Stage 8 drainage nor pending equations fill capacity
                     remaining_fresh = len(fresh_candidates) - idx
@@ -2407,7 +2549,7 @@ class EngineCoordinator:
                     if (
                         not stage8_blocking
                         and remaining_fresh < self.config.parallel_workers
-                        and len(self._active_futures) < self.config.parallel_workers
+                        and effective_slots_used < self.config.parallel_workers
                         and not aux_active
                     ):
                         self._idle_cycle += 1
