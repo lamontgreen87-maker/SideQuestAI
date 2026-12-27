@@ -198,3 +198,57 @@ def run_section_2():
 """
     assert check_scientific_validity(code=c_ok, out="SEC1_OUT=0.21 | aux=0.001", title="Gaia Split", data_first=True) is None
 
+
+def test_rejects_missing_claimed_columns_and_indirect_zero_null():
+    # 1. Claims n_over_z and binding_per_a_kev, loads ['z', 'n'] instead (replays accf84a7)
+    c_iso = """
+from scipy.stats import spearmanr
+from open_catalog_loader import load_catalog
+cat = load_catalog('iaea_nuclides', ['z', 'n'])
+r, p = spearmanr(cat['discovery']['z'], cat['discovery']['n'])
+print(f"SEC1_OUT={r:.6g} | aux={p:.6g}")
+"""
+    e_iso = check_scientific_validity(
+        code=c_iso,
+        out="SEC1_OUT=0.968 | aux=0",
+        title="Positive Correlation Between n_over_z and binding_per_a_kev Across Isotopes",
+        hypothesis="The ratio n_over_z is positively correlated with binding_per_a_kev across isotopes.",
+        data_first=True,
+    )
+    assert e_iso is not None and "claimed_columns_missing_from_code" in e_iso
+
+    # 2. Claims mu_sh0es, loads ['zhd', 'zhel'] instead (replays 99c23124)
+    c_sne = """
+import numpy as np
+from open_catalog_loader import load_catalog
+cat = load_catalog('pantheon_sne', ['zhd', 'zhel'])
+r = float(np.corrcoef(cat['discovery']['zhd'], cat['discovery']['zhel'])[0][1])
+print(f"SEC2_OUT={r:.6g} | aux=ok")
+"""
+    e_sne = check_scientific_validity(
+        code=c_sne,
+        out="SEC2_OUT=0.999992 | aux=ok",
+        title="Pantheon+ SNe Local Hubble Flow Fit Confirms Valid zhd vs mu_sh0es Slope",
+        hypothesis="The slope of zhd vs mu_sh0es matches 5*log10(c/H0)+25.",
+        data_first=True,
+    )
+    assert e_sne is not None and "claimed_columns_missing_from_code" in e_sne
+
+    # 3. Indirect zero-null variable assignment (replays 569a29b7)
+    c_ind = """
+import numpy as np
+from scipy.stats import ttest_ind
+obsc_flux = 1e-7 * (1.0 + 0.2 * np.random.randn(100))
+null_null = np.zeros_like(obsc_flux)
+t_stat, p_val = ttest_ind(obsc_flux, null_null)
+print(f"SEC3_OUT={t_stat:.6g} | aux={p_val:.6g}")
+"""
+    e_ind = check_scientific_validity(
+        code=c_ind,
+        out="SEC3_OUT=11.46 | aux=1e-23",
+        title="High-Energy Neutrino Fluxes in Starburst Galaxies",
+        data_first=False,
+    )
+    assert e_ind is not None and "fake_zero_null_test" in e_ind
+
+

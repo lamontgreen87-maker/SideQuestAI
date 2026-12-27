@@ -84,8 +84,31 @@ def _extract_names(node: ast.AST) -> Set[str]:
     return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
 
 
+def _is_zero_array_expr(node: ast.AST) -> Optional[str]:
+    """Return tag if AST expression constructs an all-zero constant array."""
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Call):
+            sub_fn = sub.func.id if isinstance(sub.func, ast.Name) else (sub.func.attr if isinstance(sub.func, ast.Attribute) else "")
+            if sub_fn in {"zeros", "zeros_like"}:
+                return f"{sub_fn}(...)"
+            if sub_fn == "full" and len(sub.args) >= 2 and isinstance(sub.args[1], ast.Constant) and sub.args[1].value in (0, 0.0):
+                return "full(..., 0)"
+        elif isinstance(sub, ast.BinOp) and isinstance(sub.op, ast.Mult):
+            for side in (sub.left, sub.right):
+                if isinstance(side, ast.List) and len(side.elts) == 1 and isinstance(side.elts[0], ast.Constant) and side.elts[0].value in (0, 0.0):
+                    return "[0]*N"
+    return None
+
+
 def _detect_zero_null_ast(tree: ast.AST) -> Optional[str]:
-    """Detect two-sample tests where any argument uses zeros/zeros_like/full(..., 0)/[0]*N (handles nested calls)."""
+    """Detect two-sample tests comparing against zeros/zeros_like/full(..., 0)/[0]*N directly OR via assigned variable."""
+    zero_vars: Dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            tag = _is_zero_array_expr(node.value)
+            if tag:
+                zero_vars[node.targets[0].id] = tag
+
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
@@ -93,22 +116,48 @@ def _detect_zero_null_ast(tree: ast.AST) -> Optional[str]:
         if fn_name not in _TWO_SAMPLE_TESTS:
             continue
         for arg in node.args[:2]:
+            direct_tag = _is_zero_array_expr(arg)
+            if direct_tag:
+                return (
+                    f"fake_zero_null_test: `{fn_name}` compares against `{direct_tag}` which fabricates p-values; "
+                    "use real permutation, holdout, or physical null controls"
+                )
             for sub in ast.walk(arg):
-                if isinstance(sub, ast.Call):
-                    sub_fn = sub.func.id if isinstance(sub.func, ast.Name) else (sub.func.attr if isinstance(sub.func, ast.Attribute) else "")
-                    if sub_fn in {"zeros", "zeros_like"}:
-                        return (
-                            f"fake_zero_null_test: `{fn_name}` compares against `{sub_fn}(...)` which fabricates p-values; "
-                            "use real permutation, holdout, or physical null controls"
-                        )
-                    if sub_fn == "full" and len(sub.args) >= 2 and isinstance(sub.args[1], ast.Constant) and sub.args[1].value in (0, 0.0):
-                        return (
-                            f"fake_zero_null_test: `{fn_name}` compares against `full(..., 0)` which fabricates p-values"
-                        )
-                elif isinstance(sub, ast.BinOp) and isinstance(sub.op, ast.Mult):
-                    for side in (sub.left, sub.right):
-                        if isinstance(side, ast.List) and len(side.elts) == 1 and isinstance(side.elts[0], ast.Constant) and side.elts[0].value in (0, 0.0):
-                            return f"fake_zero_null_test: `{fn_name}` compares against `[0]*N` constant-zero array"
+                if isinstance(sub, ast.Name) and sub.id in zero_vars:
+                    return (
+                        f"fake_zero_null_test: `{fn_name}` compares against `{sub.id}` (assigned to `{zero_vars[sub.id]}`) "
+                        "which fabricates p-values; use real permutation, holdout, or physical null controls"
+                    )
+    return None
+
+
+_NON_COLUMN_SNAKE_TOKENS = {
+    "p_val", "p_value", "p_lee", "t_stat", "t_statistic", "r_xy", "r_s", "z_score", "z_bin",
+    "m_sun", "m_c", "m_bh", "m_nu", "m_e", "m_p", "h_0", "t_c", "t_eff", "eta_rad",
+    "delta_r", "delta_m", "alpha_13", "r_g", "c_s", "v_s", "e_k", "l_bol",
+    "data_first", "open_question", "sec1_out", "sec2_out", "sec3_out", "sec4_out",
+    "even_odd", "non_zero", "high_z", "low_z", "mid_z",
+}
+
+
+def _detect_missing_claimed_columns(title_hyp: str, non_import_low: str) -> Optional[str]:
+    """Ensure every explicit snake_case catalog column named in title/hypothesis is actually used in code."""
+    claimed = []
+    for m in re.finditer(r"\b([a-z][a-z0-9]*_[a-z0-9_]+)\b", title_hyp, re.I):
+        tok = m.group(1).lower()
+        if len(tok) < 5 or tok in _NON_COLUMN_SNAKE_TOKENS:
+            continue
+        if re.match(r"^[a-z]_\d+$", tok) or re.match(r"^(?:sec|shard|sub)\d+", tok):
+            continue
+        if tok not in claimed:
+            claimed.append(tok)
+
+    missing = [col for col in claimed if col not in non_import_low]
+    if missing:
+        return (
+            f"claimed_columns_missing_from_code: title/hypothesis claims column(s) {', '.join(missing)}, "
+            "but experiment_code never loads or computes them"
+        )
     return None
 
 
@@ -358,6 +407,10 @@ def check_scientific_validity(
                     "uncomputed_claimed_permutation_null: hypothesis claims a permutation/Monte Carlo/time-slide null, "
                     "but code contains no permutation, shuffle, or `np.roll` resampling"
                 )
+
+        col_err = _detect_missing_claimed_columns(hyp_title, non_import_low)
+        if col_err:
+            return col_err
 
     # 6. Physical parameter sanity checks (e.g., Hubble constant fit)
     h0_err = _detect_unphysical_hubble(f"{title or ''} {hypothesis or ''}", out_s)
