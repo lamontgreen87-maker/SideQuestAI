@@ -88,6 +88,10 @@ def get_proof_cluster_status(store: ExperienceStore) -> dict[str, Any]:
                 with board.lock:
                     base["workers"] = {k: dict(v) for k, v in board.worker_states.items()}
                     base["live_lemmas_verified"] = len(board.verified_lemmas)
+        else:
+            # Never show stale active=True left in SQLite after a restart
+            base["active"] = False
+            base["active_target"] = None
     return base
 
 
