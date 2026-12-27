@@ -214,12 +214,18 @@ def _call_decomposer_llm(model: str, system_prompt: str, user_prompt: str, timeo
 
 def _normalize_subgoal_lean_target(raw_stmt: str, imports: Sequence[str], fallback_name: str) -> str | None:
     s = (raw_stmt or "").strip().strip("`").strip()
-    if not s or "sorry" in s.lower() or "axiom" in s.lower():
+    if not s:
         return None
-    # Strip any trailing `:= by ...` so prove_lean_theorem gets a clean header
+    # Strip any trailing `:= by ...` (including `:= by sorry`) BEFORE checking for forbidden keywords
     s = re.sub(r":=\s*by[\s\S]*$", ":= by", s).strip()
-    if not re.search(r"\b(?:theorem|lemma)\s+[A-Za-z_]", s):
+    if "axiom" in s.lower() or "sorry" in s.lower():
         return None
+    if not re.search(r"\b(?:theorem|lemma)\s+[A-Za-z_]", s):
+        # Allow bare binder/type headers like `(a b : ℝ) : 0 ≤ (a - b)^2`
+        if ":" in s and not s.lower().startswith("import "):
+            s = f"lemma {fallback_name} {s}"
+        else:
+            return None
     if not s.endswith(":= by"):
         if ":=" in s:
             s = s.split(":=", 1)[0].strip() + " := by"
