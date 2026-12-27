@@ -1000,5 +1000,44 @@ def test_two_way_makeup_and_piping_reflection_over_http(tmp_path: Path) -> None:
     assert "Reflect Makeup + Piping Now" in html and "peerMakeupBox" in html
 
 
+def test_engine_reload_signal_defers_during_exclusive_and_fires_on_signal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reload signal defers during exclusive Auto-Sleep training and fires cleanly afterward."""
+    import threading
+
+    db_path = tmp_path / "reload.db"
+    ckpt_dir = tmp_path / "ckpts"
+    store = ExperienceStore(db_path)
+    save_peer_config(store, {"auto_reload_makeup": True})
+
+    eng = EngineCoordinator(
+        db_path=db_path,
+        checkpoints_dir=ckpt_dir,
+        auto_pilot=False,
+        enable_peer_discovery=False,
+    )
+    fired = threading.Event()
+    eng.set_reload_callback(fired.set)
+
+    # Clear PYTEST_CURRENT_TEST temporarily to verify real signal routing safely on isolated stub
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+
+    eng._exclusive_running = True
+    ok_busy = eng.request_reload_if_enabled(store, reason="test_signal_busy")
+    assert ok_busy is False
+    assert eng._deferred_reload_pending is True
+    assert eng.reload_requested is False
+    assert not fired.is_set()
+
+    eng._exclusive_running = False
+    ok_ready = eng.request_reload_if_enabled(store, reason="deferred makeup reload")
+    assert ok_ready is True
+    assert eng._deferred_reload_pending is False
+    assert eng.reload_requested is True
+    assert fired.wait(timeout=2.0) is True
+
+
+
 
 

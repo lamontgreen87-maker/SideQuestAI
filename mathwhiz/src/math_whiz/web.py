@@ -894,7 +894,26 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     .bot-mood-thinking .bot-core { animation: mwPulse 0.7s ease-in-out infinite; }
     .bot-mood-solved .bot-body { animation: mwFloat 1.1s ease-in-out 2; }
     .bot-mood-stumped .bot-body { animation: mwShake 0.45s ease-in-out 2; }
-    .subrung-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 8px; margin-bottom: 12px; }
+    .subrung-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr)); gap: 8px; margin-bottom: 12px; }
+    .fleet-stats-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 7px; }
+    html, body { max-width: 100%; overflow-x: hidden; }
+    @media (max-width: 680px) {
+      .wrap { padding: 10px 8px 28px; }
+      header, .engine-top, .sub-head { flex-direction: column; align-items: stretch; gap: 8px; }
+      .sliders { width: 100%; gap: 8px; }
+      .slider-item { width: 100%; justify-content: space-between; }
+      .slider-item input[type=range] { flex: 1; max-width: 170px; }
+      .two-col, .live-strip, #fleetNodesGrid, #clusterWorkersGrid, #msPrizesGrid, #symbiosisBanner {
+        grid-template-columns: 1fr !important;
+      }
+      .fleet-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      #universalKeyInput { min-width: 0 !important; width: 100%; flex: 1 1 100%; }
+      .card, .engine-deck, #proofClusterBox, #fleetControlBox { padding: 10px 10px; }
+      .scoreboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .tabs { gap: 5px; }
+      button.small { padding: 6px 8px; font-size: 0.74rem; }
+      table { display: block; overflow-x: auto; white-space: nowrap; }
+    }
   </style>
 </head>
 <body>
@@ -1029,7 +1048,7 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         </div>
       </div>
       <div class="step-meta" id="clusterTargetLine" style="margin-top:6px;font-size:0.79rem;">All 4 lanes team up on ONE hard Lean 4 theorem: W1 Direct Neural • W2 Subgoal A • W3 Subgoal B + Scout • W4 Recombiner.</div>
-      <div id="clusterWorkersGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:6px;margin-top:8px;"></div>
+      <div id="clusterWorkersGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:6px;margin-top:8px;"></div>
       <div id="clusterRelayFeed" style="margin-top:7px;padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.07);background:rgba(9,14,29,0.42);font-size:0.72rem;display:none;"></div>
     </div>
     <div id="fleetControlBox" style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(52,211,153,0.35);background:linear-gradient(135deg,rgba(16,185,129,0.08),rgba(30,41,59,0.52));">
@@ -1039,14 +1058,14 @@ _INDEX_HTML = r"""<!DOCTYPE html>
           <span class="badge b-verified" id="fleetSummaryBadge">Scanning PCs...</span>
           <span class="step-meta" id="fleetKeyHintMeta">Universal Key: checking...</span>
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-          <input id="universalKeyInput" type="password" placeholder="Universal Key for ALL PCs (min 8 chars)" style="padding:5px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:0.78rem;min-width:210px;" />
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;width:100%;max-width:620px;">
+          <input id="universalKeyInput" type="password" placeholder="Universal Key for ALL PCs (min 8 chars)" style="padding:5px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:0.78rem;flex:1 1 180px;min-width:0;" />
           <button class="small emerald" type="button" onclick="syncUniversalKeyUI(this)">🔑 Sync Key to All PCs</button>
           <button class="small purple" type="button" onclick="enableRivalDivergenceUI(this)" title="Same codebase, but distinct fighting styles + independent PyTorch brains so both PCs genuinely challenge each other in PvP">⚔️ Rival Duel Mode</button>
           <button class="small" type="button" onclick="loadFleetWorkers(true)">Refresh PCs</button>
         </div>
       </div>
-      <div id="fleetNodesGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(275px,1fr));gap:8px;">
+      <div id="fleetNodesGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:8px;">
         <div class="step-meta">Loading local + LAN/Tailscale MathWhiz computers...</div>
       </div>
     </div>
@@ -4778,7 +4797,7 @@ async function loadFleetWorkers(force = false) {
             ['Brain Ckpt', `#${st.checkpoint_id ?? '--'} (${Number(st.checkpoint_score || 0).toFixed(2)})`],
             ['4W / Critic', `${Number(n.cluster_proved || 0)}P • ${Number(n.critic_passed_total || 0)}✓/${Number(n.critic_rejected_total || 0)}✗`],
           ];
-          const statsGridHtml = `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:7px;">` +
+          const statsGridHtml = `<div class="fleet-stats-grid">` +
             statPills.map(([k, v]) =>
               `<div style="padding:4px 6px;border-radius:6px;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.07);">` +
                 `<div class="step-meta" style="font-size:0.65rem;">${esc(k)}</div>` +
