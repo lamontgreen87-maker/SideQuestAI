@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import random
 import time
 from dataclasses import dataclass, field
@@ -686,41 +687,64 @@ def _forge_fresh_stumper_challenges(
     existing_sigs = {c["canonical_sig"] for c in store.get_daily_challenges(day_key)}
     forged_rows: list[dict[str, Any]] = []
 
-    bs = run_brainstorm_session(
-        store,
-        count=max(2, count * 2),
-        max_cycles=10,
-        auto_finetune=False,
-        solve_now=False,
-        tier=tier,
-        seed=rng.randint(1, 10_000_000),
-    )
-    for item in bs.get("items") or []:
-        if len(forged_rows) >= count:
-            break
-        eqs = tuple(str(x) for x in (item.get("equations") or ()))
-        if not eqs:
-            continue
+    # 1. Primary: Adaptive Little-LLM Challenger (`mathwhiz-distill:1.5b` + CodeBot 3.0 / ScienceBot Mk8 mentor coaching)
+    if os.environ.get("CHALLENGER_ADAPTIVE_LLM", "1") != "0":
         try:
-            st = create_initial_state(eqs)
-            csig = canonical_signature_text(equations_from_strs(st.active_eq_strs))
+            from math_whiz.stumper_challenger import forge_adaptive_llm_stumpers
+
+            llm_need = max(1, count)
+            llm_res = forge_adaptive_llm_stumpers(
+                store,
+                day_key=day_key,
+                count=llm_need,
+                tier=tier,
+                existing_sigs=existing_sigs,
+                seed=rng.randint(1, 10_000_000),
+            )
+            for ch in llm_res.get("challenges") or []:
+                if len(forged_rows) >= count:
+                    break
+                existing_sigs.add(ch["canonical_sig"])
+                forged_rows.append(ch)
         except Exception:
-            continue
-        if csig in existing_sigs:
-            continue
-        existing_sigs.add(csig)
-        src = str(item.get("source") or "brainstorm:mutation")
-        tag = src.split(":")[-1]
-        cid = store.upsert_daily_challenge(
-            day_key=day_key,
-            canonical_sig=csig,
-            equations=eqs,
-            source=f"auto_stumper:{src}",
-            title=f"Auto-Stumper ({tag}) #{rng.randint(100, 999)}",
+            pass
+
+    if len(forged_rows) < count:
+        bs = run_brainstorm_session(
+            store,
+            count=max(2, (count - len(forged_rows)) * 2),
+            max_cycles=10,
+            auto_finetune=False,
+            solve_now=False,
+            tier=tier,
+            seed=rng.randint(1, 10_000_000),
         )
-        ch = store.get_challenge_by_id(cid)
-        if ch is not None:
-            forged_rows.append(ch)
+        for item in bs.get("items") or []:
+            if len(forged_rows) >= count:
+                break
+            eqs = tuple(str(x) for x in (item.get("equations") or ()))
+            if not eqs:
+                continue
+            try:
+                st = create_initial_state(eqs)
+                csig = canonical_signature_text(equations_from_strs(st.active_eq_strs))
+            except Exception:
+                continue
+            if csig in existing_sigs:
+                continue
+            existing_sigs.add(csig)
+            src = str(item.get("source") or "brainstorm:mutation")
+            tag = src.split(":")[-1]
+            cid = store.upsert_daily_challenge(
+                day_key=day_key,
+                canonical_sig=csig,
+                equations=eqs,
+                source=f"auto_stumper:{src}",
+                title=f"Auto-Stumper ({tag}) #{rng.randint(100, 999)}",
+            )
+            ch = store.get_challenge_by_id(cid)
+            if ch is not None:
+                forged_rows.append(ch)
 
     if len(forged_rows) < count:
         hunter = EquationHunter(store=None, seed=rng.randint(1, 10_000_000))
@@ -857,6 +881,17 @@ def run_auto_stumper_duel(
         subs = ruling.get("submissions") or []
         ser5_sub = next((s for s in subs if s.get("bot_id") == "ser5-neural"), None)
         ser5_ok = bool(ser5_sub and ser5_sub.get("verdict") in (Verdict.VERIFIED.value, Verdict.REJECTED.value))
+        try:
+            from math_whiz.stumper_challenger import record_challenger_duel_outcome
+            record_challenger_duel_outcome(
+                store,
+                source=str(ch.get("source") or ""),
+                ser5_solved=ser5_ok,
+                ser5_cycles=int((ser5_sub or {}).get("cycles_used") or 1),
+                ser5_critic_downgraded=bool((ser5_sub or {}).get("critic_downgraded")),
+            )
+        except Exception:
+            pass
         stumped_names = [
             str(s.get("display_name") or s.get("bot_id"))
             for s in subs
