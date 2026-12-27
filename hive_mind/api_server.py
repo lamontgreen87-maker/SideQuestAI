@@ -3509,6 +3509,8 @@ async def evaluate_classroom_scratch(request: Request):
     target_val = None
     target_units = ""
     tol_rel = 0.03
+    problem_hint = ""
+    scratch_steps = None
     if lesson_id and problem_id:
         try:
             from lawrence_dossier import build_encyclopedic_lesson_dossier
@@ -3522,6 +3524,8 @@ async def evaluate_classroom_scratch(request: Request):
                         target_val = float(pr["answer_value"])
                     target_units = str(pr.get("expected_units") or "")
                     tol_rel = float(pr.get("tolerance_rel") or 0.03)
+                    problem_hint = str(pr.get("hint") or "")
+                    scratch_steps = pr.get("scratch_steps") or None
         except Exception:
             pass
 
@@ -3534,6 +3538,8 @@ async def evaluate_classroom_scratch(request: Request):
             tolerance_rel=tol_rel,
             x_min=x_min,
             x_max=x_max,
+            problem_hint=problem_hint,
+            scratch_steps=scratch_steps,
         )
     )
 

@@ -33,10 +33,21 @@ _BASE_CONSTANTS: Dict[str, Any] = {
     "k_B": sp.Float("1.380649e-23"),
     "sigma_sb": sp.Float("5.670374419e-8"),
     "M_sun": sp.Float("1.98847e30"),
+    "M_earth": sp.Float("5.9722e24"),
+    "R_earth": sp.Float("6.371e6"),
+    "AU": sp.Float("1.495978707e11"),
+    "ly": sp.Float("9.4607304725808e15"),
+    "pc": sp.Float("3.085677581491367e16"),
+    "e_charge": sp.Float("1.602176634e-19"),
+    "m_e": sp.Float("9.1093837015e-31"),
+    "m_p": sp.Float("1.67262192369e-27"),
     "l_P": sp.Float("1.616255e-35"),
     "t_P": sp.Float("5.391247e-44"),
     "g_0": sp.Float("9.80665"),
+    "deg": sp.pi / 180,
+    "rad": sp.Integer(1),
     "sqrt": sp.sqrt,
+    "cbrt": lambda z: sp.cbrt(z),
     "abs": sp.Abs,
     "Abs": sp.Abs,
     "sin": sp.sin,
@@ -84,6 +95,8 @@ def _clean_math_text(raw: str) -> str:
     s = (raw or "").strip()
     # Strip inline comments (`# ...` or `// ...`)
     s = re.sub(r"(?:#|//).*$", "", s).strip()
+    # Strip optional manual line numbering prefixes like `1) `, `2. `, `L1: `
+    s = re.sub(r"^(?:L\d+\s*:\s*|\d+\s*[)\.]\s+)", "", s).strip()
     # Replace common Unicode math symbols with SymPy-friendly ASCII
     repls = (
         ("×", "*"),
@@ -98,9 +111,44 @@ def _clean_math_text(raw: str) -> str:
     )
     for a, b in repls:
         s = s.replace(a, b)
+    # Scientific shorthand: `3x10^8` -> `3*10^8`
+    s = re.sub(r"(\d(?:\.\d+)?)\s*[xX]\s*10\^", r"\1*10^", s)
+    # Percentage shorthand: `15% of 200` -> `(15/100)*(200)` and `50%` -> `(50/100)`
+    s = re.sub(r"(\d+(?:\.\d+)?)\s*%\s*of\s*([A-Za-z0-9_.()+\-*/^]+)", r"(\1/100)*(\2)", s, flags=re.I)
+    s = re.sub(r"(\d+(?:\.\d+)?)\s*%", r"(\1/100)", s)
     # Handle bare √x -> sqrt(x)
     s = re.sub(r"√([A-Za-z0-9_.]+)", r"sqrt(\1)", s)
     return s.strip()
+
+
+def _record_line_value(
+    user_env: Dict[str, sp.Expr],
+    idx: int,
+    expr_val: Any,
+    num_val: Optional[float],
+) -> None:
+    stored = sp.Float(num_val) if num_val is not None else expr_val
+    user_env[f"L{idx}"] = stored
+    user_env[f"line{idx}"] = stored
+    if num_val is not None:
+        user_env["ans"] = sp.Float(num_val)
+        user_env["ANS"] = sp.Float(num_val)
+
+
+def _inline_badge(status: str, val_str: str, fallback: str = "") -> str:
+    if status == "match":
+        return f"= {val_str} 🎯"
+    if status == "hint":
+        return f"= {val_str} 💡"
+    if status == "warn":
+        return fallback or f"⚠️ {val_str}"
+    if status == "graph":
+        return "📈 graph"
+    if status == "error":
+        return "⚠️ check"
+    if status == "note":
+        return ""
+    return f"= {val_str}" if val_str else fallback
 
 
 def _parse_safe(expr_str: str, env: Mapping[str, Any]) -> sp.Expr:
@@ -236,8 +284,10 @@ def evaluate_scratch_paper(
     tolerance_rel: float = 0.03,
     x_min: float = -10.0,
     x_max: float = 10.0,
+    problem_hint: str = "",
+    scratch_steps: Optional[Sequence[Mapping[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    """Evaluate numbered scratch-paper lines like a live SymPy graphing calculator + math tutor."""
+    """Evaluate numbered scratch-paper lines like a live SymPy co-calculator & graphing tutor."""
     if isinstance(raw_lines, str):
         lines_in = raw_lines.splitlines()
     else:
@@ -250,6 +300,7 @@ def evaluate_scratch_paper(
     last_numeric: Optional[float] = None
     first_issue: Optional[Dict[str, Any]] = None
     latest_good: Optional[Dict[str, Any]] = None
+    last_hint_ratio_expr: Optional[str] = None
 
     for idx, raw in enumerate(lines_in, start=1):
         stripped = raw.strip()
@@ -262,9 +313,24 @@ def evaluate_scratch_paper(
                 "raw": stripped,
                 "status": "note",
                 "result_str": "",
+                "inline_result": "",
                 "note": "Comment / note line",
             })
             continue
+
+        # Leading-operator continuation (`+ 5`, `* 2`, `/ 1000`, `^ 2`, or `- 5` with space) -> chain from `ans`!
+        chained_from_ans = False
+        if last_numeric is not None and re.match(r"^(?:[+*/^]|-\s+)\s*\S", cleaned):
+            cleaned = f"ans {cleaned}"
+            chained_from_ans = True
+
+        # Trailing `=` auto-complete (`5 + 5 =` or `r_s = 2*G*M/c^2 =`): strip trailing `=` and mark autocomplete
+        trailing_eq = False
+        if cleaned.endswith("=") and not cleaned.endswith(("==", "<=", ">=", "!=")):
+            cleaned = cleaned[:-1].strip()
+            trailing_eq = True
+            if not cleaned:
+                continue
 
         # 1. Function definition: `f(x) = expr` or `y(t) = expr`
         m_fn = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*=\s*(.+)$", cleaned)
@@ -276,6 +342,7 @@ def evaluate_scratch_paper(
                 env_fn[vname] = var_sym
                 expr = _parse_safe(rhs_s, env_fn)
                 expr_s = sp.simplify(expr)
+                _record_line_value(user_env, idx, expr_s, None)
                 curve = _sample_curve(
                     expr_s, var_sym, line_num=idx, label=f"{fname}({vname}) = {rhs_s}",
                     x_min=x_min, x_max=x_max, color_idx=len(plots),
@@ -290,6 +357,7 @@ def evaluate_scratch_paper(
                     "raw": stripped,
                     "status": "graph" if curve else "ok",
                     "result_str": f"{fname}({vname}) = {expr_s}",
+                    "inline_result": "📈 graph" if curve else f"{fname}({vname})",
                     "latex": sp.latex(sp.Eq(sp.Function(fname)(var_sym), expr_s)),
                     "note": note,
                 }
@@ -302,6 +370,7 @@ def evaluate_scratch_paper(
                     "raw": stripped,
                     "status": "error",
                     "result_str": "",
+                    "inline_result": "⚠️ check",
                     "note": f"Could not parse function: {str(exc)[:80]}",
                 }
                 results.append(err_item)
@@ -321,6 +390,7 @@ def evaluate_scratch_paper(
                     env_g = dict(user_env)
                     env_g[vname] = var_sym
                     expr = _parse_safe(rhs_s, env_g)
+                    _record_line_value(user_env, idx, expr, None)
                     curve = _sample_curve(
                         expr, var_sym, line_num=idx, label=f"y = {rhs_s}",
                         x_min=x_min, x_max=x_max, color_idx=len(plots),
@@ -333,6 +403,7 @@ def evaluate_scratch_paper(
                         "raw": stripped,
                         "status": "graph" if curve else "ok",
                         "result_str": f"y = {sp.simplify(expr)}",
+                        "inline_result": "📈 graph" if curve else f"= {sp.simplify(expr)}",
                         "latex": sp.latex(sp.Eq(sp.Symbol("y"), expr)),
                         "note": (f"Graphed y = {rhs_s}{z_txt}" if curve else f"Parsed y = {expr}"),
                     }
@@ -340,7 +411,7 @@ def evaluate_scratch_paper(
                     latest_good = item
                     continue
                 except Exception as exc:
-                    err_item = {"line_num": idx, "raw": stripped, "status": "error", "result_str": "", "note": f"Graph parse error: {str(exc)[:80]}"}
+                    err_item = {"line_num": idx, "raw": stripped, "status": "error", "result_str": "", "inline_result": "⚠️ check", "note": f"Graph parse error: {str(exc)[:80]}"}
                     results.append(err_item)
                     if first_issue is None:
                         first_issue = err_item
@@ -352,19 +423,32 @@ def evaluate_scratch_paper(
                     rhs_expr = _parse_safe(rhs_s, user_env)
                     num_val = _try_float(rhs_expr)
                     user_env[lhs_s] = sp.Float(num_val) if num_val is not None else rhs_expr
+                    _record_line_value(user_env, idx, rhs_expr, num_val)
                     if num_val is not None:
                         last_numeric = num_val
                         val_str = _fmt_num(num_val)
                         user_vars_display[lhs_s] = val_str
                         t_kind, t_note = _target_comparison_note(num_val, target_answer, target_units, tolerance_rel)
                         status = t_kind if t_kind in ("match", "warn", "hint") else "ok"
-                        note = t_note or f"Set {lhs_s} = {val_str}"
+                        if status == "hint" and target_answer is not None and abs(num_val) > 0:
+                            ratio = target_answer / num_val
+                            if abs(ratio - 1000.0) < 40:
+                                last_hint_ratio_expr = f"{lhs_s} * 1000"
+                            elif abs(ratio - 0.001) < 4e-5:
+                                last_hint_ratio_expr = f"{lhs_s} / 1000"
+                            elif abs(ratio - 2.0) < 0.08:
+                                last_hint_ratio_expr = f"{lhs_s} * 2"
+                            elif abs(ratio - 0.5) < 0.02:
+                                last_hint_ratio_expr = f"{lhs_s} / 2"
+                        note = t_note or f"Calculated {lhs_s} = {val_str}"
                         item = {
                             "line_num": idx,
                             "raw": stripped,
                             "status": status,
                             "result_str": f"{lhs_s} = {val_str}",
+                            "inline_result": _inline_badge(status, val_str),
                             "numeric_value": num_val,
+                            "autocomplete": val_str if trailing_eq else "",
                             "latex": f"{lhs_s} = {val_str}",
                             "note": note,
                         }
@@ -390,6 +474,7 @@ def evaluate_scratch_paper(
                             "raw": stripped,
                             "status": "graph" if curve else "ok",
                             "result_str": f"{lhs_s} = {simp}",
+                            "inline_result": "📈 graph" if curve else f"= {str(simp)[:22]}",
                             "latex": sp.latex(sp.Eq(sp.Symbol(lhs_s), simp)),
                             "note": f"Symbolic formula stored & graphed vs `{free[0]}`" if curve else f"Stored symbolic expression for `{lhs_s}`",
                         }
@@ -397,7 +482,7 @@ def evaluate_scratch_paper(
                         latest_good = item
                     continue
                 except Exception as exc:
-                    err_item = {"line_num": idx, "raw": stripped, "status": "error", "result_str": "", "note": f"Could not evaluate `{lhs_s}`: {str(exc)[:80]}"}
+                    err_item = {"line_num": idx, "raw": stripped, "status": "error", "result_str": "", "inline_result": "⚠️ check", "note": f"Could not evaluate `{lhs_s}`: {str(exc)[:80]}"}
                     results.append(err_item)
                     if first_issue is None:
                         first_issue = err_item
@@ -412,18 +497,21 @@ def evaluate_scratch_paper(
                 l_num, r_num = _try_float(lhs_e), _try_float(rhs_e)
 
                 if diff == 0 or (diff_num is not None and abs(diff_num) <= 1e-9 * max(1.0, abs(l_num or 0.0), abs(r_num or 0.0))):
+                    if r_num is not None:
+                        last_numeric = r_num
+                        _record_line_value(user_env, idx, rhs_e, r_num)
                     item = {
                         "line_num": idx,
                         "raw": stripped,
                         "status": "ok",
                         "result_str": f"{_fmt_num(l_num)} = {_fmt_num(r_num)}" if (l_num is not None and r_num is not None) else "LHS = RHS ✓",
+                        "inline_result": f"✓ {_fmt_num(r_num)}" if r_num is not None else "✓ equal",
+                        "numeric_value": r_num,
                         "latex": sp.latex(sp.Eq(lhs_e, rhs_e)),
                         "note": "Verified! Both sides are mathematically equal.",
                     }
                     results.append(item)
                     latest_good = item
-                    if r_num is not None:
-                        last_numeric = r_num
                     continue
 
                 # Both numeric but unequal -> concrete arithmetic slip!
@@ -433,6 +521,7 @@ def evaluate_scratch_paper(
                         "raw": stripped,
                         "status": "warn",
                         "result_str": f"{_fmt_num(l_num)} ≠ {_fmt_num(r_num)}",
+                        "inline_result": f"⚠️ is {_fmt_num(l_num)}",
                         "note": f"Math slip: left side is {_fmt_num(l_num)}, right side is {_fmt_num(r_num)} (diff {_fmt_num(l_num - r_num)})",
                     }
                     results.append(item)
@@ -448,11 +537,15 @@ def evaluate_scratch_paper(
                     if real_sols:
                         sol_strs = [_fmt_num(_try_float(s)) for s in real_sols[:4]]
                         last_numeric = _try_float(real_sols[0])
+                        _record_line_value(user_env, idx, real_sols[0], last_numeric)
+                        user_env[str(free[0])] = sp.Float(last_numeric)
+                        user_vars_display[str(free[0])] = sol_strs[0]
                         item = {
                             "line_num": idx,
                             "raw": stripped,
                             "status": "ok",
                             "result_str": f"{free[0]} = {', '.join(sol_strs)}",
+                            "inline_result": f"⇒ {free[0]} = {sol_strs[0]}",
                             "numeric_value": last_numeric,
                             "note": f"Equation solved: {free[0]} = {', '.join(sol_strs)}",
                         }
@@ -466,6 +559,7 @@ def evaluate_scratch_paper(
                     "raw": stripped,
                     "status": "warn",
                     "result_str": f"diff = {diff}",
+                    "inline_result": "⚠️ not equal",
                     "note": f"Not an identity! LHS − RHS = {diff}",
                 }
                 results.append(item)
@@ -473,7 +567,7 @@ def evaluate_scratch_paper(
                     first_issue = item
                 continue
             except Exception as exc:
-                err_item = {"line_num": idx, "raw": stripped, "status": "error", "result_str": "", "note": f"Check syntax: {str(exc)[:80]}"}
+                err_item = {"line_num": idx, "raw": stripped, "status": "error", "result_str": "", "inline_result": "⚠️ check", "note": f"Check syntax: {str(exc)[:80]}"}
                 results.append(err_item)
                 if first_issue is None:
                     first_issue = err_item
@@ -485,17 +579,31 @@ def evaluate_scratch_paper(
             num_val = _try_float(expr)
             if num_val is not None:
                 last_numeric = num_val
+                _record_line_value(user_env, idx, expr, num_val)
                 val_str = _fmt_num(num_val)
                 t_kind, t_note = _target_comparison_note(num_val, target_answer, target_units, tolerance_rel)
                 status = t_kind if t_kind in ("match", "warn", "hint") else "ok"
+                if status == "hint" and target_answer is not None and abs(num_val) > 0:
+                    ratio = target_answer / num_val
+                    if abs(ratio - 1000.0) < 40:
+                        last_hint_ratio_expr = f"L{idx} * 1000"
+                    elif abs(ratio - 0.001) < 4e-5:
+                        last_hint_ratio_expr = f"L{idx} / 1000"
+                    elif abs(ratio - 2.0) < 0.08:
+                        last_hint_ratio_expr = f"L{idx} * 2"
+                    elif abs(ratio - 0.5) < 0.02:
+                        last_hint_ratio_expr = f"L{idx} / 2"
+                base_note = f"Chained {cleaned} = {val_str}" if chained_from_ans else (f"Completed: {cleaned} = {val_str}" if trailing_eq else f"Evaluates to {val_str}")
                 item = {
                     "line_num": idx,
                     "raw": stripped,
                     "status": status,
                     "result_str": f"= {val_str}",
+                    "inline_result": _inline_badge(status, val_str),
                     "numeric_value": num_val,
+                    "autocomplete": val_str if trailing_eq else "",
                     "latex": val_str,
-                    "note": t_note or f"Evaluates to {val_str}",
+                    "note": t_note or base_note,
                 }
                 results.append(item)
                 if status == "warn" and first_issue is None:
@@ -504,6 +612,7 @@ def evaluate_scratch_paper(
                     latest_good = item
             else:
                 simp = sp.simplify(expr)
+                _record_line_value(user_env, idx, simp, None)
                 free = sorted(simp.free_symbols, key=lambda s: s.name)
                 curve = None
                 if len(free) == 1:
@@ -518,6 +627,7 @@ def evaluate_scratch_paper(
                     "raw": stripped,
                     "status": "graph" if curve else "ok",
                     "result_str": str(simp),
+                    "inline_result": "📈 graph" if curve else f"= {str(simp)[:22]}",
                     "latex": sp.latex(simp),
                     "note": f"Graphed vs `{free[0]}`" if curve else f"Simplified: {simp}",
                 }
@@ -531,6 +641,7 @@ def evaluate_scratch_paper(
                     "raw": stripped,
                     "status": "note",
                     "result_str": "",
+                    "inline_result": "",
                     "note": "Text note",
                 })
             else:
@@ -539,16 +650,49 @@ def evaluate_scratch_paper(
                     "raw": stripped,
                     "status": "error",
                     "result_str": "",
+                    "inline_result": "⚠️ check",
                     "note": "Syntax check needed (use `*` or `^` for powers, e.g. `2*G*M/c^2`)",
                 }
                 results.append(err_item)
                 if first_issue is None:
                     first_issue = err_item
 
-    # Build the crisp SINGLE-LINE summary note for the expandable drawer bar!
+    # Build a helpful co-calculator `next_step` suggestion (without spoiling the answer prematurely!)
     matched_item = next((r for r in reversed(results) if r.get("status") == "match"), None)
+    next_step: Optional[Dict[str, str]] = None
+    if matched_item is not None:
+        next_step = {
+            "text": "You hit the target! Click 'Use Last Result' to submit your answer.",
+            "insert_template": "",
+        }
+    elif last_hint_ratio_expr:
+        next_step = {
+            "text": f"Unit/factor adjustment looks close — try calculating `{last_hint_ratio_expr}` on the next line.",
+            "insert_template": last_hint_ratio_expr,
+        }
+    elif first_issue is not None:
+        next_step = {
+            "text": f"Fix Line {first_issue['line_num']} first: {first_issue['note']}",
+            "insert_template": "",
+        }
+    elif scratch_steps:
+        step_idx = min(len(results), max(0, len(scratch_steps) - 1))
+        step_obj = scratch_steps[step_idx]
+        step_note = str(step_obj.get("note") or "").strip()
+        if step_note:
+            next_step = {
+                "text": f"Step {step_idx + 1} guide: {step_note}",
+                "insert_template": f"# Step {step_idx + 1}: {step_note}",
+            }
+    elif problem_hint and not results:
+        next_step = {
+            "text": f"Start by listing your givens on Line 1 ({problem_hint[:110]})",
+            "insert_template": "",
+        }
+
+    # Build the crisp SINGLE-LINE summary note for the expandable drawer bar!
     if not results:
-        summary_line = "Type numbered math steps (e.g. M = 10*M_sun, r_s = 2*G*M/c^2, or y = x^2 - 4) — live math check & grapher ready."
+        summary_line = "Type math on any line (try 2*G*M_sun/c^2 or / 1000 to chain from ans) — calculates live beside each line."
         summary_tone = "info"
     elif first_issue is not None:
         summary_line = f"⚠️ Line {first_issue['line_num']}: {first_issue['note']}"
@@ -565,7 +709,7 @@ def evaluate_scratch_paper(
         summary_line = f"{icon} Line {latest_good['line_num']}: {latest_good['note']}{res_tag}{plot_tag}"
         summary_tone = "warn" if st == "hint" else "ok"
     else:
-        summary_line = f"📝 {len(results)} note line(s) recorded — add an equation or expression to check/graph."
+        summary_line = f"📝 {len(results)} note line(s) recorded — add an equation or expression to calculate/graph."
         summary_tone = "info"
 
     return {
@@ -577,4 +721,5 @@ def evaluate_scratch_paper(
         "plots": plots,
         "variables": user_vars_display,
         "last_numeric": last_numeric,
+        "next_step": next_step,
     }

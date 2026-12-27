@@ -77,3 +77,43 @@ def test_positive_domain_auto_shift_for_sqrt_and_log():
     assert len(res["plots"]) == 1
     assert res["plots"][0]["x_min"] >= 0.0
     assert all(p[1] >= 0.0 and math.isfinite(p[1]) for p in res["plots"][0]["points"])
+
+
+def test_live_co_calculation_chaining_ans_L_refs_and_leading_ops():
+    text = "\n".join([
+        "10 * M_sun",
+        "2 * G * L1 / c^2",
+        "/ 1000",
+        "ans * 1000",
+    ])
+    res = evaluate_scratch_paper(text, target_answer=29532.5, target_units="m")
+    assert res["ok"] is True
+    assert res["lines"][0]["inline_result"].startswith("=")
+    assert res["lines"][1]["numeric_value"] == pytest.approx(29533.4, rel=0.01)
+    assert res["lines"][2]["numeric_value"] == pytest.approx(29.5334, rel=0.01)
+    assert res["lines"][2]["status"] == "hint"
+    assert res["lines"][3]["numeric_value"] == pytest.approx(29533.4, rel=0.01)
+    assert res["lines"][3]["status"] == "match"
+    assert "🎯" in res["lines"][3]["inline_result"]
+
+
+def test_trailing_equals_autocomplete_and_natural_shorthand():
+    text = "\n".join([
+        "1) 5 + 5 =",
+        "15% of 200 =",
+        "sin(30*deg) =",
+        "3x10^8",
+    ])
+    res = evaluate_scratch_paper(text)
+    assert res["ok"] is True
+    assert res["lines"][0]["autocomplete"] == "10"
+    assert res["lines"][1]["autocomplete"] == "30"
+    assert res["lines"][2]["autocomplete"] == "0.5"
+    assert res["lines"][3]["numeric_value"] == pytest.approx(3e8)
+
+
+def test_next_step_unit_fix_suggestion():
+    res = evaluate_scratch_paper("29.5325", target_answer=29532.5, target_units="m")
+    assert res["next_step"] is not None
+    assert "L1 * 1000" in res["next_step"]["insert_template"]
+

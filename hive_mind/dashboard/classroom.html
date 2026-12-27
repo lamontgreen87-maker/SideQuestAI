@@ -837,6 +837,57 @@
     .scratch-gutter-num.st-warn,
     .scratch-gutter-num.st-hint,
     .scratch-gutter-num.st-error { color: #fbbf24; border-left-color: #fbbf24; font-weight: 700; }
+    .scratch-live-col {
+      width: 138px;
+      flex: 0 0 138px;
+      padding: 8px 8px 8px 8px;
+      background: rgba(8, 15, 30, 0.96);
+      border-left: 1px dashed rgba(56, 189, 248, 0.24);
+      font-family: var(--font-code);
+      font-size: 0.75rem;
+      line-height: 24px;
+      text-align: right;
+      overflow: hidden;
+      box-sizing: border-box;
+      user-select: none;
+    }
+    .scratch-live-cell {
+      height: 24px;
+      line-height: 24px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #7dd3fc;
+      cursor: default;
+      border-radius: 4px;
+      padding: 0 4px;
+    }
+    .scratch-live-cell.clickable {
+      cursor: pointer;
+    }
+    .scratch-live-cell.clickable:hover {
+      background: rgba(56, 189, 248, 0.16);
+    }
+    .scratch-live-cell.st-match { color: #4ade80; font-weight: 700; }
+    .scratch-live-cell.st-ok { color: #7dd3fc; font-weight: 600; }
+    .scratch-live-cell.st-graph { color: #d8b4fe; font-weight: 700; }
+    .scratch-live-cell.st-hint,
+    .scratch-live-cell.st-warn,
+    .scratch-live-cell.st-error { color: #fbbf24; font-weight: 700; }
+    .scratch-next-step-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 6px 9px;
+      margin-bottom: 8px;
+      border-radius: 8px;
+      background: rgba(14, 116, 144, 0.2);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-size: 0.76rem;
+      color: #e0f2fe;
+    }
     .inline-scratch-box {
       flex: 1;
       min-width: 0;
@@ -2263,6 +2314,12 @@
       .scratch-line-gutter {
         font-size: 14px;
         line-height: 24px;
+      }
+      .scratch-live-col {
+        width: 96px;
+        flex: 0 0 96px;
+        font-size: 0.7rem;
+        padding: 8px 4px;
       }
       .scratch-key-btn {
         min-height: 30px;
@@ -4003,31 +4060,39 @@
             <div class="scratch-calc-wrap" id="scratchCalcWrap">
               <div class="scratch-calc-toolbar">
                 <div class="scratch-key-strip">
-                  <span style="font-size:0.74rem;font-weight:700;color:#bae6fd;margin-right:2px;">🧮 Scratch Calculator</span>
+                  <span style="font-size:0.74rem;font-weight:700;color:#bae6fd;margin-right:2px;">🧮 Live Co-Calculator</span>
+                  <button type="button" class="scratch-key-btn" data-ins="ans" title="Previous line answer">ans</button>
+                  <button type="button" class="scratch-key-btn" data-ins="L1" title="Line 1 result">L1</button>
+                  <button type="button" class="scratch-key-btn" data-ins=" + " title="Add">+</button>
+                  <button type="button" class="scratch-key-btn" data-ins=" - " title="Subtract">−</button>
+                  <button type="button" class="scratch-key-btn" data-ins=" * " title="Multiply">×</button>
+                  <button type="button" class="scratch-key-btn" data-ins=" / " title="Divide">÷</button>
                   <button type="button" class="scratch-key-btn" data-ins="^2" title="Square">x²</button>
                   <button type="button" class="scratch-key-btn" data-ins="sqrt(" title="Square root">√()</button>
+                  <button type="button" class="scratch-key-btn" data-ins="*10^" title="Scientific notation">×10^</button>
                   <button type="button" class="scratch-key-btn" data-ins="pi" title="Pi">π</button>
-                  <button type="button" class="scratch-key-btn" data-ins="^" title="Power">^</button>
                   <button type="button" class="scratch-key-btn" data-ins=" = " title="Equals">=</button>
                   <button type="button" class="scratch-key-btn" data-ins="y = " title="Graph function">y=</button>
                   <button type="button" class="scratch-key-btn" data-ins="M_sun" title="Solar mass (kg)">M☉</button>
-                  <button type="button" class="scratch-key-btn" data-ins="2*G*M/c^2" title="Schwarzschild formula">r_s</button>
                 </div>
                 <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
-                  <button type="button" id="scratchCheckNowBtn" class="primary" style="font-size:0.71rem;padding:3px 8px;min-height:26px;">✓ Check Math</button>
+                  <button type="button" id="scratchNextStepBtn" class="amber" style="font-size:0.71rem;padding:3px 8px;min-height:26px;" title="Suggest or apply the next calculation step">🤝 Next Step</button>
+                  <button type="button" id="scratchCheckNowBtn" class="primary" style="font-size:0.71rem;padding:3px 8px;min-height:26px;">= Calc</button>
                   <button type="button" id="scratchOpenGraphBtn" class="emerald" style="font-size:0.71rem;padding:3px 8px;min-height:26px;">📈 Graph</button>
                   <button type="button" id="scratchClearBtn" style="font-size:0.71rem;padding:3px 7px;min-height:26px;">Clear</button>
                 </div>
               </div>
               <div class="scratch-calc-shell">
                 <div id="scratchLineGutter" class="scratch-line-gutter" aria-hidden="true"></div>
-                <textarea id="inlineScratchPad" class="inline-scratch-box" wrap="off" spellcheck="false" placeholder="M = 10*M_sun&#10;r_s = 2*G*M/c^2&#10;y = x^2 - 4   (type any y= or f(x)= to graph!)">${escHtml(savedScratch)}</textarea>
+                <textarea id="inlineScratchPad" class="inline-scratch-box" wrap="off" spellcheck="false" placeholder="M = 10*M_sun&#10;r_s = 2*G*M/c^2&#10;/ 1000     (chains from ans! or use L1, L2)&#10;y = x^2 - 4">${escHtml(savedScratch)}</textarea>
+                <div id="scratchLiveCol" class="scratch-live-col" title="Live answer for each line — click a value to reuse L1/L2 or complete ="></div>
               </div>
               <button type="button" id="scratchNoteBar" class="scratch-note-bar tone-info" aria-expanded="${state.scratchDrawerOpen ? "true" : "false"}">
-                <span id="scratchSummaryText" class="scratch-note-single">🧮 Numbered calculator ready — type steps or y = ... and click here to open line notes &amp; graph.</span>
+                <span id="scratchSummaryText" class="scratch-note-single">🧮 Live co-calculator ready — type math on any line (use ans, L1, or / 1000 to chain) and click to expand notes &amp; graph.</span>
                 <span id="scratchDrawerPill" class="scratch-drawer-toggle-pill">${state.scratchDrawerOpen ? "▴ Hide Drawer" : "▾ Open Notes & Graph"}</span>
               </button>
               <div id="scratchCalcDrawer" class="scratch-calc-drawer${state.scratchDrawerOpen ? " open" : ""}">
+                <div id="scratchNextStepRow" class="scratch-next-step-bar" style="display:none;"></div>
                 <div id="scratchVarsRow" class="scratch-vars-row" style="display:none;"></div>
                 <div id="scratchLineNotes" class="scratch-line-notes">
                   <div class="sub" style="font-size:0.76rem;">Write numbered lines above (e.g. <code>M = 10*M_sun</code>, <code>2*x + 4 = 10</code>, or <code>y = sin(x)</code>) to inspect each step and live graph here.</div>
@@ -4177,10 +4242,12 @@
       }
       const scratchTa = document.getElementById("inlineScratchPad");
       const scratchGutter = document.getElementById("scratchLineGutter");
+      const scratchLiveCol = document.getElementById("scratchLiveCol");
       const scratchNoteBar = document.getElementById("scratchNoteBar");
       const scratchSummaryText = document.getElementById("scratchSummaryText");
       const scratchDrawerPill = document.getElementById("scratchDrawerPill");
       const scratchDrawer = document.getElementById("scratchCalcDrawer");
+      const scratchNextStepRow = document.getElementById("scratchNextStepRow");
       const scratchVarsRow = document.getElementById("scratchVarsRow");
       const scratchLineNotes = document.getElementById("scratchLineNotes");
       const scratchGraphWrap = document.getElementById("scratchGraphWrap");
@@ -4198,17 +4265,59 @@
       function updateScratchGutter(lineResults) {
         if (!scratchTa || !scratchGutter) return;
         const totalLines = Math.max(4, scratchTa.value.split("\n").length);
-        const statusByLine = {};
+        const byLine = {};
         if (Array.isArray(lineResults)) {
-          lineResults.forEach(item => { statusByLine[item.line_num] = item.status || ""; });
+          lineResults.forEach(item => { byLine[item.line_num] = item; });
         }
         let html = "";
+        let liveHtml = "";
         for (let i = 1; i <= totalLines; i++) {
-          const st = statusByLine[i] ? ` st-${statusByLine[i]}` : "";
+          const item = byLine[i] || null;
+          const st = (item && item.status) ? ` st-${item.status}` : "";
           html += `<div class="scratch-gutter-num${st}">${i}</div>`;
+          const inlineTxt = (item && item.inline_result) ? item.inline_result : "";
+          const canClick = !!item && !!inlineTxt;
+          const tip = item
+            ? (item.autocomplete ? `Click to complete Line ${i} with ${item.autocomplete}` : (item.numeric_value != null ? `Click to insert L${i} (${item.result_str})` : (item.note || "")))
+            : "";
+          liveHtml += `<div class="scratch-live-cell${st}${canClick ? " clickable" : ""}" data-live-line="${i}" title="${escHtml(tip)}">${escHtml(inlineTxt)}</div>`;
         }
         scratchGutter.innerHTML = html;
         scratchGutter.scrollTop = scratchTa.scrollTop;
+        if (scratchLiveCol) {
+          scratchLiveCol.innerHTML = liveHtml;
+          scratchLiveCol.scrollTop = scratchTa.scrollTop;
+          scratchLiveCol.querySelectorAll(".scratch-live-cell.clickable").forEach(cell => {
+            cell.addEventListener("click", () => {
+              const ln = Number(cell.dataset.liveLine || 0);
+              const item = byLine[ln];
+              if (!item || !scratchTa) return;
+              if (item.autocomplete) {
+                // Stamp the calculated result right after the trailing `=` on that line!
+                const lines = scratchTa.value.split("\n");
+                if (lines[ln - 1] !== undefined) {
+                  lines[ln - 1] = lines[ln - 1].replace(/=\s*$/, `= ${item.autocomplete}`);
+                  scratchTa.value = lines.join("\n");
+                  scratchTa.dispatchEvent(new Event("input"));
+                }
+                return;
+              }
+              if (item.status === "graph" || item.status === "warn" || item.status === "error" || item.status === "hint") {
+                setScratchDrawerOpen(true);
+                return;
+              }
+              // Insert `L{n}` at cursor to chain directly off this line's computed value!
+              const ref = `L${ln}`;
+              const start = scratchTa.selectionStart ?? scratchTa.value.length;
+              const end = scratchTa.selectionEnd ?? start;
+              scratchTa.value = scratchTa.value.slice(0, start) + ref + scratchTa.value.slice(end);
+              const pos = start + ref.length;
+              scratchTa.focus();
+              scratchTa.setSelectionRange(pos, pos);
+              scratchTa.dispatchEvent(new Event("input"));
+            });
+          });
+        }
       }
 
       function setScratchDrawerOpen(open) {
@@ -4356,6 +4465,31 @@
         }
         updateScratchTogglePill(res);
 
+        // Co-calculator next-step guide banner inside drawer
+        if (scratchNextStepRow) {
+          const ns = res && res.next_step;
+          if (ns && ns.text) {
+            scratchNextStepRow.style.display = "flex";
+            scratchNextStepRow.innerHTML = `
+              <span>🤝 <strong>Next Step:</strong> ${escHtml(ns.text)}</span>
+              ${ns.insert_template ? `<button type="button" id="scratchApplyNextBtn" class="scratch-key-btn">+ Add to Scratch</button>` : ""}
+            `;
+            const applyBtn = document.getElementById("scratchApplyNextBtn");
+            if (applyBtn && scratchTa && ns.insert_template) {
+              applyBtn.addEventListener("click", () => {
+                const sep = scratchTa.value.trim() ? "\n" : "";
+                scratchTa.value = scratchTa.value.replace(/\s+$/, "") + sep + ns.insert_template;
+                scratchTa.focus();
+                scratchTa.dispatchEvent(new Event("input"));
+                runScratchEval(true);
+              });
+            }
+          } else {
+            scratchNextStepRow.style.display = "none";
+            scratchNextStepRow.innerHTML = "";
+          }
+        }
+
         // Variables register strip
         const varsObj = (res && res.variables) || {};
         const varEntries = Object.entries(varsObj);
@@ -4472,6 +4606,7 @@
         updateScratchGutter();
         scratchTa.addEventListener("scroll", () => {
           if (scratchGutter) scratchGutter.scrollTop = scratchTa.scrollTop;
+          if (scratchLiveCol) scratchLiveCol.scrollTop = scratchTa.scrollTop;
         });
         scratchTa.addEventListener("input", () => {
           if (scratchKey) {
@@ -4479,12 +4614,12 @@
           }
           updateScratchGutter();
           clearTimeout(scratchDebounceTimer);
-          scratchDebounceTimer = setTimeout(() => runScratchEval(false), 420);
+          scratchDebounceTimer = setTimeout(() => runScratchEval(false), 200);
         });
         scratchTa.addEventListener("keydown", (ev) => {
-          if (ev.key === "Enter") {
+          if (ev.key === "Enter" || ev.key === "=") {
             clearTimeout(scratchDebounceTimer);
-            scratchDebounceTimer = setTimeout(() => runScratchEval(false), 90);
+            scratchDebounceTimer = setTimeout(() => runScratchEval(false), 60);
           }
         });
         if (scratchTa.value.trim()) {
@@ -4517,8 +4652,42 @@
         });
       });
 
+      const scratchNextStepBtn = document.getElementById("scratchNextStepBtn");
+      if (scratchNextStepBtn) {
+        scratchNextStepBtn.addEventListener("click", async () => {
+          await runScratchEval(true);
+          const ns = state.scratchLastResult && state.scratchLastResult.next_step;
+          if (ns && ns.insert_template && scratchTa) {
+            const sep = scratchTa.value.trim() ? "\n" : "";
+            const currentLines = scratchTa.value.split("\n").map(s => s.trim());
+            if (!currentLines.includes(ns.insert_template.trim())) {
+              scratchTa.value = scratchTa.value.replace(/\s+$/, "") + sep + ns.insert_template;
+              scratchTa.focus();
+              scratchTa.dispatchEvent(new Event("input"));
+            }
+          }
+        });
+      }
       const scratchCheckNowBtn = document.getElementById("scratchCheckNowBtn");
-      if (scratchCheckNowBtn) scratchCheckNowBtn.addEventListener("click", () => runScratchEval(true));
+      if (scratchCheckNowBtn) scratchCheckNowBtn.addEventListener("click", async () => {
+        await runScratchEval(false);
+        // If any line ends with `=`, auto-complete it right on the scratch paper!
+        const res = state.scratchLastResult;
+        if (res && Array.isArray(res.lines) && scratchTa) {
+          let changed = false;
+          const lines = scratchTa.value.split("\n");
+          res.lines.forEach(item => {
+            if (item.autocomplete && lines[item.line_num - 1] !== undefined && /=\s*$/.test(lines[item.line_num - 1])) {
+              lines[item.line_num - 1] = lines[item.line_num - 1].replace(/=\s*$/, `= ${item.autocomplete}`);
+              changed = true;
+            }
+          });
+          if (changed) {
+            scratchTa.value = lines.join("\n");
+            scratchTa.dispatchEvent(new Event("input"));
+          }
+        }
+      });
       const scratchOpenGraphBtn = document.getElementById("scratchOpenGraphBtn");
       if (scratchOpenGraphBtn) scratchOpenGraphBtn.addEventListener("click", () => runScratchEval(true));
       const scratchClearBtn = document.getElementById("scratchClearBtn");
