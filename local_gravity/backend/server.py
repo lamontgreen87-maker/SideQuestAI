@@ -275,7 +275,8 @@ def create_app(
         needs_auth = (
             (path.startswith("/api/") and path not in PUBLIC_API_PATHS)
             or path.startswith("/science-proxy")
-            or path in {"/sciencebot", "/classroom", "/textbook", "/blackholes", "/bh-lab"}
+            or path.startswith("/mathbot-proxy")
+            or path in {"/sciencebot", "/classroom", "/textbook", "/blackholes", "/bh-lab", "/mathbot"}
         )
         if needs_auth:
             settings = store.get_settings()
@@ -1130,6 +1131,85 @@ def create_app(
     @app.get("/bh-lab")
     async def bh_lab_redirect() -> RedirectResponse:
         return RedirectResponse(url="/science-proxy/bh-lab", status_code=307)
+
+    _MATHBOT_PROXY_SHIM = (
+        "<script>"
+        "(function(){"
+        "var P='/mathbot-proxy';"
+        "function rw(u){if(typeof u==='string'&&u.startsWith('/')&&!u.startsWith('//')&&!u.startsWith(P+'/')){return P+u;}return u;}"
+        "var of=window.fetch;"
+        "if(of){window.fetch=function(i,init){if(typeof i==='string'){i=rw(i);}else if(i&&typeof i.url==='string'){try{var nu=rw(new URL(i.url,location.href).pathname+new URL(i.url,location.href).search);if(nu!==new URL(i.url,location.href).pathname+new URL(i.url,location.href).search){i=new Request(nu,i);}}catch(e){}}return of.call(this,i,init);};}"
+        "var OES=window.EventSource;"
+        "if(OES){window.EventSource=function(u,cfg){return new OES(rw(u),cfg);};window.EventSource.prototype=OES.prototype;}"
+        "})();"
+        "</script>"
+    )
+
+    @app.get("/mathbot")
+    async def mathbot_redirect() -> RedirectResponse:
+        return RedirectResponse(url="/mathbot-proxy/", status_code=307)
+
+    @app.api_route("/mathbot-proxy", methods=["GET"])
+    @app.api_route("/mathbot-proxy/{subpath:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
+    async def mathbot_proxy(request: Request, subpath: str = "") -> Response:
+        upstream_base = os.getenv("MATHBOT_UPSTREAM_URL", "http://127.0.0.1:8765").rstrip("/")
+        clean_sub = (subpath or "").lstrip("/")
+        target_url = f"{upstream_base}/{clean_sub}" if clean_sub else f"{upstream_base}/"
+        if request.url.query:
+            target_url = f"{target_url}?{request.url.query}"
+
+        fwd_headers = {
+            k: v
+            for k, v in request.headers.items()
+            if k.lower() not in {"host", "content-length", "connection", "accept-encoding", "cookie"}
+        }
+        body_bytes = await request.body()
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=4.0)) as client:
+                up = await client.request(
+                    request.method,
+                    target_url,
+                    headers=fwd_headers,
+                    content=body_bytes if body_bytes else None,
+                    follow_redirects=True,
+                )
+        except Exception as exc:
+            if not clean_sub.startswith("api/"):
+                return HTMLResponse(
+                    status_code=503,
+                    content=(
+                        "<!doctype html><html><body style='background:#0b0e14;color:#e2e8f0;font-family:system-ui,sans-serif;"
+                        "display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center;'>"
+                        "<div style='max-width:420px;background:#131824;border:1px solid #263148;border-radius:14px;padding:22px;'>"
+                        "<h2 style='margin:0 0 8px;color:#38bdf8;'>📐 MathBot Arena Offline</h2>"
+                        "<p style='color:#94a3b8;font-size:14px;line-height:1.5;'>Could not reach MathWhiz / MathBot on <code>127.0.0.1:8765</code> "
+                        "(it may be paused or restarting).</p>"
+                        "<button onclick='location.reload()' style='margin-top:10px;background:#2563eb;color:#fff;border:none;"
+                        "border-radius:8px;padding:9px 18px;font-weight:600;cursor:pointer;'>Retry</button></div></body></html>"
+                    ),
+                )
+            return JSONResponse(status_code=503, content={"detail": f"MathBot upstream unreachable: {exc}"})
+
+        ctype = up.headers.get("content-type", "application/octet-stream")
+        resp_headers = {
+            k: v
+            for k, v in up.headers.items()
+            if k.lower() not in {"content-length", "transfer-encoding", "content-encoding", "connection", "x-frame-options"}
+        }
+        resp_headers["Cache-Control"] = "no-cache"
+
+        if "text/html" in ctype.lower():
+            html = up.text
+            html = html.replace('href="/api/', 'href="/mathbot-proxy/api/').replace("href='/api/", "href='/mathbot-proxy/api/")
+            if "<head>" in html:
+                html = html.replace("<head>", "<head>" + _MATHBOT_PROXY_SHIM, 1)
+            elif "<HEAD>" in html:
+                html = html.replace("<HEAD>", "<HEAD>" + _MATHBOT_PROXY_SHIM, 1)
+            else:
+                html = _MATHBOT_PROXY_SHIM + html
+            return HTMLResponse(content=html, status_code=up.status_code, headers=resp_headers)
+
+        return Response(content=up.content, status_code=up.status_code, media_type=ctype.split(";")[0], headers=resp_headers)
 
     @app.get("/api/blackholes/news")
     async def blackholes_news() -> JSONResponse:

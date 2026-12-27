@@ -1697,6 +1697,7 @@
     $("insArtifactsPane").classList.toggle("hidden", tab !== "artifacts");
     $("insRemotePane").classList.toggle("hidden", tab !== "remote");
     if ($("insSciencePane")) $("insSciencePane").classList.toggle("hidden", tab !== "science");
+    if ($("insMathbotPane")) $("insMathbotPane").classList.toggle("hidden", tab !== "mathbot");
     if ($("insBlackholesPane")) $("insBlackholesPane").classList.toggle("hidden", tab !== "blackholes");
     if ($("insClassroomPane")) $("insClassroomPane").classList.toggle("hidden", tab !== "classroom");
     $("insTasksPane").classList.toggle("hidden", tab !== "tasks");
@@ -1709,6 +1710,12 @@
       const frame = $("scienceBotFrame");
       if (frame && !frame.getAttribute("src")) {
         frame.setAttribute("src", frame.dataset.src || "/science-proxy/science");
+      }
+    }
+    if (tab === "mathbot") {
+      const frame = $("mathBotFrame");
+      if (frame && !frame.getAttribute("src")) {
+        frame.setAttribute("src", frame.dataset.src || "/mathbot-proxy/");
       }
     }
     if (tab === "classroom") {
@@ -3264,6 +3271,9 @@
       } else if (view === "science") {
         switchInspectorTab("science");
         $("inspector").classList.add("open");
+      } else if (view === "mathbot") {
+        switchInspectorTab("mathbot");
+        $("inspector").classList.add("open");
       } else if (view === "blackholes") {
         switchInspectorTab("blackholes");
         $("inspector").classList.add("open");
@@ -3340,6 +3350,12 @@
       $("reloadScienceBtn").addEventListener("click", () => {
         const frame = $("scienceBotFrame");
         if (frame) frame.setAttribute("src", `/science-proxy/science?t=${Date.now()}`);
+      });
+    }
+    if ($("reloadMathbotBtn")) {
+      $("reloadMathbotBtn").addEventListener("click", () => {
+        const frame = $("mathBotFrame");
+        if (frame) frame.setAttribute("src", `/mathbot-proxy/?t=${Date.now()}`);
       });
     }
 
