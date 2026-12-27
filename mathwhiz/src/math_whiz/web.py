@@ -1020,6 +1020,7 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       </div>
       <div class="step-meta" id="clusterTargetLine" style="margin-top:6px;font-size:0.79rem;">All 4 lanes team up on ONE hard Lean 4 theorem: W1 Direct Neural • W2 Subgoal A • W3 Subgoal B + Scout • W4 Recombiner.</div>
       <div id="clusterWorkersGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:6px;margin-top:8px;"></div>
+      <div id="clusterRelayFeed" style="margin-top:7px;padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.07);background:rgba(9,14,29,0.42);font-size:0.72rem;display:none;"></div>
     </div>
     <div class="live-strip">
       <div class="feed-box" id="activeWorkersBox"><div class="step-meta">Workers idle</div></div>
@@ -4599,7 +4600,9 @@ async function loadClusterProverStatus() {
       const tLine = document.getElementById('clusterTargetLine');
       const grid = document.getElementById('clusterWorkersGrid');
       if (badge) {
-        badge.textContent = st.active ? '4W ATTACKING NOW' : (CLUSTER_MODE_ENABLED ? 'CLUSTER: ON' : 'CLUSTER: OFF (SOLO LANES)');
+        const rTag = st.round ? ` R${st.round}` : '';
+        const lTag = st.lifeline_used ? ' + LIFELINE' : '';
+        badge.textContent = st.active ? `4W RELAY${rTag}${lTag}` : (CLUSTER_MODE_ENABLED ? 'CLUSTER: ON' : 'CLUSTER: OFF (SOLO LANES)');
         badge.className = 'badge ' + (st.active ? 'b-winner' : (CLUSTER_MODE_ENABLED ? 'b-verified' : 'b-partial'));
       }
       if (btn) {
@@ -4631,12 +4634,23 @@ async function loadClusterProverStatus() {
         grid.innerHTML = defs.map(([wid, fallbackRole]) => {
           const w = ws[wid] || { role: fallbackRole, state: 'IDLE', detail: 'Ready for next hard theorem' };
           const stUp = String(w.state || 'IDLE').toUpperCase();
-          const bCls = (stUp === 'PROVED' || stUp === 'VERIFIED_LEMMA') ? 'b-verified' : ((stUp === 'PROVING' || stUp === 'SYNTHESIZING' || stUp === 'STARTING') ? 'b-winner' : 'b-partial');
+          const bCls = (stUp === 'PROVED' || stUp === 'VERIFIED_LEMMA') ? 'b-verified' : ((stUp === 'PROVING' || stUp === 'SYNTHESIZING' || stUp === 'HELPING' || stUp === 'STARTING') ? 'b-winner' : 'b-partial');
           return `<div style="padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.09);background:rgba(9,14,29,0.52);font-size:0.75rem;">` +
             `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;"><strong>${esc(wid)} • ${esc(w.role || fallbackRole)}</strong><span class="badge ${bCls}" style="font-size:0.65rem;">${esc(stUp)}</span></div>` +
             `<div class="step-meta" style="margin-top:3px;font-size:0.71rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(w.detail || '')}">${esc(w.detail || 'Ready')}</div>` +
             `</div>`;
         }).join('');
+      }
+      const rFeed = document.getElementById('clusterRelayFeed');
+      if (rFeed) {
+        const msgs = Array.isArray(st.relay_messages) ? st.relay_messages.slice(-5) : [];
+        if (msgs.length) {
+          rFeed.style.display = 'block';
+          rFeed.innerHTML = `<div style="font-weight:700;color:var(--accent);margin-bottom:3px;">🤝 Live Teammate Relay &amp; Help Desk</div>` +
+            msgs.map(m => `<div class="step-meta" style="font-size:0.71rem;line-height:1.35;"><strong>[R${esc(m.round || 1)} ${esc(m.from)} → ${esc(m.to)}]</strong> ${esc(m.text)}</div>`).join('');
+        } else {
+          rFeed.style.display = 'none';
+        }
       }
     } catch (_) {}
   });

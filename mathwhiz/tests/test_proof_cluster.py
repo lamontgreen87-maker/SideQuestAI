@@ -9,6 +9,8 @@ from fastapi.testclient import TestClient
 from math_whiz.lean_prover import LeanProveResult
 from math_whiz.memory import ExperienceStore
 from math_whiz.proof_cluster import (
+    build_enriched_lean_target,
+    extract_residual_subgoal_lean,
     get_proof_cluster_status,
     is_cluster_proof_mode_enabled,
     run_cooperative_4worker_proof,
@@ -83,14 +85,15 @@ def test_w4_recombiner_uses_w2_w3_verified_lemmas_and_w1_failed_tactics(tmp_path
     w4_seen: dict = {}
 
     def fake_prove(lean_target: str, **kwargs) -> LeanProveResult:
-        if "cluster_1_sub_a" in lean_target:
+        is_main = "theorem hard_ineq" in lean_target
+        if not is_main and "cluster_1_sub_a" in lean_target:
             return _mk_res(
                 True,
                 name="cluster_1_sub_a",
                 winning_label="positivity",
                 full_lean_code=lean_target + "\n  positivity",
             )
-        if "cluster_1_sub_b" in lean_target:
+        if not is_main and "cluster_1_sub_b" in lean_target:
             return _mk_res(
                 True,
                 name="cluster_1_sub_b",
@@ -106,6 +109,7 @@ def test_w4_recombiner_uses_w2_w3_verified_lemmas_and_w1_failed_tactics(tmp_path
             )
         # W4 Recombiner path!
         time.sleep(0.05)
+        w4_seen["lean_target"] = lean_target
         w4_seen["extra_hints"] = list(kwargs.get("extra_hints") or [])
         w4_seen["prior_rejected"] = list(kwargs.get("prior_rejected") or [])
         return _mk_res(
@@ -123,7 +127,11 @@ def test_w4_recombiner_uses_w2_w3_verified_lemmas_and_w1_failed_tactics(tmp_path
     assert out["proved"] is True
     assert out["winning_worker"] == "W4:RecombinerCluster"
     assert out["verified_lemmas_count"] >= 1
-    assert any("VERIFIED HELPER LEMMA" in h for h in w4_seen["extra_hints"])
+    assert any("INJECTED PRIVATE LEMMA" in h for h in w4_seen["extra_hints"])
+    assert "private lemma cluster_1_sub_a" in w4_seen["lean_target"]
+    # Verify helper lemmas were also persisted as PROVED stepping-stone bridges in SQLite!
+    bridges = store.list_proved_child_bridges(int(item["id"]))
+    assert len(bridges) >= 1
 
     st = get_proof_cluster_status(store)
     assert st["active"] is False
@@ -192,3 +200,172 @@ def test_cluster_mode_toggle_and_web_api(tmp_path: Path) -> None:
     set_cluster_proof_mode(ExperienceStore(db_path), True)
     r3 = client.get("/api/cluster-prover/status")
     assert r3.json()["enabled"] is True
+
+
+def test_two_way_help_desk_round2_relay_and_lifeline(tmp_path: Path) -> None:
+    """W1 gets stuck with an unsolved Lean goal `⊢ 0 ≤ (a - b) ^ 2` in Round 1,
+    posts it to the Help Desk; Round 2 calls Specialist Lifeline, W2 proves W1's exact
+    residual subgoal as a Lean `private lemma`, and W1/W4 re-attack WITH that lemma
+    literally injected into the `.lean` file and win!"""
+    db_path = tmp_path / "relay_test.db"
+    store = ExperienceStore(db_path)
+    item = _seed_stage8_item(store, "Two-Way Relay Theorem")
+    # Mark non-external so unit test stays fast without triggering open-conjecture re-check
+    store.update_stage8_target(int(item["id"]), status="QUEUED", error_summary="")
+    item["is_external_open"] = False
+
+    # Verify residual goal extraction directly
+    sub_lean, sub_title = extract_residual_subgoal_lean(
+        item["lean_target"],
+        "unsolved goals\na b : ℝ\n⊢ 0 ≤ (a - b) ^ 2",
+        target_id=int(item["id"]),
+        seq_idx=1,
+    )
+    assert sub_lean is not None
+    assert "lemma cluster_" in sub_lean and "0 ≤ (a - b) ^ 2" in sub_lean
+    assert "0 ≤ (a - b) ^ 2" in sub_title
+
+    def fake_decompose(_item: dict) -> dict:
+        return {
+            "decomposer_model": "codebot-3.0-8b",
+            "subgoal_a": {"title": "Sub A", "lean_target": None},
+            "subgoal_b": {"title": "Sub B", "lean_target": None},
+            "strategy_a_hints": ["Try direct"],
+            "strategy_b_hints": ["Try alt"],
+        }
+
+    lifeline_hits = {"called": 0}
+
+    def fake_lifeline(_item: dict, _board) -> dict:
+        lifeline_hits["called"] += 1
+        return {
+            "sci_model": "sciencebot-mk8-8b",
+            "code_model": "codebot-3.0-8b",
+            "sci_insight": "Rewrite a^2 + b^2 - 2*a*b as (a - b)^2 >= 0",
+            "bridge_a": {"title": "Lifeline Bridge", "lean_target": None},
+            "bridge_b": {"title": "Lifeline Bridge B", "lean_target": None},
+            "r2_strategy_a": ["Call the injected help lemma directly with linarith"],
+            "r2_strategy_b": ["Call the injected help lemma via nlinarith"],
+        }
+
+    def fake_prove(lean_target: str, **kwargs) -> LeanProveResult:
+        is_main = "theorem hard_ineq" in lean_target
+        # Teammate W2/W3 solving W1's stuck residual subgoal from Help Desk!
+        if not is_main and "_help_" in lean_target:
+            return _mk_res(
+                True,
+                name="cluster_1_help_1",
+                winning_label="positivity",
+                full_lean_code=lean_target + "\n  positivity",
+            )
+        # Main theorem succeeds ONLY once teammate's verified help lemma is ACTUALLY injected into `.lean`!
+        if is_main and "private lemma cluster_" in lean_target and "_help_" in lean_target:
+            return _mk_res(
+                True,
+                winning_label="linarith_with_teammate_lemma",
+                full_lean_code=lean_target + "\n  linarith [cluster_1_help_1 a b]",
+            )
+        # W1 gets stuck and emits an unsolved Lean goal!
+        return _mk_res(
+            False,
+            error_summary="unsolved goals\na b : ℝ\n⊢ 0 ≤ (a - b) ^ 2",
+            rejected_tactics=(("ring", "ring failed"),),
+        )
+
+    out = run_cooperative_4worker_proof(
+        db_path,
+        item,
+        prove_fn=fake_prove,
+        decompose_fn=fake_decompose,
+        lifeline_fn=fake_lifeline,
+        overall_budget_s=60.0,
+    )
+    assert out["proved"] is True
+    assert out["verified_lemmas_count"] >= 1
+    assert out["saved_bridges_count"] >= 1
+    assert any(m["kind"] == "assist" for m in out["relay_messages"])
+    assert any(m["kind"] == "lemma" for m in out["relay_messages"])
+
+
+def test_round2_specialist_lifeline_triggers_when_round1_stalls(tmp_path: Path) -> None:
+    """When Round 1 stalls without a residual goal, Round 2 calls Specialist Lifeline
+    (ScienceBot Mk8 + CodeBot 3.0), W2 proves the Lifeline bridge lemma, injects it into `.lean`,
+    and W1/W4 win in Round 2!"""
+    db_path = tmp_path / "lifeline_r2.db"
+    store = ExperienceStore(db_path)
+    item = _seed_stage8_item(store, "Lifeline Round 2 Theorem")
+    item["is_external_open"] = False
+
+    def fake_decompose(_item: dict) -> dict:
+        return {
+            "decomposer_model": "codebot-3.0-8b",
+            "subgoal_a": {"title": "Sub A", "lean_target": None},
+            "subgoal_b": {"title": "Sub B", "lean_target": None},
+            "strategy_a_hints": ["Try direct"],
+            "strategy_b_hints": ["Try alt"],
+        }
+
+    lifeline_hits = {"called": 0}
+
+    def fake_lifeline(_item: dict, _board) -> dict:
+        lifeline_hits["called"] += 1
+        return {
+            "sci_model": "sciencebot-mk8-8b",
+            "code_model": "codebot-3.0-8b",
+            "sci_insight": "Use nonnegativity of (a - b)^2",
+            "bridge_a": {
+                "title": "Lifeline Square Nonneg",
+                "lean_target": "import Mathlib\n\nlemma cluster_1_r2_a (a b : ℝ) : 0 ≤ (a - b) ^ 2 := by",
+            },
+            "bridge_b": {"title": "Lifeline B", "lean_target": None},
+            "r2_strategy_a": ["Call private lemma cluster_1_r2_a with linarith"],
+            "r2_strategy_b": ["Call private lemma cluster_1_r2_a with nlinarith"],
+        }
+
+    def fake_prove(lean_target: str, **kwargs) -> LeanProveResult:
+        is_main = "theorem hard_ineq" in lean_target
+        if not is_main and "cluster_1_r2_a" in lean_target:
+            return _mk_res(
+                True,
+                name="cluster_1_r2_a",
+                winning_label="positivity",
+                full_lean_code=lean_target + "\n  positivity",
+            )
+        if is_main and "private lemma cluster_1_r2_a" in lean_target:
+            return _mk_res(
+                True,
+                winning_label="linarith_with_lifeline_lemma",
+                full_lean_code=lean_target + "\n  linarith [cluster_1_r2_a a b]",
+            )
+        return _mk_res(False, error_summary="linarith failed", rejected_tactics=(("linarith", "failed"),))
+
+    out = run_cooperative_4worker_proof(
+        db_path,
+        item,
+        prove_fn=fake_prove,
+        decompose_fn=fake_decompose,
+        lifeline_fn=fake_lifeline,
+        overall_budget_s=60.0,
+    )
+    assert out["proved"] is True
+    assert out["rounds_used"] == 2
+    assert out["lifeline_used"] is True
+    assert lifeline_hits["called"] == 1
+    assert out["winning_worker"] in ("W1:Round2Assisted", "W4:Round2Relay")
+    assert any(m["kind"] == "lifeline" for m in out["relay_messages"])
+
+
+def test_build_enriched_lean_target_injects_private_lemmas() -> None:
+    base = "import Mathlib.Tactic\n\ntheorem main_thm (x : ℝ) : 0 ≤ x ^ 2 + 1 := by"
+    enriched = build_enriched_lean_target(
+        base,
+        [
+            {
+                "name": "sub_sq",
+                "full_code": "import Mathlib.Tactic\n\nlemma sub_sq (x : ℝ) : 0 ≤ x ^ 2 := by\n  positivity",
+            }
+        ],
+    )
+    assert "private lemma sub_sq" in enriched
+    assert enriched.index("private lemma sub_sq") < enriched.index("theorem main_thm")
+

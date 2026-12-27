@@ -1,27 +1,33 @@
-"""4-Worker Cooperative Proof Cluster for MathWhiz (Stage 8 / Hard Lean 4 Theorems).
+"""4-Worker Cooperative Proof Cluster with Two-Way Mutual Help & Live Lean 4 Lemma Injection.
 
 Instead of scattering 4 worker lanes across 4 separate problems, Cluster Mode focuses
-ALL 4 workers simultaneously onto ONE hard theorem using a thread-safe Shared Proof
-Blackboard:
+ALL 4 workers simultaneously onto ONE hard Stage 8/9 theorem using a thread-safe
+Shared Proof Blackboard with genuine two-way collaboration:
 
-  - Worker 1 (`Direct Neural + Tactic Prover`):
-      Attacks the main theorem directly with FourMindBrain + Lean 4 tactic search + Strategy A.
-  - Worker 2 (`Subgoal Lemma Prover A`):
-      Compiles & formally verifies Helper Subgoal Lemma #1 in Lean 4 and posts it to the blackboard.
-  - Worker 3 (`Subgoal Lemma Prover B + Counterexample Scout`):
-      Runs fast numerical falsification check + formally verifies Helper Subgoal Lemma #2 in Lean 4
-      and posts it to the blackboard.
-  - Worker 4 (`Recombiner & Alternative-Strategy Synthesizer`):
-      Collects verified helper lemmas posted by Workers 2 & 3 (plus shared failed tactics so no
-      dead-end is retried) and synthesizes the full Lean 4 proof via CodeBot 3.0 / Pass-2 search.
+  1. REAL Lean 4 Helper-Lemma Injection:
+     Verified helper lemmas proved by W2/W3 are injected directly as `private lemma`
+     declarations above the main theorem in the `.lean` file, so BOTH W1 and W4 can
+     literally invoke them inside Lean 4 tactics (`linarith [cluster_1_sub_a ...]`),
+     AND saved as stepping-stone bridges in SQLite so the 2nd PC inherits them on sync.
+  2. Live "Pass the Stuck Subgoal" Help Desk (W1/W4 <-> W2/W3):
+     When W1 or W4 hits an unsolved Lean 4 residual goal (`⊢ ...`) or compiler barrier,
+     it posts a Help Request to the blackboard. Idle/finished teammates (W2/W3) claim
+     the stuck subgoal, prove it in Lean 4, and hand it straight back.
+  3. 2-Round Collaborative Relay + Specialist Lifeline:
+     - Round 1: Parallel fan-out (W1 Direct, W2 Subgoal A, W3 Subgoal B + Scout, W4 Recombiner).
+     - Round 2 (if still unsolved): Calls a Specialist Lifeline (ScienceBot Mk8 for
+       mathematical/physics insight + CodeBot 3.0 for Lean 4 error repair), proves new
+       bridge lemmas with W2/W3, and re-attacks with W1 & W4 using the full combined
+       library of Lean-injected helper lemmas!
 
-The first worker to produce a sorry-free `lake env lean` proof wins immediately and cancels the
-remaining workers cleanly.
+The first worker to produce a sorry-free `lake env lean` proof claims victory immediately
+and cancels the remaining workers cleanly.
 """
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -67,7 +73,10 @@ def get_proof_cluster_status(store: ExperienceStore) -> dict[str, Any]:
         "enabled": is_cluster_proof_mode_enabled(store),
         "active": False,
         "active_target": None,
+        "round": 0,
         "workers": {},
+        "relay_messages": [],
+        "lifeline_used": False,
         "total_runs": 0,
         "cluster_proved": 0,
         "lemmas_verified_total": 0,
@@ -86,8 +95,11 @@ def get_proof_cluster_status(store: ExperienceStore) -> dict[str, Any]:
             base["active_target"] = dict(live.get("active_target") or {})
             if isinstance(board, SharedProofBlackboard):
                 with board.lock:
+                    base["round"] = int(board.round_num)
                     base["workers"] = {k: dict(v) for k, v in board.worker_states.items()}
                     base["live_lemmas_verified"] = len(board.verified_lemmas)
+                    base["relay_messages"] = list(board.relay_messages[-10:])
+                    base["lifeline_used"] = bool(board.lifeline_notes)
         else:
             # Never show stale active=True left in SQLite after a restart
             base["active"] = False
@@ -105,20 +117,40 @@ def _save_cluster_status(store: ExperienceStore, payload: dict[str, Any]) -> Non
 
 @dataclass
 class SharedProofBlackboard:
-    """Thread-safe shared workspace coordinating 4 workers attacking one theorem."""
+    """Thread-safe shared workspace coordinating 4 workers with two-way help & live relay."""
 
     target_id: int
     title: str
     lean_target: str
     stop_event: threading.Event = field(default_factory=threading.Event)
     lemma_event: threading.Event = field(default_factory=threading.Event)
+    help_event: threading.Event = field(default_factory=threading.Event)
     lock: threading.Lock = field(default_factory=threading.Lock)
+    round_num: int = 1
     verified_lemmas: list[dict[str, Any]] = field(default_factory=list)
     failed_tactics: list[tuple[str, str]] = field(default_factory=list)
+    help_requests: list[dict[str, Any]] = field(default_factory=list)
+    relay_messages: list[dict[str, Any]] = field(default_factory=list)
+    lifeline_notes: list[str] = field(default_factory=list)
     worker_states: dict[str, dict[str, Any]] = field(default_factory=dict)
     falsifier_warning: str = ""
     winning_worker: str = ""
     winning_result: LeanProveResult | None = None
+
+    def log_relay(self, sender: str, recipient: str, kind: str, text: str) -> None:
+        with self.lock:
+            self.relay_messages.append(
+                {
+                    "from": sender,
+                    "to": recipient,
+                    "kind": kind,
+                    "text": str(text)[:180],
+                    "round": int(self.round_num),
+                    "ts": round(time.time(), 2),
+                }
+            )
+            if len(self.relay_messages) > 30:
+                self.relay_messages = self.relay_messages[-30:]
 
     def set_worker(self, wid: str, role: str, state: str, detail: str = "") -> None:
         with self.lock:
@@ -129,22 +161,88 @@ class SharedProofBlackboard:
                 "ts": round(time.time(), 2),
             }
 
-    def post_verified_lemma(self, wid: str, title: str, lean_target: str, tactic: str, full_code: str) -> None:
+    def post_verified_lemma(
+        self,
+        wid: str,
+        title: str,
+        lean_target: str,
+        tactic: str,
+        full_code: str,
+        *,
+        for_worker: str = "ALL",
+    ) -> None:
         with self.lock:
+            # Avoid duplicate lemma names/code
+            norm_code = (full_code or "").strip()
+            if any((lm.get("full_code") or "").strip() == norm_code for lm in self.verified_lemmas):
+                return
+            m_name = re.search(r"\b(?:lemma|theorem)\s+([A-Za-z_][A-Za-z0-9_']*)", norm_code or lean_target)
+            lname = m_name.group(1) if m_name else f"cluster_{self.target_id}_lm_{len(self.verified_lemmas) + 1}"
             self.verified_lemmas.append(
                 {
                     "worker": wid,
+                    "name": lname,
                     "title": title,
                     "lean_target": lean_target,
                     "tactic": tactic,
-                    "full_code": full_code,
+                    "full_code": norm_code,
+                    "round": int(self.round_num),
                 }
             )
             self.lemma_event.set()
+        self.log_relay(wid, for_worker, "lemma", f"Verified `{lname}` ({title}) via `{tactic}` -> injected into .lean!")
 
-    def post_failed_tactics(self, rejected: Sequence[tuple[str, str]]) -> None:
+    def post_help_request(
+        self,
+        wid: str,
+        error_summary: str,
+        *,
+        lean_subgoal: str | None = None,
+        title: str = "Residual Subgoal",
+    ) -> None:
+        err_clean = str(error_summary or "").strip()
+        if not err_clean and not lean_subgoal:
+            return
+        with self.lock:
+            # Avoid duplicate requests for identical subgoal/error
+            if lean_subgoal and any(hr.get("lean_subgoal") == lean_subgoal for hr in self.help_requests):
+                return
+            self.help_requests.append(
+                {
+                    "id": len(self.help_requests) + 1,
+                    "from_worker": wid,
+                    "title": title[:60],
+                    "error": err_clean[:240],
+                    "lean_subgoal": lean_subgoal,
+                    "claimed_by": None,
+                    "resolved": False,
+                    "round": int(self.round_num),
+                }
+            )
+            self.help_event.set()
+        msg = f"Need help on `{title}`" if lean_subgoal else f"Hit barrier: {err_clean[:90]}"
+        self.log_relay(wid, "W2/W3", "help_req", msg)
+
+    def claim_next_help_request(self, wid: str) -> dict[str, Any] | None:
+        """Claim an unclaimed teammate help request that has an executable Lean subgoal."""
+        with self.lock:
+            for hr in self.help_requests:
+                if hr.get("claimed_by") is None and not hr.get("resolved") and hr.get("lean_subgoal"):
+                    hr["claimed_by"] = wid
+                    return dict(hr)
+        return None
+
+    def resolve_help_request(self, req_id: int, wid: str, ok: bool) -> None:
+        with self.lock:
+            for hr in self.help_requests:
+                if hr.get("id") == req_id:
+                    hr["resolved"] = bool(ok)
+                    break
+
+    def post_failed_tactics(self, rejected: Sequence[tuple[str, str]], wid: str = "") -> None:
         if not rejected:
             return
+        added = 0
         with self.lock:
             seen = {t for t, _ in self.failed_tactics}
             for tac, err in rejected[:6]:
@@ -152,6 +250,9 @@ class SharedProofBlackboard:
                 if ts and ts not in seen:
                     seen.add(ts)
                     self.failed_tactics.append((ts[:120], str(err or "")[:140]))
+                    added += 1
+        if added and wid:
+            self.log_relay(wid, "ALL", "avoid", f"Shared {added} dead-end tactic(s) so teammates skip them")
 
     def claim_victory(self, wid: str, res: LeanProveResult) -> bool:
         with self.lock:
@@ -161,6 +262,7 @@ class SharedProofBlackboard:
             self.winning_result = res
             self.stop_event.set()
             self.lemma_event.set()
+            self.help_event.set()
             return True
 
     def snapshot_lemmas(self) -> list[dict[str, Any]]:
@@ -169,7 +271,11 @@ class SharedProofBlackboard:
 
     def snapshot_failed(self) -> list[tuple[str, str]]:
         with self.lock:
-            return list(self.failed_tactics[:12])
+            return list(self.failed_tactics[:16])
+
+    def snapshot_help_errors(self) -> list[str]:
+        with self.lock:
+            return [str(hr.get("error") or "") for hr in self.help_requests if hr.get("error")][:8]
 
 
 def _get_ollama_base() -> str:
@@ -192,7 +298,7 @@ def _call_decomposer_llm(model: str, system_prompt: str, user_prompt: str, timeo
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            "options": {"temperature": 0.25, "num_predict": 620, "num_ctx": 3072},
+            "options": {"temperature": 0.25, "num_predict": 700, "num_ctx": 3072},
         }
     ).encode("utf-8")
     req = urllib.request.Request(
@@ -225,7 +331,6 @@ def _normalize_subgoal_lean_target(raw_stmt: str, imports: Sequence[str], fallba
     if "axiom" in s.lower() or "sorry" in s.lower():
         return None
     if not re.search(r"\b(?:theorem|lemma)\s+[A-Za-z_]", s):
-        # Allow bare binder/type headers like `(a b : ℝ) : 0 ≤ (a - b)^2`
         if ":" in s and not s.lower().startswith("import "):
             s = f"lemma {fallback_name} {s}"
         else:
@@ -235,13 +340,111 @@ def _normalize_subgoal_lean_target(raw_stmt: str, imports: Sequence[str], fallba
             s = s.split(":=", 1)[0].strip() + " := by"
         else:
             s = s + " := by"
-    # Ensure unique safe lemma name
     s = re.sub(r"\b(theorem|lemma)\s+([A-Za-z_][A-Za-z0-9_']*)", rf"lemma {fallback_name}", s, count=1)
     imp_lines = [ln for ln in imports if ln.strip()] or ["import Mathlib"]
-    # Don't duplicate imports if already present
     if any(ln.strip().startswith("import ") for ln in s.splitlines()):
         return s
     return "\n".join(imp_lines) + "\n\n" + s
+
+
+def build_enriched_lean_target(base_lean_target: str, verified_lemmas: Sequence[dict[str, Any]]) -> str:
+    """Inject verified, sorry-free helper lemmas directly into the `.lean` file above the main theorem.
+
+    Because `lean_prover._split_imports_and_header` preserves declarations before the final
+    `theorem`, both W1 and W4 can literally call these helper lemmas inside Lean 4 tactics!
+    """
+    if not verified_lemmas:
+        return base_lean_target
+
+    base_imports, base_header, _ = _split_imports_and_header(base_lean_target)
+    merged_imports: list[str] = list(base_imports)
+    helper_blocks: list[str] = []
+    seen_names: set[str] = set()
+
+    for idx, lm in enumerate(verified_lemmas, start=1):
+        code = str(lm.get("full_code") or "").strip()
+        if not code or "sorry" in code.lower() or "axiom" in code.lower():
+            continue
+        body_lines: list[str] = []
+        for ln in code.splitlines():
+            s = ln.strip()
+            if s.startswith("import "):
+                if s not in merged_imports:
+                    merged_imports.append(s)
+            else:
+                body_lines.append(ln)
+        body = "\n".join(body_lines).strip()
+        if not body or not re.search(r"\b(?:lemma|theorem)\s+[A-Za-z_]", body):
+            continue
+        # Ensure unique `private lemma` name so it never collides with Mathlib or sibling lemmas
+        m_n = re.search(r"\b(?:private\s+)?(?:lemma|theorem)\s+([A-Za-z_][A-Za-z0-9_']*)", body)
+        lname = m_n.group(1) if m_n else f"cluster_helper_{idx}"
+        if lname in seen_names:
+            lname = f"{lname}_{idx}"
+        seen_names.add(lname)
+        body = re.sub(
+            r"\b(?:private\s+)?(?:lemma|theorem)\s+([A-Za-z_][A-Za-z0-9_']*)",
+            f"private lemma {lname}",
+            body,
+            count=1,
+        )
+        helper_blocks.append(body)
+
+    if not helper_blocks:
+        return base_lean_target
+
+    helpers_joined = "\n\n".join(helper_blocks)
+    # Place self-contained helper lemmas before `section` (if present) or directly before main theorem
+    if re.search(r"^\s*section\b", base_header, flags=re.MULTILINE):
+        enriched_body = helpers_joined + "\n\n" + base_header
+    else:
+        enriched_body = helpers_joined + "\n\n" + base_header
+    return "\n".join(merged_imports) + "\n\n" + enriched_body
+
+
+def extract_residual_subgoal_lean(
+    base_lean_target: str,
+    error_summary: str,
+    *,
+    target_id: int,
+    seq_idx: int = 1,
+) -> tuple[str | None, str]:
+    """Parse a Lean 4 `unsolved goals` trace (`x y : T ... ⊢ G`) into a standalone helper lemma."""
+    err = str(error_summary or "")
+    if "⊢" not in err:
+        return None, ""
+    imports, _hdr, _thm = _split_imports_and_header(base_lean_target)
+    # Grab the block right before and after the first `⊢`
+    lines = [ln.rstrip() for ln in err.splitlines()]
+    turnstile_i = -1
+    for i, ln in enumerate(lines):
+        if "⊢" in ln:
+            turnstile_i = i
+            break
+    if turnstile_i < 0:
+        return None, ""
+
+    goal_expr = lines[turnstile_i].split("⊢", 1)[1].strip()
+    if not goal_expr or len(goal_expr) > 220 or "sorry" in goal_expr.lower():
+        return None, ""
+
+    binders: list[str] = []
+    for ln in lines[max(0, turnstile_i - 8) : turnstile_i]:
+        s = ln.strip()
+        if not s or s.startswith(("case ", "unsolved", "error", "warning")):
+            continue
+        # Match simple Lean local context bindings like `a b : ℝ` or `h : 0 < x`
+        if ":" in s and not s.startswith(("import ", "--")):
+            lhs_b, rhs_b = s.split(":", 1)
+            lhs_b = lhs_b.strip()
+            rhs_b = rhs_b.strip()
+            if lhs_b and rhs_b and re.fullmatch(r"[A-Za-z0-9_'\s]+", lhs_b) and len(rhs_b) <= 80:
+                binders.append(f"({lhs_b} : {rhs_b})")
+
+    binder_str = (" " + " ".join(binders)) if binders else ""
+    raw_lemma = f"lemma cluster_{target_id}_help_{seq_idx}{binder_str} : {goal_expr} := by"
+    norm = _normalize_subgoal_lean_target(raw_lemma, imports, f"cluster_{target_id}_help_{seq_idx}")
+    return norm, f"Residual goal: {goal_expr[:50]}"
 
 
 def decompose_theorem_into_subgoals(
@@ -251,7 +454,7 @@ def decompose_theorem_into_subgoals(
 ) -> dict[str, Any]:
     """Ask CodeBot 3.0 (or ScienceBot Mk8 for physics) to split a theorem into 2 helper lemmas + 2 distinct strategies."""
     lean_target = str(item.get("lean_target") or "").strip()
-    imports, header, thm_name = _split_imports_and_header(lean_target)
+    imports, _header, thm_name = _split_imports_and_header(lean_target)
     track = str(item.get("track") or "").lower()
     is_phys = "phys" in track or "spacetime" in str(item.get("title") or "").lower()
     model = (
@@ -310,16 +513,129 @@ def decompose_theorem_into_subgoals(
     }
 
 
+def call_specialist_lifeline(
+    item: dict[str, Any],
+    board: SharedProofBlackboard,
+    *,
+    llm_fn: Callable[[str, str, str], dict[str, Any] | None] | None = None,
+) -> dict[str, Any]:
+    """Ask ScienceBot Mk8 (intuition) + CodeBot 3.0 (Lean 4 repair) for Round-2 bridge lemmas & tactic fixes."""
+    lean_target = str(item.get("lean_target") or "").strip()
+    imports, _hdr, thm_name = _split_imports_and_header(lean_target)
+    tid = int(item.get("id") or 0)
+    caller = llm_fn or _call_decomposer_llm
+
+    lemmas = board.snapshot_lemmas()
+    failed = board.snapshot_failed()
+    help_errs = board.snapshot_help_errors()
+
+    lemmas_txt = "\n".join(f"- {lm['name']} ({lm['title']}): {lm['lean_target']}" for lm in lemmas) or "None yet"
+    failed_txt = "\n".join(f"- `{t}` -> {e}" for t, e in failed[:8]) or "None"
+    errs_txt = "\n".join(f"- {e}" for e in help_errs[:5]) or "General tactic search exhausted"
+
+    # 1. ScienceBot Mk8 mathematical/structural intuition (fast JSON)
+    sci_model = os.environ.get("MATH_WHIZ_RESEARCHER_MODEL", "sciencebot-mk8-8b").strip()
+    sci_parsed = caller(
+        sci_model,
+        "You are ScienceBot Mk8 acting as a Mathematical Lifeline for a stuck 4-worker Lean 4 cluster. "
+        "Diagnose the mathematical/structural barrier and suggest 1 key algebraic/analytic identity or substitution. Return JSON ONLY.",
+        f"Theorem: {item.get('title', thm_name)}\nLean target:\n{lean_target[:900]}\n"
+        f"Already proved helper lemmas:\n{lemmas_txt}\n"
+        f"Round-1 compiler barriers:\n{errs_txt}\n\n"
+        'Return JSON ONLY: {"insight": "1-sentence key mathematical identity/substitution", "hint": "concrete proof plan"}',
+    ) or {}
+    sci_insight = str(sci_parsed.get("insight") or "").strip()
+    sci_hint = str(sci_parsed.get("hint") or "").strip()
+
+    # 2. CodeBot 3.0 Lean 4 compiler repair & Round-2 bridge lemma synthesis
+    code_model = os.environ.get("MATH_WHIZ_PROVER_MODEL", "codebot-3.0-8b").strip()
+    code_parsed = caller(
+        code_model,
+        "You are CodeBot 3.0, an expert Lean 4 / Mathlib repair architect helping a 4-worker proving cluster in Round 2. "
+        "Given the exact Round-1 Lean compiler errors and ScienceBot's mathematical insight, output 1-2 concrete missing "
+        "helper Lean 4 `lemma` headers plus repaired Round-2 tactic strategies that invoke any existing helper lemmas. Return JSON ONLY.",
+        f"Theorem: {item.get('title', thm_name)}\nLean target:\n{lean_target[:1000]}\n"
+        f"Existing verified private lemmas already injected in the file:\n{lemmas_txt}\n"
+        f"Failed tactics to AVOID:\n{failed_txt}\n"
+        f"Lean 4 errors from Round 1:\n{errs_txt}\n"
+        f"ScienceBot Mk8 mathematical insight: {sci_insight or 'Find a tighter intermediate bound or rewrite'}\n\n"
+        'Return JSON ONLY: {"bridge_a": {"title": "short name", "lean_header": "lemma r2_a ... := by"}, '
+        '"bridge_b": {"title": "short name", "lean_header": "lemma r2_b ... := by"}, '
+        '"r2_strategy_a": ["repaired tactic plan A referencing injected private lemmas"], '
+        '"r2_strategy_b": ["repaired tactic plan B referencing injected private lemmas"]}',
+    ) or {}
+
+    ba_raw = (code_parsed.get("bridge_a") or {}) if isinstance(code_parsed.get("bridge_a"), dict) else {}
+    bb_raw = (code_parsed.get("bridge_b") or {}) if isinstance(code_parsed.get("bridge_b"), dict) else {}
+    ba_t = _normalize_subgoal_lean_target(str(ba_raw.get("lean_header") or ""), imports, f"cluster_{tid}_r2_a")
+    bb_t = _normalize_subgoal_lean_target(str(bb_raw.get("lean_header") or ""), imports, f"cluster_{tid}_r2_b")
+
+    r2_a = [str(x).strip() for x in (code_parsed.get("r2_strategy_a") or []) if str(x).strip()][:3]
+    r2_b = [str(x).strip() for x in (code_parsed.get("r2_strategy_b") or []) if str(x).strip()][:3]
+    if sci_hint:
+        r2_a.insert(0, f"ScienceBot Mk8 insight: {sci_hint}")
+    if sci_insight:
+        r2_b.insert(0, f"ScienceBot Mk8 identity: {sci_insight}")
+
+    return {
+        "sci_model": sci_model,
+        "code_model": code_model,
+        "sci_insight": sci_insight,
+        "bridge_a": {"title": str(ba_raw.get("title") or "Lifeline Bridge A")[:60], "lean_target": ba_t},
+        "bridge_b": {"title": str(bb_raw.get("title") or "Lifeline Bridge B")[:60], "lean_target": bb_t},
+        "r2_strategy_a": r2_a or ["Use injected private helper lemmas with have/linarith/nlinarith/simp"],
+        "r2_strategy_b": r2_b or ["Use injected private helper lemmas via calc / rcases / by_contra / field_simp"],
+    }
+
+
+def _persist_verified_lemmas_as_bridges(store: ExperienceStore, parent_item: dict[str, Any], lemmas: Sequence[dict[str, Any]]) -> int:
+    """Save verified helper lemmas as PROVED stepping-stone bridges in SQLite (syncable to 2nd PC)."""
+    tid = int(parent_item["id"])
+    track = str(parent_item.get("track") or "open")
+    domain = str(parent_item.get("domain") or track)
+    saved = 0
+    for lm in lemmas:
+        code = str(lm.get("full_code") or "").strip()
+        if not code or "sorry" in code.lower():
+            continue
+        sig = "cluster_bridge_" + hashlib.sha256(f"{tid}:{lm.get('name')}:{lm.get('lean_target')}".encode("utf-8")).hexdigest()[:16]
+        try:
+            bid = store.enqueue_stage8_target(
+                signature=sig,
+                title=f"Bridge [{lm.get('worker', 'W')}]: {str(lm.get('title') or lm.get('name'))[:48]}",
+                track=track,
+                domain=domain,
+                difficulty=max(1, int(parent_item.get("difficulty") or 2) - 1),
+                statement=str(lm.get("lean_target") or "")[:360],
+                lean_target=str(lm.get("lean_target") or code),
+                is_external_open=False,
+                source=f"stage8_bridge:{tid}",
+            )
+            store.update_stage8_target(
+                bid,
+                status="PROVED",
+                proof_code=code,
+                winning_tactic=f"4W-Helper[{lm.get('worker', 'W')}]:{lm.get('tactic', 'tactic')}"[:120],
+                error_summary="",
+            )
+            saved += 1
+        except Exception:
+            pass
+    return saved
+
+
 def run_cooperative_4worker_proof(
     db_path: Path,
     item: dict[str, Any],
     *,
     timeout_s: float = 35.0,
-    overall_budget_s: float = 110.0,
+    overall_budget_s: float = 135.0,
     prove_fn: Callable[..., LeanProveResult] | None = None,
     decompose_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+    lifeline_fn: Callable[[dict[str, Any], SharedProofBlackboard], dict[str, Any]] | None = None,
+    enable_round2_relay: bool = True,
 ) -> dict[str, Any]:
-    """Deploy a coordinated 4-worker proof cluster onto ONE Stage 8 theorem and persist outcome."""
+    """Deploy a 2-round cooperative 4-worker cluster with live lemma injection & teammate help desk."""
     from math_whiz.notifier import notify_if_stage8_money_worthy
     from math_whiz.stage7_frontier import submit_stage8_open_conjecture
     from math_whiz.stage8_curriculum import synthesize_stage8_bridge_lemmas
@@ -342,33 +658,38 @@ def run_cooperative_4worker_proof(
             "cluster_mode": True,
         }
 
-    # Load prior rejected tactics & already-proved child bridges
+    # Load prior rejected tactics & already-proved child bridges (including ones from previous runs / 2nd PC!)
     prior_rejected_list: list[tuple[str, str]] = []
     err_prev = str(item.get("error_summary") or "")
     for m_av in re.finditer(r"Avoid `([^`]+)`\s*\(([^)]*)\)", err_prev):
         prior_rejected_list.append((m_av.group(1), m_av.group(2)))
 
+    board = SharedProofBlackboard(target_id=tid, title=title, lean_target=lean_target)
+    board.post_failed_tactics(prior_rejected_list)
+
     base_bridge_hints: list[str] = []
     for br in main_store.list_proved_child_bridges(tid, limit=4):
         b_stmt = str(br.get("statement") or br.get("lean_target") or "").strip()
         b_tac = str(br.get("winning_tactic") or "").strip()
-        if b_stmt:
+        b_code = str(br.get("proof_code") or "").strip()
+        if b_code and "sorry" not in b_code.lower():
+            board.post_verified_lemma("DB-Bridge", str(br.get("title") or "saved_bridge"), b_stmt, b_tac or "saved", b_code, for_worker="ALL")
+        elif b_stmt:
             base_bridge_hints.append(f"Helper [{br.get('title', 'bridge')}]: {b_stmt} (via {b_tac})")
 
-    board = SharedProofBlackboard(target_id=tid, title=title, lean_target=lean_target)
-    board.post_failed_tactics(prior_rejected_list)
-
-    # Plan decomposition before fanning out all 4 cooperative workers
+    # Plan Round-1 decomposition
     plan = (decompose_fn or decompose_theorem_into_subgoals)(item)
     board.set_worker("W1", "Direct Neural+Tactic", "STARTING", plan["strategy_a_hints"][0])
     board.set_worker("W2", "Subgoal Lemma A", "STARTING", plan["subgoal_a"]["title"])
     board.set_worker("W3", "Subgoal Lemma B + Scout", "STARTING", plan["subgoal_b"]["title"])
-    board.set_worker("W4", "Recombiner Synthesizer", "WAITING_LEMMAS", "Waiting for verified helper lemmas / alt strategy")
+    board.set_worker("W4", "Recombiner Synthesizer", "WAITING_LEMMAS", "Waiting for verified helper lemmas")
+    board.log_relay(plan["decomposer_model"], "ALL", "plan", f"Decomposed #{tid} for 4-worker cooperative attack")
 
     st_snapshot = get_proof_cluster_status(main_store)
     active_target_meta = {"id": tid, "title": title, "track": track, "decomposer": plan["decomposer_model"]}
     st_snapshot["active"] = True
     st_snapshot["active_target"] = active_target_meta
+    st_snapshot["round"] = 1
     st_snapshot["workers"] = dict(board.worker_states)
     _save_cluster_status(main_store, st_snapshot)
 
@@ -377,176 +698,237 @@ def run_cooperative_4worker_proof(
         _ACTIVE_CLUSTER_LIVE[db_key] = {"board": board, "active_target": active_target_meta}
 
     prover = prove_fn or prove_lean_theorem
+    help_seq = [0]
 
-    def _run_w1_direct() -> tuple[str, LeanProveResult | None]:
-        board.set_worker("W1", "Direct Neural+Tactic", "PROVING", "FourMindBrain + Pass-1/2 direct search")
+    def _post_barrier_and_help(wid: str, res: LeanProveResult | None) -> None:
+        if res is None:
+            return
+        board.post_failed_tactics(res.rejected_tactics, wid=wid)
+        err_s = str(res.error_summary or "")
+        if not err_s and res.rejected_tactics:
+            err_s = str(res.rejected_tactics[-1][1] or "")
+        if err_s:
+            help_seq[0] += 1
+            sub_lean, sub_title = extract_residual_subgoal_lean(lean_target, err_s, target_id=tid, seq_idx=help_seq[0])
+            board.post_help_request(wid, err_s, lean_subgoal=sub_lean, title=sub_title or "Compiler Barrier")
+
+    def _try_help_teammate(wid: str, role_label: str) -> None:
+        """If a teammate posted a stuck residual Lean subgoal, grab it, prove it, and hand it back!"""
+        if board.stop_event.is_set():
+            return
+        req = board.claim_next_help_request(wid)
+        if req is None or not req.get("lean_subgoal"):
+            return
+        from_w = str(req.get("from_worker") or "teammate")
+        board.set_worker(wid, role_label, "HELPING", f"Solving {from_w}'s stuck subgoal: {req['title']}")
+        board.log_relay(wid, from_w, "assist", f"Picked up stuck subgoal `{req['title']}`")
         w_store = ExperienceStore(db_path)
+        h_res = prover(
+            str(req["lean_subgoal"]),
+            store=w_store,
+            timeout_s=min(22.0, float(timeout_s)),
+            overall_budget_s=min(30.0, overall_budget_s * 0.28),
+            record_memory=False,
+            _depth=1,
+            check_falsifier=False,
+        )
+        board.resolve_help_request(int(req["id"]), wid, h_res.proved)
+        if h_res.proved:
+            board.post_verified_lemma(
+                wid,
+                req["title"],
+                str(req["lean_subgoal"]),
+                h_res.winning_label or "tactic",
+                h_res.full_lean_code,
+                for_worker=from_w,
+            )
+            board.set_worker(wid, role_label, "VERIFIED_LEMMA", f"Solved {from_w}'s subgoal `{req['title']}`!")
+
+    def _make_lemma_hints(lemmas: Sequence[dict[str, Any]]) -> list[str]:
+        return [
+            f"INJECTED PRIVATE LEMMA `{lm['name']}` ({lm['worker']} · {lm['title']}): already defined right above the theorem! Call `{lm['name']}` directly in tactics (e.g. `linarith [{lm['name']} ...]`, `have h := {lm['name']} ...`). Statement: {lm['lean_target']}"
+            for lm in lemmas
+        ]
+
+    # --- ROUND 1 WORKERS ---
+    def _r1_w1_direct() -> tuple[str, LeanProveResult | None]:
+        board.set_worker("W1", "Direct Neural+Tactic", "PROVING", "R1: FourMindBrain + Pass-1/2 direct search")
+        w_store = ExperienceStore(db_path)
+        init_lemmas = board.snapshot_lemmas()
+        target_for_w1 = build_enriched_lean_target(lean_target, init_lemmas)
         res = prover(
-            lean_target,
+            target_for_w1,
             store=w_store,
             timeout_s=float(timeout_s),
-            overall_budget_s=max(45.0, overall_budget_s * 0.72),
+            overall_budget_s=max(35.0, overall_budget_s * 0.42),
             record_memory=True,
             prior_rejected=board.snapshot_failed(),
-            extra_hints=base_bridge_hints + plan["strategy_a_hints"],
+            extra_hints=_make_lemma_hints(init_lemmas) + base_bridge_hints + plan["strategy_a_hints"],
         )
         if res.proved:
             board.claim_victory("W1:DirectNeural", res)
             board.set_worker("W1", "Direct Neural+Tactic", "PROVED", res.winning_label or "tactic_search")
         else:
-            board.post_failed_tactics(res.rejected_tactics)
-            board.set_worker("W1", "Direct Neural+Tactic", "DONE", str(res.error_summary or "no direct proof")[:90])
+            _post_barrier_and_help("W1", res)
+            board.set_worker("W1", "Direct Neural+Tactic", "DONE", str(res.error_summary or "passed barrier to team")[:90])
         return "W1", res
 
-    def _run_w2_subgoal_a() -> tuple[str, LeanProveResult | None]:
+    def _r1_w2_subgoal_a() -> tuple[str, LeanProveResult | None]:
         if board.stop_event.is_set():
-            board.set_worker("W2", "Subgoal Lemma A", "DONE", "Stopped early")
             return "W2", None
         sub_t = plan["subgoal_a"]["lean_target"]
         w_store = ExperienceStore(db_path)
-        if not sub_t:
-            # Assist directly on the main theorem using algebraic/bound rewrite hints so W2 never sits idle
-            board.set_worker("W2", "Subgoal A / Algebraic Assist", "PROVING", "Algebraic rewrite & sq_nonneg attack on main")
+        res: LeanProveResult | None = None
+        if sub_t:
+            board.set_worker("W2", "Subgoal Lemma A", "PROVING", plan["subgoal_a"]["title"])
             res = prover(
-                lean_target,
+                sub_t,
                 store=w_store,
-                timeout_s=float(timeout_s),
-                overall_budget_s=max(40.0, overall_budget_s * 0.65),
-                record_memory=True,
-                allow_pass1_heuristics=False,
+                timeout_s=min(22.0, float(timeout_s)),
+                overall_budget_s=min(32.0, overall_budget_s * 0.30),
+                record_memory=False,
+                _depth=1,
                 check_falsifier=False,
-                prior_rejected=board.snapshot_failed(),
-                extra_hints=base_bridge_hints + ["Algebraic strategy: rewrite via field_simp, ring_nf, sq_nonneg, nlinarith, positivity"],
             )
             if res.proved:
-                board.claim_victory("W2:AlgebraicAssist", res)
-                board.set_worker("W2", "Subgoal A / Algebraic Assist", "PROVED", res.winning_label or "algebraic_assist")
+                board.post_verified_lemma("W2", plan["subgoal_a"]["title"], sub_t, res.winning_label or "tactic", res.full_lean_code, for_worker="W1/W4")
+                board.set_worker("W2", "Subgoal Lemma A", "VERIFIED_LEMMA", f"Injected `{plan['subgoal_a']['title']}`")
             else:
-                board.post_failed_tactics(res.rejected_tactics)
-                board.set_worker("W2", "Subgoal A / Algebraic Assist", "DONE", str(res.error_summary or "exhausted")[:85])
+                board.set_worker("W2", "Subgoal Lemma A", "UNPROVED", str(res.error_summary or "")[:80])
+            # Immediately check if W1/W4 posted a stuck residual subgoal we can solve!
+            _try_help_teammate("W2", "Subgoal A + HelpDesk")
             return "W2", res
-        board.set_worker("W2", "Subgoal Lemma A", "PROVING", plan["subgoal_a"]["title"])
+
+        # No subgoal A header: wait briefly for a teammate help request, else assist directly on main
+        board.help_event.wait(timeout=0.15)
+        _try_help_teammate("W2", "Algebraic Assist")
+        if board.stop_event.is_set():
+            return "W2", None
+        board.set_worker("W2", "Algebraic Assist", "PROVING", "R1: field_simp / sq_nonneg / nlinarith attack")
         res = prover(
-            sub_t,
+            build_enriched_lean_target(lean_target, board.snapshot_lemmas()),
             store=w_store,
-            timeout_s=min(25.0, float(timeout_s)),
-            overall_budget_s=min(38.0, overall_budget_s * 0.4),
-            record_memory=False,
-            _depth=1,
+            timeout_s=float(timeout_s),
+            overall_budget_s=max(32.0, overall_budget_s * 0.40),
+            record_memory=True,
+            allow_pass1_heuristics=False,
             check_falsifier=False,
+            prior_rejected=board.snapshot_failed(),
+            extra_hints=_make_lemma_hints(board.snapshot_lemmas()) + base_bridge_hints + ["Algebraic strategy: field_simp, ring_nf, sq_nonneg, nlinarith, positivity"],
         )
         if res.proved:
-            board.post_verified_lemma("W2", plan["subgoal_a"]["title"], sub_t, res.winning_label or "tactic", res.full_lean_code)
-            board.set_worker("W2", "Subgoal Lemma A", "VERIFIED_LEMMA", f"Posted `{plan['subgoal_a']['title']}`")
+            board.claim_victory("W2:AlgebraicAssist", res)
+            board.set_worker("W2", "Algebraic Assist", "PROVED", res.winning_label or "algebraic_assist")
         else:
-            board.set_worker("W2", "Subgoal Lemma A", "UNPROVED", str(res.error_summary or "")[:80])
+            _post_barrier_and_help("W2", res)
+            board.set_worker("W2", "Algebraic Assist", "DONE", str(res.error_summary or "exhausted")[:85])
         return "W2", res
 
-    def _run_w3_subgoal_b_and_scout() -> tuple[str, LeanProveResult | None]:
-        # Quick numerical scout first
+    def _r1_w3_subgoal_b_and_scout() -> tuple[str, LeanProveResult | None]:
         try:
             from math_whiz.stage8_researcher import passes_numerical_falsifier
             ok_num, reason_num = passes_numerical_falsifier(lean_target, trials=16, seed=77, allow_lean_typecheck=False)
             if not ok_num:
                 with board.lock:
                     board.falsifier_warning = str(reason_num or "numerical check flagged")[:160]
+                board.log_relay("W3", "ALL", "warning", f"Numerical scout flag: {board.falsifier_warning[:90]}")
         except Exception:
             pass
 
         if board.stop_event.is_set():
-            board.set_worker("W3", "Subgoal Lemma B + Scout", "DONE", board.falsifier_warning or "Stopped early")
             return "W3", None
         sub_t = plan["subgoal_b"]["lean_target"]
         w_store = ExperienceStore(db_path)
-        if not sub_t:
-            # Assist directly on main theorem using structural/contradiction tactics so W3 never idles
-            board.set_worker("W3", "Scout + Structural Assist", "PROVING", "by_contra / calc / induction attack on main")
+        if sub_t:
+            board.set_worker("W3", "Subgoal Lemma B + Scout", "PROVING", plan["subgoal_b"]["title"])
             res = prover(
-                lean_target,
+                sub_t,
                 store=w_store,
-                timeout_s=float(timeout_s),
-                overall_budget_s=max(40.0, overall_budget_s * 0.65),
-                record_memory=True,
-                allow_pass1_heuristics=False,
+                timeout_s=min(22.0, float(timeout_s)),
+                overall_budget_s=min(32.0, overall_budget_s * 0.30),
+                record_memory=False,
+                _depth=1,
                 check_falsifier=False,
-                prior_rejected=board.snapshot_failed(),
-                extra_hints=base_bridge_hints + ["Structural strategy: intro, rcases, by_cases, by_contra, induction, omega, aesop"],
             )
             if res.proved:
-                board.claim_victory("W3:StructuralAssist", res)
-                board.set_worker("W3", "Scout + Structural Assist", "PROVED", res.winning_label or "structural_assist")
+                board.post_verified_lemma("W3", plan["subgoal_b"]["title"], sub_t, res.winning_label or "tactic", res.full_lean_code, for_worker="W1/W4")
+                board.set_worker("W3", "Subgoal Lemma B + Scout", "VERIFIED_LEMMA", f"Injected `{plan['subgoal_b']['title']}`")
             else:
-                board.post_failed_tactics(res.rejected_tactics)
-                board.set_worker("W3", "Scout + Structural Assist", "DONE", str(res.error_summary or "exhausted")[:85])
+                board.set_worker("W3", "Subgoal Lemma B + Scout", "UNPROVED", str(res.error_summary or "")[:80])
+            _try_help_teammate("W3", "Subgoal B + HelpDesk")
             return "W3", res
-        board.set_worker("W3", "Subgoal Lemma B + Scout", "PROVING", plan["subgoal_b"]["title"])
+
+        _try_help_teammate("W3", "Scout + Structural Assist")
+        if board.stop_event.is_set():
+            return "W3", None
+        board.set_worker("W3", "Scout + Structural Assist", "PROVING", "R1: by_contra / calc / induction attack")
         res = prover(
-            sub_t,
+            build_enriched_lean_target(lean_target, board.snapshot_lemmas()),
             store=w_store,
-            timeout_s=min(25.0, float(timeout_s)),
-            overall_budget_s=min(38.0, overall_budget_s * 0.4),
-            record_memory=False,
-            _depth=1,
+            timeout_s=float(timeout_s),
+            overall_budget_s=max(32.0, overall_budget_s * 0.40),
+            record_memory=True,
+            allow_pass1_heuristics=False,
             check_falsifier=False,
+            prior_rejected=board.snapshot_failed(),
+            extra_hints=_make_lemma_hints(board.snapshot_lemmas()) + base_bridge_hints + ["Structural strategy: intro, rcases, by_cases, by_contra, induction, omega, aesop"],
         )
         if res.proved:
-            board.post_verified_lemma("W3", plan["subgoal_b"]["title"], sub_t, res.winning_label or "tactic", res.full_lean_code)
-            board.set_worker("W3", "Subgoal Lemma B + Scout", "VERIFIED_LEMMA", f"Posted `{plan['subgoal_b']['title']}`")
+            board.claim_victory("W3:StructuralAssist", res)
+            board.set_worker("W3", "Scout + Structural Assist", "PROVED", res.winning_label or "structural_assist")
         else:
-            board.set_worker("W3", "Subgoal Lemma B + Scout", "UNPROVED", str(res.error_summary or "")[:80])
+            _post_barrier_and_help("W3", res)
+            board.set_worker("W3", "Scout + Structural Assist", "DONE", str(res.error_summary or "exhausted")[:85])
         return "W3", res
 
-    def _run_w4_recombiner() -> tuple[str, LeanProveResult | None]:
-        # Wait briefly for W2 / W3 to post verified helper lemmas (wakes instantly on first lemma or W1 victory!)
+    def _r1_w4_recombiner() -> tuple[str, LeanProveResult | None]:
         has_subgoals = bool(plan["subgoal_a"]["lean_target"] or plan["subgoal_b"]["lean_target"])
         if has_subgoals:
-            board.lemma_event.wait(timeout=min(16.0, overall_budget_s * 0.2))
+            board.lemma_event.wait(timeout=min(14.0, overall_budget_s * 0.16))
             if not board.stop_event.is_set():
-                # Give second lemma a tiny extra window if only 1 arrived so far
                 time.sleep(0.05)
         if board.stop_event.is_set():
-            board.set_worker("W4", "Recombiner Synthesizer", "DONE", "W1 already solved main theorem")
+            board.set_worker("W4", "Recombiner Synthesizer", "DONE", "Teammate already solved theorem")
             return "W4", None
 
         lemmas = board.snapshot_lemmas()
-        lemma_hints = [
-            f"VERIFIED HELPER LEMMA ({lm['worker']} · {lm['title']}): {lm['lean_target']} | proved by `{lm['tactic']}`"
-            for lm in lemmas
-        ]
+        enriched_target = build_enriched_lean_target(lean_target, lemmas)
         board.set_worker(
             "W4",
             "Recombiner Synthesizer",
             "SYNTHESIZING",
-            f"Using {len(lemmas)} verified helper lemma(s) + Strategy B",
+            f"R1: Injected {len(lemmas)} Lean lemma(s) + Strategy B",
         )
         w_store = ExperienceStore(db_path)
         res = prover(
-            lean_target,
+            enriched_target,
             store=w_store,
             timeout_s=float(timeout_s),
-            overall_budget_s=max(45.0, overall_budget_s * 0.72),
+            overall_budget_s=max(35.0, overall_budget_s * 0.42),
             record_memory=True,
-            allow_pass1_heuristics=False,  # Force Pass-2 CodeBot 3.0 / alternative strategy with helper lemmas!
+            allow_pass1_heuristics=False,
             check_falsifier=False,
             prior_rejected=board.snapshot_failed(),
-            extra_hints=lemma_hints + base_bridge_hints + plan["strategy_b_hints"],
+            extra_hints=_make_lemma_hints(lemmas) + base_bridge_hints + plan["strategy_b_hints"],
         )
         if res.proved:
             board.claim_victory("W4:RecombinerCluster", res)
             board.set_worker("W4", "Recombiner Synthesizer", "PROVED", f"{res.winning_label or 'recombined'} ({len(lemmas)} lemmas)")
         else:
-            board.post_failed_tactics(res.rejected_tactics)
-            board.set_worker("W4", "Recombiner Synthesizer", "DONE", str(res.error_summary or "exhausted")[:90])
+            _post_barrier_and_help("W4", res)
+            board.set_worker("W4", "Recombiner Synthesizer", "DONE", str(res.error_summary or "ready for Round 2")[:90])
         return "W4", res
 
     worker_results: dict[str, LeanProveResult | None] = {}
+    lifeline_called = False
     try:
-        with ThreadPoolExecutor(max_workers=4, thread_name_prefix=f"mw-cluster-{tid}") as pool:
+        # === ROUND 1 ===
+        with ThreadPoolExecutor(max_workers=4, thread_name_prefix=f"mw-r1-{tid}") as pool:
             futs = [
-                pool.submit(_run_w1_direct),
-                pool.submit(_run_w2_subgoal_a),
-                pool.submit(_run_w3_subgoal_b_and_scout),
-                pool.submit(_run_w4_recombiner),
+                pool.submit(_r1_w1_direct),
+                pool.submit(_r1_w2_subgoal_a),
+                pool.submit(_r1_w3_subgoal_b_and_scout),
+                pool.submit(_r1_w4_recombiner),
             ]
             for fut in as_completed(futs):
                 try:
@@ -554,16 +936,160 @@ def run_cooperative_4worker_proof(
                     worker_results[wid] = r
                 except Exception:
                     pass
+
+        # === ROUND 2: TWO-WAY MUTUAL HELP RELAY + SPECIALIST LIFELINE ===
+        elapsed_r1 = time.perf_counter() - t0
+        remaining_s = overall_budget_s - elapsed_r1
+        if (
+            enable_round2_relay
+            and not board.stop_event.is_set()
+            and remaining_s >= 20.0
+            and not board.falsifier_warning
+        ):
+            board.round_num = 2
+            lifeline_called = True
+            board.log_relay("Cluster", "ScienceBot+CodeBot", "lifeline", "Round 1 stalled -> calling Specialist Lifeline + Round-2 relay!")
+            life = (lifeline_fn or call_specialist_lifeline)(item, board)
+            if life.get("sci_insight"):
+                with board.lock:
+                    board.lifeline_notes.append(str(life["sci_insight"]))
+                board.log_relay("ScienceBot-Mk8", "ALL", "insight", str(life["sci_insight"])[:130])
+
+            # Clear lemma_event so W4 waits briefly for fresh Round-2 bridge / help-desk lemmas
+            board.lemma_event.clear()
+
+            def _r2_w2_bridge_or_help() -> tuple[str, LeanProveResult | None]:
+                if board.stop_event.is_set():
+                    return "W2", None
+                # Priority 1: solve any teammate's stuck residual subgoal from Round 1!
+                _try_help_teammate("W2", "R2 HelpDesk+Bridge A")
+                ba_t = (life.get("bridge_a") or {}).get("lean_target")
+                if ba_t and not board.stop_event.is_set():
+                    ba_title = str((life.get("bridge_a") or {}).get("title") or "Lifeline Bridge A")
+                    board.set_worker("W2", "R2 Lifeline Bridge A", "PROVING", ba_title)
+                    w_store = ExperienceStore(db_path)
+                    r2 = prover(
+                        ba_t,
+                        store=w_store,
+                        timeout_s=min(20.0, float(timeout_s)),
+                        overall_budget_s=min(26.0, remaining_s * 0.45),
+                        record_memory=False,
+                        _depth=1,
+                        check_falsifier=False,
+                    )
+                    if r2.proved:
+                        board.post_verified_lemma("W2", ba_title, ba_t, r2.winning_label or "tactic", r2.full_lean_code, for_worker="W1/W4")
+                        board.set_worker("W2", "R2 Lifeline Bridge A", "VERIFIED_LEMMA", f"Injected `{ba_title}`")
+                    return "W2", r2
+                return "W2", None
+
+            def _r2_w3_bridge_or_help() -> tuple[str, LeanProveResult | None]:
+                if board.stop_event.is_set():
+                    return "W3", None
+                _try_help_teammate("W3", "R2 HelpDesk+Bridge B")
+                bb_t = (life.get("bridge_b") or {}).get("lean_target")
+                if bb_t and not board.stop_event.is_set():
+                    bb_title = str((life.get("bridge_b") or {}).get("title") or "Lifeline Bridge B")
+                    board.set_worker("W3", "R2 Lifeline Bridge B", "PROVING", bb_title)
+                    w_store = ExperienceStore(db_path)
+                    r2 = prover(
+                        bb_t,
+                        store=w_store,
+                        timeout_s=min(20.0, float(timeout_s)),
+                        overall_budget_s=min(26.0, remaining_s * 0.45),
+                        record_memory=False,
+                        _depth=1,
+                        check_falsifier=False,
+                    )
+                    if r2.proved:
+                        board.post_verified_lemma("W3", bb_title, bb_t, r2.winning_label or "tactic", r2.full_lean_code, for_worker="W1/W4")
+                        board.set_worker("W3", "R2 Lifeline Bridge B", "VERIFIED_LEMMA", f"Injected `{bb_title}`")
+                    return "W3", r2
+                return "W3", None
+
+            def _r2_w1_reattack_with_lemmas() -> tuple[str, LeanProveResult | None]:
+                # Wait briefly if W2/W3 are solving Round-1 HelpDesk / Lifeline bridges
+                if (life.get("bridge_a") or {}).get("lean_target") or any(not hr.get("resolved") and hr.get("lean_subgoal") for hr in board.help_requests):
+                    board.lemma_event.wait(timeout=min(10.0, remaining_s * 0.25))
+                if board.stop_event.is_set():
+                    return "W1", None
+                lemmas_now = board.snapshot_lemmas()
+                enriched = build_enriched_lean_target(lean_target, lemmas_now)
+                board.set_worker("W1", "R2 Direct + Injected Lemmas", "PROVING", f"Re-attacking with {len(lemmas_now)} Lean-injected lemma(s)")
+                w_store = ExperienceStore(db_path)
+                r2 = prover(
+                    enriched,
+                    store=w_store,
+                    timeout_s=float(timeout_s),
+                    overall_budget_s=max(20.0, remaining_s * 0.65),
+                    record_memory=True,
+                    check_falsifier=False,
+                    prior_rejected=board.snapshot_failed(),
+                    extra_hints=_make_lemma_hints(lemmas_now) + base_bridge_hints + list(life.get("r2_strategy_a") or []),
+                )
+                if r2.proved:
+                    board.claim_victory("W1:Round2Assisted", r2)
+                    board.set_worker("W1", "R2 Direct + Injected Lemmas", "PROVED", f"{r2.winning_label or 'assisted'} ({len(lemmas_now)} lemmas)")
+                else:
+                    board.post_failed_tactics(r2.rejected_tactics, wid="W1")
+                    board.set_worker("W1", "R2 Direct + Injected Lemmas", "DONE", str(r2.error_summary or "R2 exhausted")[:85])
+                return "W1", r2
+
+            def _r2_w4_final_synthesis() -> tuple[str, LeanProveResult | None]:
+                board.lemma_event.wait(timeout=min(12.0, remaining_s * 0.30))
+                if not board.stop_event.is_set():
+                    time.sleep(0.05)
+                if board.stop_event.is_set():
+                    return "W4", None
+                lemmas_now = board.snapshot_lemmas()
+                enriched = build_enriched_lean_target(lean_target, lemmas_now)
+                board.set_worker("W4", "R2 Final Synthesizer", "SYNTHESIZING", f"Final synthesis with {len(lemmas_now)} Lean-injected lemma(s)")
+                w_store = ExperienceStore(db_path)
+                r2 = prover(
+                    enriched,
+                    store=w_store,
+                    timeout_s=float(timeout_s),
+                    overall_budget_s=max(20.0, remaining_s * 0.65),
+                    record_memory=True,
+                    allow_pass1_heuristics=False,
+                    check_falsifier=False,
+                    prior_rejected=board.snapshot_failed(),
+                    extra_hints=_make_lemma_hints(lemmas_now) + base_bridge_hints + list(life.get("r2_strategy_b") or []),
+                )
+                if r2.proved:
+                    board.claim_victory("W4:Round2Relay", r2)
+                    board.set_worker("W4", "R2 Final Synthesizer", "PROVED", f"{r2.winning_label or 'relay'} ({len(lemmas_now)} lemmas)")
+                else:
+                    board.post_failed_tactics(r2.rejected_tactics, wid="W4")
+                    board.set_worker("W4", "R2 Final Synthesizer", "DONE", str(r2.error_summary or "R2 exhausted")[:85])
+                return "W4", r2
+
+            with ThreadPoolExecutor(max_workers=4, thread_name_prefix=f"mw-r2-{tid}") as pool2:
+                futs2 = [
+                    pool2.submit(_r2_w2_bridge_or_help),
+                    pool2.submit(_r2_w3_bridge_or_help),
+                    pool2.submit(_r2_w1_reattack_with_lemmas),
+                    pool2.submit(_r2_w4_final_synthesis),
+                ]
+                for fut in as_completed(futs2):
+                    try:
+                        wid, r = fut.result()
+                        if r is not None:
+                            worker_results[wid] = r
+                    except Exception:
+                        pass
     finally:
         with _ACTIVE_CLUSTER_LOCK:
             _ACTIVE_CLUSTER_LIVE.pop(db_key, None)
 
     elapsed_s = round(time.perf_counter() - t0, 2)
-    lemmas_done = board.snapshot_lemmas()
+    lemmas_done = [lm for lm in board.snapshot_lemmas() if lm.get("worker") != "DB-Bridge"]
+    # Persist newly proved helper lemmas as stepping-stone bridges in SQLite (syncable to 2nd PC!)
+    saved_bridges = _persist_verified_lemmas_as_bridges(main_store, item, lemmas_done) if lemmas_done else 0
+
     win_res = board.winning_result
     win_worker = board.winning_worker
 
-    # Update DB & persistent cluster telemetry
     out: dict[str, Any]
     if win_res is not None and win_res.proved:
         win_label = f"4W-Cluster[{win_worker}]:{win_res.winning_label or 'tactic_search'}"
@@ -602,7 +1128,10 @@ def run_cooperative_4worker_proof(
             "status": "PROVED",
             "tactic": win_label,
             "winning_worker": win_worker,
+            "rounds_used": int(board.round_num),
+            "lifeline_used": lifeline_called,
             "verified_lemmas_count": len(lemmas_done),
+            "saved_bridges_count": saved_bridges,
             "elapsed_s": elapsed_s,
             "is_external_open": bool(item.get("is_external_open")),
             "proved": True,
@@ -611,6 +1140,7 @@ def run_cooperative_4worker_proof(
             "open_submitted": open_submitted,
             "money_alert": bool(alert_res and alert_res.get("alerted")),
             "workers": dict(board.worker_states),
+            "relay_messages": list(board.relay_messages[-10:]),
         }
     else:
         new_attempts = int(item.get("attempts") or 0) + 1
@@ -623,7 +1153,7 @@ def run_cooperative_4worker_proof(
             last_t, last_e = failed[-1]
             err_msg = f"{err_msg[:160]} | Avoid `{last_t[:80]}` ({last_e[:100]})"
         if lemmas_done:
-            err_msg = f"[4W verified {len(lemmas_done)} helper lemma(s)] {err_msg}"
+            err_msg = f"[4W saved {len(lemmas_done)} verified Lean helper lemma(s)] {err_msg}"
         main_store.update_stage8_target(tid, status=next_st, error_summary=err_msg[:360])
         bridges_spawned: list[int] = []
         if next_st == "DEFERRED" and not str(item.get("source") or "").lower().startswith("stage8_bridge:"):
@@ -638,7 +1168,10 @@ def run_cooperative_4worker_proof(
             "status": next_st,
             "error": err_msg[:220],
             "winning_worker": "",
+            "rounds_used": int(board.round_num),
+            "lifeline_used": lifeline_called,
             "verified_lemmas_count": len(lemmas_done),
+            "saved_bridges_count": saved_bridges,
             "elapsed_s": elapsed_s,
             "proved": False,
             "deferred": next_st == "DEFERRED",
@@ -646,12 +1179,16 @@ def run_cooperative_4worker_proof(
             "cluster_mode": True,
             "open_submitted": False,
             "workers": dict(board.worker_states),
+            "relay_messages": list(board.relay_messages[-10:]),
         }
 
     st_final = get_proof_cluster_status(main_store)
     st_final["active"] = False
     st_final["active_target"] = None
+    st_final["round"] = int(board.round_num)
+    st_final["lifeline_used"] = lifeline_called
     st_final["workers"] = dict(board.worker_states)
+    st_final["relay_messages"] = list(board.relay_messages[-10:])
     st_final["total_runs"] = int(st_final.get("total_runs", 0)) + 1
     if out["proved"]:
         st_final["cluster_proved"] = int(st_final.get("cluster_proved", 0)) + 1
@@ -662,6 +1199,8 @@ def run_cooperative_4worker_proof(
         "track": track,
         "proved": out["proved"],
         "winning_worker": win_worker,
+        "rounds_used": int(board.round_num),
+        "lifeline_used": lifeline_called,
         "lemmas_verified": len(lemmas_done),
         "elapsed_s": elapsed_s,
         "ts": round(time.time(), 2),
