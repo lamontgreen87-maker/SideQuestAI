@@ -3488,6 +3488,56 @@ async def check_classroom_scratchpad(request: Request):
     return res
 
 
+@app.post("/api/classroom/scratch/evaluate")
+async def evaluate_classroom_scratch(request: Request):
+    """Live numbered graphing-calculator & step-by-step SymPy math checker for Stage 4 scratch paper."""
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "Invalid JSON body"}, status_code=400)
+
+    raw_text = body.get("text")
+    raw_lines = body.get("lines")
+    lines_input = raw_lines if isinstance(raw_lines, list) else str(raw_text or "")
+    lesson_id = str(body.get("lesson_id") or "").strip()
+    problem_id = str(body.get("problem_id") or "").strip()
+    x_min = float(body.get("x_min") if body.get("x_min") is not None else -10.0)
+    x_max = float(body.get("x_max") if body.get("x_max") is not None else 10.0)
+
+    target_val = None
+    target_units = ""
+    tol_rel = 0.03
+    if lesson_id and problem_id:
+        try:
+            from lawrence_dossier import build_encyclopedic_lesson_dossier
+            tb = _get_textbook()
+            les = tb.get_lesson(lesson_id)
+            if les:
+                dos = build_encyclopedic_lesson_dossier(les, level_id="college")
+                pr = next((p for p in (dos.get("practice_problems") or []) if str(p.get("id")) == problem_id), None)
+                if pr:
+                    if pr.get("answer_value") is not None:
+                        target_val = float(pr["answer_value"])
+                    target_units = str(pr.get("expected_units") or "")
+                    tol_rel = float(pr.get("tolerance_rel") or 0.03)
+        except Exception:
+            pass
+
+    from scratch_calculator import evaluate_scratch_paper
+    return await asyncio.to_thread(
+        lambda: evaluate_scratch_paper(
+            lines_input,
+            target_answer=target_val,
+            target_units=target_units,
+            tolerance_rel=tol_rel,
+            x_min=x_min,
+            x_max=x_max,
+        )
+    )
+
+
 @app.get("/api/classroom/ollama")
 async def get_classroom_ollama_info():
     from lawrence_classroom import resolve_lawrence_ollama_model, resolve_lawrence_ollama_url
