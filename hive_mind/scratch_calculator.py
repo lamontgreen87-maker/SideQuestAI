@@ -276,6 +276,110 @@ def _target_comparison_note(
     return None, None
 
 
+def _build_var_aliases(symbol: str, taken_shorts: set[str]) -> Tuple[str, set[str]]:
+    """Derive a clean short alias (e.g. `m_mass` -> `m`, `v_spd` -> `v`) without colliding."""
+    aliases = {symbol}
+    short = ""
+    if "_" in symbol:
+        head = symbol.split("_", 1)[0]
+        if (
+            head
+            and re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", head)
+            and head not in _BASE_CONSTANTS
+            and head not in taken_shorts
+        ):
+            short = head
+            aliases.add(head)
+            taken_shorts.add(head)
+        no_us = symbol.replace("_", "")
+        if no_us not in _BASE_CONSTANTS:
+            aliases.add(no_us)
+    else:
+        short = symbol
+    return short, aliases
+
+
+def _select_problem_equation(
+    equations: Optional[Sequence[Mapping[str, Any]]],
+    problem_prompt: str = "",
+    expected_units: str = "",
+) -> Optional[Dict[str, Any]]:
+    """Pick the active lesson equation that matches the problem prompt & extract its input variable slots."""
+    if not equations:
+        return None
+    prompt_low = (problem_prompt or "").lower()
+    best_eq = None
+    best_score = -1
+    for eq in equations:
+        if not isinstance(eq, Mapping):
+            continue
+        lhs = str(eq.get("lhs") or "").strip()
+        rhs = str(eq.get("rhs") or "").strip()
+        if not lhs or not rhs:
+            continue
+        vars_map = eq.get("vars") if isinstance(eq.get("vars"), Mapping) else {}
+        score = 0
+        if lhs and re.search(rf"\b{re.escape(lhs)}\b", problem_prompt or ""):
+            score += 12
+        elif lhs and lhs.lower() in prompt_low:
+            score += 6
+        if expected_units and vars_map.get(lhs) and str(vars_map.get(lhs)).strip() == expected_units.strip():
+            score += 4
+        for vname in vars_map:
+            if vname != lhs and re.search(rf"\b{re.escape(str(vname))}\b", problem_prompt or ""):
+                score += 3
+        if score > best_score:
+            best_score = score
+            best_eq = eq
+
+    if best_eq is None:
+        return None
+
+    lhs = str(best_eq.get("lhs") or "").strip()
+    rhs = str(best_eq.get("rhs") or "").strip()
+    vars_map = best_eq.get("vars") if isinstance(best_eq.get("vars"), Mapping) else {}
+    # Find ordered input variables in RHS (excluding known physical/math constants & function names)
+    rhs_tokens = re.findall(r"\b[A-Za-z_][A-Za-z0-9_]*\b", rhs)
+    seen_order: List[str] = []
+    for tok in rhs_tokens:
+        if tok == lhs or tok in _BASE_CONSTANTS or tok in seen_order:
+            continue
+        seen_order.append(tok)
+    # Also include any non-lhs var listed in vars_map that wasn't caught
+    for vname in vars_map:
+        vs = str(vname).strip()
+        if vs and vs != lhs and vs not in _BASE_CONSTANTS and vs not in seen_order:
+            seen_order.append(vs)
+
+    if not seen_order:
+        return None
+
+    taken_shorts: set[str] = set(seen_order) | {lhs}
+    slots: List[Dict[str, Any]] = []
+    for sym in seen_order:
+        short, aliases = _build_var_aliases(sym, taken_shorts)
+        slots.append({
+            "symbol": sym,
+            "short": short or sym,
+            "aliases": aliases,
+            "units": str(vars_map.get(sym) or "").strip(),
+            "status": "pending",
+            "value": None,
+            "value_str": "",
+            "line_num": None,
+        })
+
+    rhs_display = rhs.replace("**", "^")
+    return {
+        "lhs": lhs,
+        "lhs_units": str(vars_map.get(lhs) or expected_units or "").strip(),
+        "rhs": rhs,
+        "rhs_display": rhs_display,
+        "formula_display": f"{lhs} = {rhs_display}",
+        "slots": slots,
+    }
+
+
 def evaluate_scratch_paper(
     raw_lines: Sequence[str] | str,
     *,
@@ -286,12 +390,17 @@ def evaluate_scratch_paper(
     x_max: float = 10.0,
     problem_hint: str = "",
     scratch_steps: Optional[Sequence[Mapping[str, Any]]] = None,
+    problem_equations: Optional[Sequence[Mapping[str, Any]]] = None,
+    problem_prompt: str = "",
 ) -> Dict[str, Any]:
-    """Evaluate numbered scratch-paper lines like a live SymPy co-calculator & graphing tutor."""
+    """Evaluate numbered scratch-paper lines like a live guided SymPy co-calculator & graphing tutor."""
     if isinstance(raw_lines, str):
         lines_in = raw_lines.splitlines()
     else:
         lines_in = [str(x) for x in raw_lines]
+
+    active_eq = _select_problem_equation(problem_equations, problem_prompt, target_units)
+    guide_slots: List[Dict[str, Any]] = active_eq["slots"] if active_eq else []
 
     user_env: Dict[str, sp.Expr] = {}
     user_vars_display: Dict[str, str] = {}
@@ -301,6 +410,31 @@ def evaluate_scratch_paper(
     first_issue: Optional[Dict[str, Any]] = None
     latest_good: Optional[Dict[str, Any]] = None
     last_hint_ratio_expr: Optional[str] = None
+    last_seen_slot: Optional[Dict[str, Any]] = None
+
+    def _bind_guide_slot(slot: Dict[str, Any], num_v: float, val_s: str, ln_idx: int) -> None:
+        nonlocal last_seen_slot
+        slot["status"] = "filled"
+        slot["value"] = num_v
+        slot["value_str"] = val_s
+        slot["line_num"] = ln_idx
+        user_env[slot["symbol"]] = sp.Float(num_v)
+        if slot["short"]:
+            user_env[slot["short"]] = sp.Float(num_v)
+        for al in slot["aliases"]:
+            user_env[al] = sp.Float(num_v)
+        u_sfx = f" {slot['units']}" if slot["units"] and slot["units"] != "1" else ""
+        user_vars_display[slot["symbol"]] = f"{val_s}{u_sfx}"
+        last_seen_slot = slot
+
+    def _next_open_slot() -> Optional[Dict[str, Any]]:
+        return next((s for s in guide_slots if s["status"] != "filled"), None)
+
+    def _match_slot_by_name(name: str) -> Optional[Dict[str, Any]]:
+        for s in guide_slots:
+            if name == s["symbol"] or name in s["aliases"]:
+                return s
+        return None
 
     for idx, raw in enumerate(lines_in, start=1):
         stripped = raw.strip()
@@ -428,6 +562,9 @@ def evaluate_scratch_paper(
                         last_numeric = num_val
                         val_str = _fmt_num(num_val)
                         user_vars_display[lhs_s] = val_str
+                        matched_slot = _match_slot_by_name(lhs_s)
+                        if matched_slot is not None:
+                            _bind_guide_slot(matched_slot, num_val, val_str, idx)
                         t_kind, t_note = _target_comparison_note(num_val, target_answer, target_units, tolerance_rel)
                         status = t_kind if t_kind in ("match", "warn", "hint") else "ok"
                         if status == "hint" and target_answer is not None and abs(num_val) > 0:
@@ -440,13 +577,20 @@ def evaluate_scratch_paper(
                                 last_hint_ratio_expr = f"{lhs_s} * 2"
                             elif abs(ratio - 0.5) < 0.02:
                                 last_hint_ratio_expr = f"{lhs_s} / 2"
-                        note = t_note or f"Calculated {lhs_s} = {val_str}"
+                        if matched_slot is not None and status == "ok":
+                            u_sfx = f" {matched_slot['units']}" if matched_slot["units"] and matched_slot["units"] != "1" else ""
+                            note = f"Seen as {matched_slot['symbol']} = {val_str}{u_sfx}"
+                            inline_r = f"→ {matched_slot['symbol']} = {val_str}"
+                        else:
+                            note = t_note or f"Calculated {lhs_s} = {val_str}"
+                            inline_r = _inline_badge(status, val_str)
                         item = {
                             "line_num": idx,
                             "raw": stripped,
                             "status": status,
                             "result_str": f"{lhs_s} = {val_str}",
-                            "inline_result": _inline_badge(status, val_str),
+                            "inline_result": inline_r,
+                            "seen_as": matched_slot["symbol"] if matched_slot else "",
                             "numeric_value": num_val,
                             "autocomplete": val_str if trailing_eq else "",
                             "latex": f"{lhs_s} = {val_str}",
@@ -583,6 +727,17 @@ def evaluate_scratch_paper(
                 val_str = _fmt_num(num_val)
                 t_kind, t_note = _target_comparison_note(num_val, target_answer, target_units, tolerance_rel)
                 status = t_kind if t_kind in ("match", "warn", "hint") else "ok"
+                # If the problem still has an open input variable, SEE this bare line as that next variable!
+                seen_slot = None
+                if status != "match" and not chained_from_ans:
+                    open_slot = _next_open_slot()
+                    if open_slot is not None:
+                        _bind_guide_slot(open_slot, num_val, val_str, idx)
+                        seen_slot = open_slot
+                        # Don't falsely warn on an intermediate variable just because its value happens to be 1/2 or 1/1000 of the target
+                        if status in ("hint", "warn"):
+                            status = "ok"
+                            t_note = None
                 if status == "hint" and target_answer is not None and abs(num_val) > 0:
                     ratio = target_answer / num_val
                     if abs(ratio - 1000.0) < 40:
@@ -593,13 +748,22 @@ def evaluate_scratch_paper(
                         last_hint_ratio_expr = f"L{idx} * 2"
                     elif abs(ratio - 0.5) < 0.02:
                         last_hint_ratio_expr = f"L{idx} / 2"
-                base_note = f"Chained {cleaned} = {val_str}" if chained_from_ans else (f"Completed: {cleaned} = {val_str}" if trailing_eq else f"Evaluates to {val_str}")
+                if seen_slot is not None:
+                    u_sfx = f" {seen_slot['units']}" if seen_slot["units"] and seen_slot["units"] != "1" else ""
+                    base_note = f"Saw Line {idx} as {seen_slot['symbol']} = {val_str}{u_sfx}"
+                    res_str = f"{seen_slot['symbol']} = {val_str}{u_sfx}"
+                    inline_r = f"→ {seen_slot['symbol']} = {val_str}"
+                else:
+                    base_note = f"Chained {cleaned} = {val_str}" if chained_from_ans else (f"Completed: {cleaned} = {val_str}" if trailing_eq else f"Evaluates to {val_str}")
+                    res_str = f"= {val_str}"
+                    inline_r = _inline_badge(status, val_str)
                 item = {
                     "line_num": idx,
                     "raw": stripped,
                     "status": status,
-                    "result_str": f"= {val_str}",
-                    "inline_result": _inline_badge(status, val_str),
+                    "result_str": res_str,
+                    "inline_result": inline_r,
+                    "seen_as": seen_slot["symbol"] if seen_slot else "",
                     "numeric_value": num_val,
                     "autocomplete": val_str if trailing_eq else "",
                     "latex": val_str,
@@ -657,8 +821,77 @@ def evaluate_scratch_paper(
                 if first_issue is None:
                     first_issue = err_item
 
-    # Build a helpful co-calculator `next_step` suggestion (without spoiling the answer prematurely!)
+    # Build the Problem-Aware Variable Guide (`problem_guide`)!
     matched_item = next((r for r in reversed(results) if r.get("status") == "match"), None)
+    problem_guide: Optional[Dict[str, Any]] = None
+    if active_eq and guide_slots:
+        next_open = _next_open_slot()
+        if next_open is not None:
+            next_open["status"] = "next"
+        all_filled = next_open is None
+        computed_val: Optional[float] = None
+        computed_str = ""
+        if all_filled:
+            try:
+                f_expr = _parse_safe(active_eq["rhs"].replace("**", "^"), user_env)
+                computed_val = _try_float(f_expr)
+                if computed_val is not None:
+                    computed_str = _fmt_num(computed_val)
+            except Exception:
+                pass
+        lhs_sym = active_eq["lhs"]
+        lhs_u = f" {active_eq['lhs_units']}" if active_eq["lhs_units"] and active_eq["lhs_units"] != "1" else ""
+        ready_expr = f"{lhs_sym} = {active_eq['rhs_display']}"
+        next_line_num = (results[-1]["line_num"] + 1) if results else 1
+
+        if matched_item is not None:
+            guide_line = f"🎯 Solved! {lhs_sym} = {matched_item.get('result_str', '').lstrip('= ')} matches the verified answer!"
+        elif all_filled:
+            filled_bits = ", ".join(f"{s['symbol']}={s['value_str']}" for s in guide_slots)
+            comp_txt = f" = {computed_str}{lhs_u}" if computed_str else ""
+            guide_line = f"🧮 Got {filled_bits}! Next: plug into {ready_expr}{comp_txt} (or click ⚡ Compute {lhs_sym})"
+        elif last_seen_slot is not None and next_open is not None:
+            su = f" {last_seen_slot['units']}" if last_seen_slot["units"] and last_seen_slot["units"] != "1" else ""
+            nu = f" ({next_open['units']})" if next_open["units"] and next_open["units"] != "1" else ""
+            guide_line = f"✓ Saw Line {last_seen_slot['line_num']} as {last_seen_slot['symbol']} = {last_seen_slot['value_str']}{su} · 👉 Next: type {next_open['symbol']}{nu} on Line {next_line_num}"
+        elif next_open is not None:
+            nu = f" ({next_open['units']})" if next_open["units"] and next_open["units"] != "1" else ""
+            guide_line = f"👉 Step 1 ({active_eq['formula_display']}): Type {next_open['symbol']}{nu} on Line 1 — I'll see it as {next_open['symbol']}!"
+        else:
+            guide_line = f"Formula: {active_eq['formula_display']}"
+
+        problem_guide = {
+            "has_formula": True,
+            "lhs": lhs_sym,
+            "lhs_units": active_eq["lhs_units"],
+            "rhs": active_eq["rhs"],
+            "rhs_display": active_eq["rhs_display"],
+            "formula_display": active_eq["formula_display"],
+            "slots": [
+                {
+                    "symbol": s["symbol"],
+                    "short": s["short"],
+                    "units": s["units"],
+                    "status": s["status"],
+                    "value": s["value"],
+                    "value_str": s["value_str"],
+                    "line_num": s["line_num"],
+                }
+                for s in guide_slots
+            ],
+            "next_var": (
+                {"symbol": next_open["symbol"], "short": next_open["short"], "units": next_open["units"]}
+                if next_open is not None
+                else None
+            ),
+            "all_filled": all_filled,
+            "computed_value": computed_val,
+            "computed_str": computed_str,
+            "ready_expression": ready_expr,
+            "guide_line": guide_line,
+        }
+
+    # Build a helpful co-calculator `next_step` suggestion (without spoiling the answer prematurely!)
     next_step: Optional[Dict[str, str]] = None
     if matched_item is not None:
         next_step = {
@@ -674,6 +907,18 @@ def evaluate_scratch_paper(
         next_step = {
             "text": f"Fix Line {first_issue['line_num']} first: {first_issue['note']}",
             "insert_template": "",
+        }
+    elif problem_guide and problem_guide["all_filled"]:
+        next_step = {
+            "text": f"All variables are set! Plug into `{problem_guide['ready_expression']}` on the next line.",
+            "insert_template": problem_guide["ready_expression"],
+        }
+    elif problem_guide and problem_guide["next_var"]:
+        nv = problem_guide["next_var"]
+        nu = f" ({nv['units']})" if nv["units"] and nv["units"] != "1" else ""
+        next_step = {
+            "text": f"Enter a value for `{nv['symbol']}`{nu} on the next line (just type the number — I'll see it as `{nv['symbol']}`).",
+            "insert_template": f"{nv['symbol']} = ",
         }
     elif scratch_steps:
         step_idx = min(len(results), max(0, len(scratch_steps) - 1))
@@ -691,16 +936,20 @@ def evaluate_scratch_paper(
         }
 
     # Build the crisp SINGLE-LINE summary note for the expandable drawer bar!
-    if not results:
-        summary_line = "Type math on any line (try 2*G*M_sun/c^2 or / 1000 to chain from ans) — calculates live beside each line."
-        summary_tone = "info"
-    elif first_issue is not None:
+    if first_issue is not None:
         summary_line = f"⚠️ Line {first_issue['line_num']}: {first_issue['note']}"
         summary_tone = "warn"
     elif matched_item is not None:
         plot_tag = f" · 📈 {len(plots)} graph{'s' if len(plots) != 1 else ''}" if plots else ""
         summary_line = f"🎯 Line {matched_item['line_num']}: {matched_item['note']}{plot_tag}"
         summary_tone = "match"
+    elif problem_guide and (not results or last_seen_slot is not None or problem_guide["all_filled"]):
+        plot_tag = f" · 📈 {len(plots)} graph{'s' if len(plots) != 1 else ''}" if plots else ""
+        summary_line = f"{problem_guide['guide_line']}{plot_tag}"
+        summary_tone = "match" if (problem_guide["all_filled"] and matched_item) else ("ok" if results else "info")
+    elif not results:
+        summary_line = "Type math on any line (try 2*G*M_sun/c^2 or / 1000 to chain from ans) — calculates live beside each line."
+        summary_tone = "info"
     elif latest_good is not None:
         st = latest_good["status"]
         icon = "💡" if st == "hint" else ("📈" if st == "graph" else "✓")
@@ -722,4 +971,5 @@ def evaluate_scratch_paper(
         "variables": user_vars_display,
         "last_numeric": last_numeric,
         "next_step": next_step,
+        "problem_guide": problem_guide,
     }

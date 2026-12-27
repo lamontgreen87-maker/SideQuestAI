@@ -3503,6 +3503,7 @@ async def evaluate_classroom_scratch(request: Request):
     lines_input = raw_lines if isinstance(raw_lines, list) else str(raw_text or "")
     lesson_id = str(body.get("lesson_id") or "").strip()
     problem_id = str(body.get("problem_id") or "").strip()
+    level_id = str(body.get("level_id") or "college").strip()
     x_min = float(body.get("x_min") if body.get("x_min") is not None else -10.0)
     x_max = float(body.get("x_max") if body.get("x_max") is not None else 10.0)
 
@@ -3510,22 +3511,31 @@ async def evaluate_classroom_scratch(request: Request):
     target_units = ""
     tol_rel = 0.03
     problem_hint = ""
+    problem_prompt = ""
+    problem_equations = None
     scratch_steps = None
-    if lesson_id and problem_id:
+    if lesson_id:
         try:
             from lawrence_dossier import build_encyclopedic_lesson_dossier
             tb = _get_textbook()
-            les = tb.get_lesson(lesson_id)
+            les = tb.get_lesson(lesson_id, include_solutions=True)
             if les:
-                dos = build_encyclopedic_lesson_dossier(les, level_id="college")
-                pr = next((p for p in (dos.get("practice_problems") or []) if str(p.get("id")) == problem_id), None)
-                if pr:
-                    if pr.get("answer_value") is not None:
-                        target_val = float(pr["answer_value"])
-                    target_units = str(pr.get("expected_units") or "")
-                    tol_rel = float(pr.get("tolerance_rel") or 0.03)
-                    problem_hint = str(pr.get("hint") or "")
-                    scratch_steps = pr.get("scratch_steps") or None
+                problem_equations = les.get("equations") or []
+                dos = build_encyclopedic_lesson_dossier(les, level_id=level_id)
+                pr = next((p for p in (dos.get("practice_problems") or []) if str(p.get("id")) == problem_id), None) if problem_id else None
+                raw_pr = next((p for p in (les.get("problems") or []) if str(p.get("id")) == problem_id), None) if problem_id else None
+                src = pr or raw_pr
+                if src:
+                    ans_v = src.get("answer_value")
+                    if ans_v is None and raw_pr:
+                        ans_v = raw_pr.get("answer_value")
+                    if ans_v is not None:
+                        target_val = float(ans_v)
+                    target_units = str(src.get("expected_units") or (raw_pr.get("expected_units") if raw_pr else "") or "")
+                    tol_rel = float(src.get("tolerance_rel") or (raw_pr.get("tolerance_rel") if raw_pr else 0.03) or 0.03)
+                    problem_hint = str(src.get("hint") or "")
+                    problem_prompt = str(src.get("prompt") or "")
+                    scratch_steps = src.get("scratch_steps") or None
         except Exception:
             pass
 
@@ -3540,6 +3550,8 @@ async def evaluate_classroom_scratch(request: Request):
             x_max=x_max,
             problem_hint=problem_hint,
             scratch_steps=scratch_steps,
+            problem_equations=problem_equations,
+            problem_prompt=problem_prompt,
         )
     )
 

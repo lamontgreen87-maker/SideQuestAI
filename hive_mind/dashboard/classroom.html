@@ -781,6 +781,60 @@
       background: rgba(15, 23, 42, 0.92);
       border-bottom: 1px solid rgba(56, 189, 248, 0.16);
     }
+    .scratch-guide-strip {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding: 6px 9px;
+      background: linear-gradient(90deg, rgba(14, 116, 144, 0.2), rgba(30, 41, 59, 0.88));
+      border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+      font-size: 0.73rem;
+    }
+    .scratch-guide-formula {
+      font-family: var(--font-code);
+      font-weight: 700;
+      color: #e0f2fe;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(2, 6, 23, 0.65);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+    .scratch-var-slot {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      min-height: 24px;
+      border-radius: 999px;
+      font-family: var(--font-code);
+      font-size: 0.72rem;
+      font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(15, 23, 42, 0.85);
+      color: #94a3b8;
+      cursor: pointer;
+    }
+    .scratch-var-slot.st-filled {
+      border-color: rgba(74, 222, 128, 0.55);
+      background: rgba(20, 83, 45, 0.32);
+      color: #86efac;
+    }
+    .scratch-var-slot.st-next {
+      border-color: #fbbf24;
+      background: rgba(146, 64, 14, 0.34);
+      color: #fde68a;
+      box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.25);
+    }
+    .scratch-var-slot.st-ready {
+      border-color: #4ade80;
+      background: linear-gradient(90deg, rgba(22, 163, 74, 0.38), rgba(14, 116, 144, 0.38));
+      color: #dcfce7;
+      box-shadow: 0 0 10px rgba(74, 222, 128, 0.25);
+    }
+    .scratch-var-slot.st-ready:hover {
+      filter: brightness(1.12);
+    }
     .scratch-key-strip {
       display: flex;
       align-items: center;
@@ -4082,6 +4136,7 @@
                   <button type="button" id="scratchClearBtn" style="font-size:0.71rem;padding:3px 7px;min-height:26px;">Clear</button>
                 </div>
               </div>
+              <div id="scratchGuideStrip" class="scratch-guide-strip"></div>
               <div class="scratch-calc-shell">
                 <div id="scratchLineGutter" class="scratch-line-gutter" aria-hidden="true"></div>
                 <textarea id="inlineScratchPad" class="inline-scratch-box" wrap="off" spellcheck="false" placeholder="M = 10*M_sun&#10;r_s = 2*G*M/c^2&#10;/ 1000     (chains from ans! or use L1, L2)&#10;y = x^2 - 4">${escHtml(savedScratch)}</textarea>
@@ -4243,6 +4298,7 @@
       const scratchTa = document.getElementById("inlineScratchPad");
       const scratchGutter = document.getElementById("scratchLineGutter");
       const scratchLiveCol = document.getElementById("scratchLiveCol");
+      const scratchGuideStrip = document.getElementById("scratchGuideStrip");
       const scratchNoteBar = document.getElementById("scratchNoteBar");
       const scratchSummaryText = document.getElementById("scratchSummaryText");
       const scratchDrawerPill = document.getElementById("scratchDrawerPill");
@@ -4465,6 +4521,79 @@
         }
         updateScratchTogglePill(res);
 
+        // Problem-aware Variable Guide Strip (always visible above the numbered paper!)
+        if (scratchGuideStrip) {
+          const pg = res && res.problem_guide;
+          if (pg && pg.has_formula && Array.isArray(pg.slots) && pg.slots.length) {
+            scratchGuideStrip.style.display = "flex";
+            const slotHtml = pg.slots.map((s, idx) => {
+              const u = (s.units && s.units !== "1") ? ` ${s.units}` : "";
+              if (s.status === "filled") {
+                return `<button type="button" class="scratch-var-slot st-filled" data-slot-line="${s.line_num || 1}" title="Seen from Line ${s.line_num || 1} — click to edit">✅ ${escHtml(s.symbol)} = ${escHtml(s.value_str)}${escHtml(u)}</button>`;
+              }
+              if (s.status === "next") {
+                return `<button type="button" class="scratch-var-slot st-next" data-slot-prompt="${escHtml(s.symbol)}" title="Next variable! Just type a number on the next line and I'll see it as ${escHtml(s.symbol)}">👉 ${idx + 1}. ${escHtml(s.symbol)}${u ? ` (${escHtml(s.units)})` : ""} = ?</button>`;
+              }
+              return `<button type="button" class="scratch-var-slot" data-slot-prompt="${escHtml(s.symbol)}" title="Upcoming variable ${escHtml(s.symbol)}">⬜ ${idx + 1}. ${escHtml(s.symbol)}${u ? ` (${escHtml(s.units)})` : ""}</button>`;
+            }).join(`<span style="color:#64748b;">→</span>`);
+            const lhsU = (pg.lhs_units && pg.lhs_units !== "1") ? ` ${pg.lhs_units}` : "";
+            const targetBtn = pg.all_filled
+              ? `<button type="button" id="scratchComputeTargetBtn" class="scratch-var-slot st-ready" title="Plug your variables into ${escHtml(pg.formula_display)}">⚡ Compute ${escHtml(pg.lhs)}${pg.computed_str ? ` = ${escHtml(pg.computed_str)}${escHtml(lhsU)}` : ""}</button>`
+              : `<span class="scratch-var-slot" style="cursor:default;color:#bae6fd;border-color:rgba(56,189,248,0.3);">🎯 ${escHtml(pg.lhs)}${lhsU ? ` (${escHtml(pg.lhs_units)})` : ""}</span>`;
+            scratchGuideStrip.innerHTML = `
+              <span class="scratch-guide-formula">${escHtml(pg.formula_display)}</span>
+              ${slotHtml}
+              <span style="color:#64748b;">⇒</span>
+              ${targetBtn}
+            `;
+            // Update textarea placeholder dynamically to guide the user line by line!
+            if (scratchTa && !scratchTa.value.trim()) {
+              const pLines = pg.slots.map((s, i) => `Line ${i + 1}: type ${s.symbol}${s.units && s.units !== "1" ? ` (${s.units})` : ""}  (just a number works!)`);
+              pLines.push(`Line ${pg.slots.length + 1}: ${pg.ready_expression}`);
+              scratchTa.placeholder = pLines.join("\n");
+            }
+            scratchGuideStrip.querySelectorAll("[data-slot-line]").forEach(btn => {
+              btn.addEventListener("click", () => {
+                if (!scratchTa) return;
+                const targetLine = Number(btn.dataset.slotLine || 1);
+                const lines = scratchTa.value.split("\n");
+                let offset = 0;
+                for (let i = 0; i < Math.min(targetLine - 1, lines.length); i++) offset += lines[i].length + 1;
+                scratchTa.focus();
+                scratchTa.setSelectionRange(offset, offset + (lines[targetLine - 1] || "").length);
+              });
+            });
+            scratchGuideStrip.querySelectorAll("[data-slot-prompt]").forEach(btn => {
+              btn.addEventListener("click", () => {
+                if (!scratchTa) return;
+                if (scratchTa.value.trim() && !scratchTa.value.endsWith("\n")) {
+                  scratchTa.value += "\n";
+                }
+                scratchTa.focus();
+                scratchTa.setSelectionRange(scratchTa.value.length, scratchTa.value.length);
+              });
+            });
+            const compBtn = document.getElementById("scratchComputeTargetBtn");
+            if (compBtn && scratchTa) {
+              compBtn.addEventListener("click", () => {
+                const exprLine = pg.ready_expression || "";
+                if (!exprLine) return;
+                const sep = scratchTa.value.trim() ? "\n" : "";
+                const curLines = scratchTa.value.split("\n").map(x => x.trim());
+                if (!curLines.includes(exprLine.trim())) {
+                  scratchTa.value = scratchTa.value.replace(/\s+$/, "") + sep + exprLine;
+                  scratchTa.focus();
+                  scratchTa.dispatchEvent(new Event("input"));
+                  runScratchEval(false);
+                }
+              });
+            }
+          } else {
+            scratchGuideStrip.style.display = "none";
+            scratchGuideStrip.innerHTML = "";
+          }
+        }
+
         // Co-calculator next-step guide banner inside drawer
         if (scratchNextStepRow) {
           const ns = res && res.next_step;
@@ -4567,19 +4696,6 @@
         const seq = ++scratchEvalSeq;
         if (forceOpenDrawer) setScratchDrawerOpen(true);
         const text = scratchTa.value || "";
-        if (!text.trim()) {
-          renderScratchEval({
-            ok: true,
-            summary_line: "🧮 Type numbered math steps (e.g. M = 10*M_sun, r_s = 2*G*M/c^2, or y = x^2 - 4) — click to open notes & graph.",
-            summary_tone: "info",
-            line_count: 0,
-            lines: [],
-            plots: [],
-            variables: {},
-            last_numeric: null,
-          });
-          return;
-        }
         try {
           const r = await fetch("/api/classroom/scratch/evaluate", {
             method: "POST",
@@ -4588,6 +4704,7 @@
               text,
               lesson_id: lesId,
               problem_id: activePr ? activePr.id : "",
+              level_id: (state.activeLevel || "college"),
               x_min: state.scratchXMin,
               x_max: state.scratchXMax,
             }),
@@ -4622,9 +4739,8 @@
             scratchDebounceTimer = setTimeout(() => runScratchEval(false), 60);
           }
         });
-        if (scratchTa.value.trim()) {
-          runScratchEval(false);
-        }
+        // Always evaluate on render so the problem's live variable guide & slots appear immediately!
+        runScratchEval(false);
       }
 
       if (scratchNoteBar) {

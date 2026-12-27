@@ -117,3 +117,44 @@ def test_next_step_unit_fix_suggestion():
     assert res["next_step"] is not None
     assert "L1 * 1000" in res["next_step"]["insert_template"]
 
+
+def test_problem_variable_seeing_guides_step_by_step():
+    eqs = [
+        {"lhs": "F_net", "rhs": "m_mass * a_acc", "vars": {"F_net": "N", "m_mass": "kg", "a_acc": "m/s^2"}},
+        {"lhs": "K_ke", "rhs": "(1/2) * m_mass * v_spd**2", "vars": {"K_ke": "J", "m_mass": "kg", "v_spd": "m/s"}},
+    ]
+    prompt = "For a 2.0 kg object accelerating from 5.0 m/s to 10.0 m/s, compute final kinetic energy K_ke in Joules."
+
+    # Step 0: Empty scratch pad selects K_ke equation and prompts for m_mass
+    r0 = evaluate_scratch_paper("", target_answer=100.0, target_units="J", problem_equations=eqs, problem_prompt=prompt)
+    assert r0["problem_guide"]["lhs"] == "K_ke"
+    assert r0["problem_guide"]["next_var"]["symbol"] == "m_mass"
+    assert "m_mass" in r0["summary_line"]
+
+    # Step 1: Bare `2.0` on Line 1 is SEEN as `m_mass`, advancing guide to `v_spd`!
+    r1 = evaluate_scratch_paper("2.0", target_answer=100.0, target_units="J", problem_equations=eqs, problem_prompt=prompt)
+    assert r1["lines"][0]["seen_as"] == "m_mass"
+    assert "m_mass = 2" in r1["lines"][0]["inline_result"]
+    assert r1["problem_guide"]["next_var"]["symbol"] == "v_spd"
+    assert "Saw Line 1 as m_mass" in r1["summary_line"]
+    assert "v_spd" in r1["summary_line"]
+
+    # Step 2: Bare `10` on Line 2 is SEEN as `v_spd`, filling all variables and previewing K_ke = 100 J!
+    r2 = evaluate_scratch_paper("2.0\n10", target_answer=100.0, target_units="J", problem_equations=eqs, problem_prompt=prompt)
+    assert r2["lines"][1]["seen_as"] == "v_spd"
+    assert r2["problem_guide"]["all_filled"] is True
+    assert r2["problem_guide"]["computed_value"] == pytest.approx(100.0)
+    assert "100" in r2["summary_line"]
+
+    # Step 3: Student plugs in using short aliases `(1/2)*m*v^2` -> hits verified target 100 J!
+    r3 = evaluate_scratch_paper("2.0\n10\n(1/2)*m*v^2", target_answer=100.0, target_units="J", problem_equations=eqs, problem_prompt=prompt)
+    assert r3["lines"][2]["status"] == "match"
+    assert r3["lines"][2]["numeric_value"] == pytest.approx(100.0)
+    assert r3["summary_tone"] == "match"
+
+    # Out-of-order named input `v = 10` binds v_spd and still asks for m_mass!
+    r_ooo = evaluate_scratch_paper("v = 10", target_answer=100.0, target_units="J", problem_equations=eqs, problem_prompt=prompt)
+    assert r_ooo["lines"][0]["seen_as"] == "v_spd"
+    assert r_ooo["problem_guide"]["next_var"]["symbol"] == "m_mass"
+
+
