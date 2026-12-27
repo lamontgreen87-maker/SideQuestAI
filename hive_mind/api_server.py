@@ -5,12 +5,38 @@ from pydantic import BaseModel
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 import json
+import math
 import os
 import requests
 import threading
 import time
 import uuid
 import asyncio
+
+
+def _sanitize_json_value(obj: Any) -> Any:
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: _sanitize_json_value(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize_json_value(v) for v in obj]
+    if isinstance(obj, tuple):
+        return [_sanitize_json_value(v) for v in obj]
+    return obj
+
+
+class SafeJSONResponse(JSONResponse):
+    """JSONResponse that replaces NaN/Inf floats with JSON null instead of crashing with HTTP 500."""
+
+    def render(self, content: Any) -> bytes:
+        return json.dumps(
+            _sanitize_json_value(content),
+            ensure_ascii=False,
+            allow_nan=False,
+            indent=None,
+            separators=(",", ":"),
+        ).encode("utf-8")
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from overmind import Overmind
@@ -38,7 +64,7 @@ def _get_improvement_mgr() -> ImprovementManager:
         _improvement_mgr_singleton = ImprovementManager(codebot_engine=_get_codebot())
     return _improvement_mgr_singleton
 
-app = FastAPI(title="Hive Mind Impossible Engine API")
+app = FastAPI(title="Hive Mind Impossible Engine API", default_response_class=SafeJSONResponse)
 
 # Mount dashboard as static files
 DASHBOARD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboard")
