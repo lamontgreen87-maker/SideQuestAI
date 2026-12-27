@@ -179,7 +179,7 @@ def _get_ollama_base() -> str:
     return raw
 
 
-def _call_decomposer_llm(model: str, system_prompt: str, user_prompt: str, timeout_s: float = 20.0) -> dict[str, Any] | None:
+def _call_decomposer_llm(model: str, system_prompt: str, user_prompt: str, timeout_s: float = 35.0) -> dict[str, Any] | None:
     base = _get_ollama_base()
     payload = json.dumps(
         {
@@ -277,6 +277,11 @@ def decompose_theorem_into_subgoals(
     )
     caller = llm_fn or _call_decomposer_llm
     parsed = caller(model, sys_prompt, user_prompt) or {}
+    fallback_model = os.environ.get("MATH_WHIZ_PROVER_MODEL", "codebot-3.0-8b").strip()
+    if not parsed and llm_fn is None and fallback_model and fallback_model != model:
+        parsed = caller(fallback_model, sys_prompt, user_prompt) or {}
+        if parsed:
+            model = fallback_model
 
     tid = int(item.get("id") or 0)
     sub_a_raw = (parsed.get("subgoal_a") or {}) if isinstance(parsed.get("subgoal_a"), dict) else {}
@@ -394,12 +399,33 @@ def run_cooperative_4worker_proof(
         return "W1", res
 
     def _run_w2_subgoal_a() -> tuple[str, LeanProveResult | None]:
-        sub_t = plan["subgoal_a"]["lean_target"]
-        if not sub_t or board.stop_event.is_set():
-            board.set_worker("W2", "Subgoal Lemma A", "SKIPPED", "No subgoal A header; assisting main")
+        if board.stop_event.is_set():
+            board.set_worker("W2", "Subgoal Lemma A", "DONE", "Stopped early")
             return "W2", None
-        board.set_worker("W2", "Subgoal Lemma A", "PROVING", plan["subgoal_a"]["title"])
+        sub_t = plan["subgoal_a"]["lean_target"]
         w_store = ExperienceStore(db_path)
+        if not sub_t:
+            # Assist directly on the main theorem using algebraic/bound rewrite hints so W2 never sits idle
+            board.set_worker("W2", "Subgoal A / Algebraic Assist", "PROVING", "Algebraic rewrite & sq_nonneg attack on main")
+            res = prover(
+                lean_target,
+                store=w_store,
+                timeout_s=float(timeout_s),
+                overall_budget_s=max(40.0, overall_budget_s * 0.65),
+                record_memory=True,
+                allow_pass1_heuristics=False,
+                check_falsifier=False,
+                prior_rejected=board.snapshot_failed(),
+                extra_hints=base_bridge_hints + ["Algebraic strategy: rewrite via field_simp, ring_nf, sq_nonneg, nlinarith, positivity"],
+            )
+            if res.proved:
+                board.claim_victory("W2:AlgebraicAssist", res)
+                board.set_worker("W2", "Subgoal A / Algebraic Assist", "PROVED", res.winning_label or "algebraic_assist")
+            else:
+                board.post_failed_tactics(res.rejected_tactics)
+                board.set_worker("W2", "Subgoal A / Algebraic Assist", "DONE", str(res.error_summary or "exhausted")[:85])
+            return "W2", res
+        board.set_worker("W2", "Subgoal Lemma A", "PROVING", plan["subgoal_a"]["title"])
         res = prover(
             sub_t,
             store=w_store,
@@ -427,12 +453,33 @@ def run_cooperative_4worker_proof(
         except Exception:
             pass
 
-        sub_t = plan["subgoal_b"]["lean_target"]
-        if not sub_t or board.stop_event.is_set():
-            board.set_worker("W3", "Subgoal Lemma B + Scout", "SCOUT_DONE", board.falsifier_warning or "No counterexample found")
+        if board.stop_event.is_set():
+            board.set_worker("W3", "Subgoal Lemma B + Scout", "DONE", board.falsifier_warning or "Stopped early")
             return "W3", None
-        board.set_worker("W3", "Subgoal Lemma B + Scout", "PROVING", plan["subgoal_b"]["title"])
+        sub_t = plan["subgoal_b"]["lean_target"]
         w_store = ExperienceStore(db_path)
+        if not sub_t:
+            # Assist directly on main theorem using structural/contradiction tactics so W3 never idles
+            board.set_worker("W3", "Scout + Structural Assist", "PROVING", "by_contra / calc / induction attack on main")
+            res = prover(
+                lean_target,
+                store=w_store,
+                timeout_s=float(timeout_s),
+                overall_budget_s=max(40.0, overall_budget_s * 0.65),
+                record_memory=True,
+                allow_pass1_heuristics=False,
+                check_falsifier=False,
+                prior_rejected=board.snapshot_failed(),
+                extra_hints=base_bridge_hints + ["Structural strategy: intro, rcases, by_cases, by_contra, induction, omega, aesop"],
+            )
+            if res.proved:
+                board.claim_victory("W3:StructuralAssist", res)
+                board.set_worker("W3", "Scout + Structural Assist", "PROVED", res.winning_label or "structural_assist")
+            else:
+                board.post_failed_tactics(res.rejected_tactics)
+                board.set_worker("W3", "Scout + Structural Assist", "DONE", str(res.error_summary or "exhausted")[:85])
+            return "W3", res
+        board.set_worker("W3", "Subgoal Lemma B + Scout", "PROVING", plan["subgoal_b"]["title"])
         res = prover(
             sub_t,
             store=w_store,
