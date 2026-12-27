@@ -1035,10 +1035,123 @@ def build_encyclopedic_lesson_dossier(
         "practice_problems": len(practice_deck),
     }
 
+    # 1. Small Math Re-Up (compact 3-4 item warm-up tailored to this lesson's equations)
+    math_reup: List[Dict[str, str]] = []
+    seen_reup = set()
+    for eq_item in eq_anatomy[:2]:
+        for lw in (eq_item.get("scaling_laws") or [])[:3]:
+            if lw.get("is_constant"):
+                continue
+            sym = str(lw.get("symbol") or "")
+            exp_s = str(lw.get("exponent_str") or "1")
+            tag = f"scale_{sym}"
+            if sym and tag not in seen_reup:
+                seen_reup.add(tag)
+                math_reup.append({
+                    "topic": f"Power & Scaling ({sym}^{exp_s})",
+                    "rule": str(lw.get("description") or f"{eq_item['lhs']} scales with {sym}^{exp_s}"),
+                })
+    if var_encyclopedia:
+        unit_pairs = [f"{v['symbol']} [{v['units']}]" for v in var_encyclopedia[:4] if v.get("units")]
+        if unit_pairs:
+            math_reup.append({
+                "topic": "SI Unit Tracking",
+                "rule": "Keep every quantity in base SI before substituting: " + ", ".join(unit_pairs) + ".",
+            })
+    if primary_eq:
+        math_reup.append({
+            "topic": "Dimensional Sanity",
+            "rule": f"Both sides of `{primary_eq['lhs']} = {primary_eq['rhs']}` must match dimensions `{primary_eq['output_dims']}`.",
+        })
+
+    # 2. Many Viewpoints (4 distinct perspectives grounded in real SymPy/physics data)
+    scaling_lines = [
+        lw["description"]
+        for eq_item in eq_anatomy[:2]
+        for lw in (eq_item.get("scaling_laws") or [])
+        if not lw.get("is_constant")
+    ][:4]
+    limit_lines = [
+        f"As `{lim['condition']}` -> `{lim['result']}` ({lim['interpretation']})"
+        for eq_item in eq_anatomy[:2]
+        for lim in (eq_item.get("asymptotic_limits") or [])
+    ][:3]
+    scale_examples = [
+        f"{r['regime']}: {r['input_desc']} => {r['equation_lhs']} = {r['output_val']} {r['output_unit']}"
+        for r in scale_table[:4]
+    ]
+    pitfall_lines = [f"[{p['category']}] {p['detail']}" for p in pitfalls[:4]]
+
+    multi_viewpoints: List[Dict[str, Any]] = [
+        {
+            "id": "intuition",
+            "icon": "💡",
+            "title": "Plain-English & Physical Story",
+            "tagline": "Picture what is actually happening before touching symbols",
+            "body": intuition or lens["why_it_works"],
+            "bullets": [
+                lens["why_it_works"],
+                mental_check,
+            ],
+            "ask_prompt": f"Explain '{lesson.get('title', 'this lesson')}' using a concrete everyday analogy with zero jargon.",
+        },
+        {
+            "id": "scaling",
+            "icon": "📐",
+            "title": "Math & Scaling View",
+            "tagline": "How the equation bends when you double, halve, or push inputs to extremes",
+            "body": f"Mathematical lens ({lens['lens_title']}): {lens['machinery']}",
+            "bullets": (scaling_lines + limit_lines)[:5] or [mental_check],
+            "ask_prompt": f"Walk me through the scaling laws and limiting cases of '{lesson.get('title', 'this lesson')}' so I can estimate answers in my head.",
+        },
+        {
+            "id": "experimental",
+            "icon": "🔬",
+            "title": "Experimental & Real-Universe View",
+            "tagline": "Concrete numbers across real labs, stars, and cosmic regimes",
+            "body": anchor or "Measured across real physical scales verified by SI dimensional analysis.",
+            "bullets": scale_examples or [f"Verified across {len(eq_anatomy)} governing equation(s) in SI units."],
+            "ask_prompt": f"How do real experiments or telescopes measure '{lesson.get('title', 'this lesson')}' in practice, and what are the real numbers?",
+        },
+        {
+            "id": "contrarian",
+            "icon": "⚠️",
+            "title": "Contrarian & Pitfall View",
+            "tagline": "Where this model breaks down and the traps that fool most students",
+            "body": limits or "Every physical law has a domain of validity; pushing past it reveals deeper physics.",
+            "bullets": pitfall_lines or breakdown_points[:4] or ["Watch SI unit conversions and factor-of-2 / sign conventions."],
+            "ask_prompt": f"What are the biggest misconceptions about '{lesson.get('title', 'this lesson')}' and where does the formula break down?",
+        },
+    ]
+
+    # 3. Follow-Up (takeaways, reflection, and 1-click next questions)
+    les_title = str(lesson.get("title") or "this lesson")
+    follow_up_prompts = [
+        f"Quiz me with one conceptual 'what happens if we double the main input?' question on {les_title}.",
+        f"How does {les_title} connect to the next topic in this physics track?",
+        f"Give me one real-world mystery or frontier research question tied to {les_title}.",
+    ]
+    if live_ctx.get("rosetta_connections"):
+        rc0 = live_ctx["rosetta_connections"][0]
+        follow_up_prompts[1] = f"Show me how {les_title} bridges directly to {rc0['name']} ({rc0['equation']})."
+
+    follow_up = {
+        "takeaways": [
+            (intuition.split(". ")[0].strip().rstrip(".") + ".") if intuition else f"Master the core physical mechanism of {les_title}.",
+            (scaling_lines[0] if scaling_lines else mental_check),
+            (limits if limits else "Always check SI dimensions and limiting behavior after solving."),
+        ],
+        "reflection_question": mental_check,
+        "suggested_questions": follow_up_prompts,
+    }
+
     return {
         "mode_id": mode_id,
         "level_id": clean_level,
         "stats": stats,
+        "math_reup": math_reup[:4],
+        "multi_viewpoints": multi_viewpoints,
+        "follow_up": follow_up,
         "deep_intuition": {
             "physical_picture": intuition,
             "level_lens_title": lens["lens_title"],
