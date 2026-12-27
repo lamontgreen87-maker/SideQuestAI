@@ -478,3 +478,59 @@ def test_critic_postproof_denies_cheats_and_statement_drift_end_to_end(tmp_path:
     assert b_bad["ok"] is False
 
 
+def test_fleet_worker_control_and_universal_cluster_key(tmp_path: Path) -> None:
+    db_path = tmp_path / "fleet_api.db"
+    app = create_app(
+        db_path=db_path,
+        checkpoints_dir=tmp_path / "ckpts",
+        auth_token="initial_node_token_123",
+        start_engine=False,
+        default_parallel_workers=4,
+    )
+    client = TestClient(app)
+
+    # Unauthenticated control must be rejected (401)
+    r_unauth = client.post("/api/fleet/workers/control", json={"target_url": "local", "parallel_workers": 6})
+    assert r_unauth.status_code == 401
+
+    # Listing fleet workers works and shows local PC
+    r_list = client.get("/api/fleet/workers")
+    assert r_list.status_code == 200
+    body = r_list.json()
+    assert body["universal_key_active"] is True
+    assert len(body["nodes"]) >= 1
+    assert body["nodes"][0]["is_local"] is True
+
+    # Set a brand-new Universal Cluster Key using initial token
+    r_key = client.post(
+        "/api/fleet/universal-key",
+        headers={"X-Math-Whiz-Token": "initial_node_token_123"},
+        json={"key": "universal_master_key_999", "sync_peers": False},
+    )
+    assert r_key.status_code == 200
+    assert r_key.json()["ok"] is True
+
+    # Control workers & cluster mode using the NEW Universal Cluster Key!
+    r_ctrl = client.post(
+        "/api/fleet/workers/control",
+        headers={"X-Math-Whiz-Token": "universal_master_key_999"},
+        json={
+            "target_url": "local",
+            "parallel_workers": 7,
+            "finetune_threads": 10,
+            "auto_pilot": False,
+            "cluster_enabled": False,
+        },
+    )
+    assert r_ctrl.status_code == 200
+    assert r_ctrl.json()["ok"] is True
+
+    r_after = client.get("/api/fleet/workers").json()
+    loc = r_after["nodes"][0]
+    assert loc["parallel_workers"] == 7
+    assert loc["finetune_threads"] == 10
+    assert loc["auto_pilot"] is False
+    assert loc["cluster_enabled"] is False
+
+
+

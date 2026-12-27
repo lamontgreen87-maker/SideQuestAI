@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import hmac
 import json
 import os
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any, AsyncIterator
@@ -1028,6 +1030,23 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       <div class="step-meta" id="clusterTargetLine" style="margin-top:6px;font-size:0.79rem;">All 4 lanes team up on ONE hard Lean 4 theorem: W1 Direct Neural • W2 Subgoal A • W3 Subgoal B + Scout • W4 Recombiner.</div>
       <div id="clusterWorkersGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:6px;margin-top:8px;"></div>
       <div id="clusterRelayFeed" style="margin-top:7px;padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.07);background:rgba(9,14,29,0.42);font-size:0.72rem;display:none;"></div>
+    </div>
+    <div id="fleetControlBox" style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(52,211,153,0.35);background:linear-gradient(135deg,rgba(16,185,129,0.08),rgba(30,41,59,0.52));">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong style="font-size:0.9rem;">🖥️ Multi-PC Fleet Worker Control</strong>
+          <span class="badge b-verified" id="fleetSummaryBadge">Scanning PCs...</span>
+          <span class="step-meta" id="fleetKeyHintMeta">Universal Key: checking...</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <input id="universalKeyInput" type="password" placeholder="Universal Key for ALL PCs (min 8 chars)" style="padding:5px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:0.78rem;min-width:210px;" />
+          <button class="small emerald" type="button" onclick="syncUniversalKeyUI(this)">🔑 Sync Key to All PCs</button>
+          <button class="small" type="button" onclick="loadFleetWorkers(true)">Refresh PCs</button>
+        </div>
+      </div>
+      <div id="fleetNodesGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(275px,1fr));gap:8px;">
+        <div class="step-meta">Loading local + LAN/Tailscale MathWhiz computers...</div>
+      </div>
     </div>
     <div class="live-strip">
       <div class="feed-box" id="activeWorkersBox"><div class="step-meta">Workers idle</div></div>
@@ -4689,8 +4708,114 @@ async function runClusterProverNowUI(btn) {
   } catch (e) { showToast('Cluster launch error: ' + e.message); }
 }
 
+let FLEET_SLIDER_BUSY = false;
+let LAST_FLEET_SIG = '';
+
+async function loadFleetWorkers(force = false) {
+  if (FLEET_SLIDER_BUSY && !force) return;
+  return runSingleFlight('fleet_workers', async () => {
+    try {
+      const data = await fetchJsonWithTimeout('/api/fleet/workers', 10000);
+      const nodes = Array.isArray(data.nodes) ? data.nodes : [];
+      const onlineN = nodes.filter(n => n.online).length;
+      const badge = document.getElementById('fleetSummaryBadge');
+      if (badge) {
+        badge.textContent = `${onlineN}/${nodes.length} PCs ONLINE`;
+        badge.className = 'badge ' + (onlineN >= 2 ? 'b-verified' : (onlineN >= 1 ? 'b-winner' : 'b-rejected'));
+      }
+      const kMeta = document.getElementById('fleetKeyHintMeta');
+      if (kMeta) {
+        kMeta.textContent = data.universal_key_active
+          ? `Universal Key: ACTIVE (${data.universal_key_hint || 'set'})`
+          : 'Universal Key: not set';
+      }
+      const sig = JSON.stringify(nodes.map(n => [
+        n.url, n.online, n.auto_pilot, n.parallel_workers, n.finetune_threads,
+        n.active_worker_count, n.cluster_enabled, n.cluster_active,
+        n.cluster_proved, n.critic_passed_total, n.critic_rejected_total,
+      ]));
+      if (!force && sig === LAST_FLEET_SIG) return;
+      LAST_FLEET_SIG = sig;
+
+      const grid = document.getElementById('fleetNodesGrid');
+      if (!grid) return;
+      grid.innerHTML = nodes.map((n, idx) => {
+        const safeUrl = String(n.url || 'local').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const onlineBadge = n.online
+          ? `<span class="badge b-verified">${n.is_local ? 'THIS PC • ONLINE' : 'REMOTE PC • ONLINE'}</span>`
+          : `<span class="badge b-rejected">OFFLINE</span>`;
+        const apCls = n.auto_pilot ? 'small emerald' : 'small';
+        const clCls = n.cluster_enabled ? 'small emerald' : 'small';
+        const pw = Number(n.parallel_workers || 4);
+        const ft = Number(n.finetune_threads || 4);
+        const clLine = n.online
+          ? (n.cluster_active && n.cluster_target
+              ? `<span style="color:var(--accent);font-weight:600;">4W Attacking: #${esc(n.cluster_target.id)} ${esc((n.cluster_target.title || '').slice(0, 34))}</span>`
+              : `Active: <strong>${esc(n.active_worker_count || 0)}/${esc(pw)}</strong> • 4W Proved: ${esc(n.cluster_proved || 0)} • Critic: ${esc(n.critic_passed_total || 0)}✓/${esc(n.critic_rejected_total || 0)}✗`)
+          : `Unreachable (${esc(n.error || 'offline')})`;
+        return `<div style="padding:9px 10px;border-radius:9px;border:1px solid ${n.online ? 'rgba(52,211,153,0.32)' : 'rgba(248,113,113,0.28)'};background:rgba(9,14,29,0.58);">` +
+          `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px;">` +
+            `<div><strong style="font-size:0.86rem;">${esc(n.hostname || n.url)}</strong> <span class="step-meta" style="font-size:0.71rem;">${esc(n.display_url || n.url)}</span></div>` +
+            onlineBadge +
+          `</div>` +
+          `<div class="step-meta" style="font-size:0.74rem;margin-bottom:7px;">${clLine}</div>` +
+          `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px;">` +
+            `<button class="${apCls}" type="button" ${n.online ? '' : 'disabled'} onclick="fleetControlUI('${safeUrl}', {auto_pilot: ${!n.auto_pilot}}, this)">Auto-Pilot: ${n.auto_pilot ? 'ON' : 'OFF'}</button>` +
+            `<button class="${clCls}" type="button" ${n.online ? '' : 'disabled'} onclick="fleetControlUI('${safeUrl}', {cluster_enabled: ${!n.cluster_enabled}}, this)">4W Cluster: ${n.cluster_enabled ? 'ON' : 'OFF'}</button>` +
+            `<button class="small amber" type="button" ${n.online ? '' : 'disabled'} onclick="fleetControlUI('${safeUrl}', {run_cluster_now: true}, this)">⚡ Attack 4W</button>` +
+          `</div>` +
+          `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:0.75rem;">` +
+            `<label style="display:flex;flex-direction:column;gap:2px;">` +
+              `<span>Workers: <strong id="flPwVal_${idx}">${pw}</strong></span>` +
+              `<input type="range" min="1" max="8" value="${pw}" ${n.online ? '' : 'disabled'} onmousedown="FLEET_SLIDER_BUSY=true" ontouchstart="FLEET_SLIDER_BUSY=true" oninput="document.getElementById('flPwVal_${idx}').textContent=this.value" onchange="FLEET_SLIDER_BUSY=false;fleetControlUI('${safeUrl}', {parallel_workers: Number(this.value)}, null)" />` +
+            `</label>` +
+            `<label style="display:flex;flex-direction:column;gap:2px;">` +
+              `<span>CPU Threads: <strong id="flFtVal_${idx}">${ft}</strong></span>` +
+              `<input type="range" min="1" max="12" value="${ft}" ${n.online ? '' : 'disabled'} onmousedown="FLEET_SLIDER_BUSY=true" ontouchstart="FLEET_SLIDER_BUSY=true" oninput="document.getElementById('flFtVal_${idx}').textContent=this.value" onchange="FLEET_SLIDER_BUSY=false;fleetControlUI('${safeUrl}', {finetune_threads: Number(this.value)}, null)" />` +
+            `</label>` +
+          `</div>` +
+        `</div>`;
+      }).join('');
+    } catch (_) {}
+  });
+}
+
+async function fleetControlUI(targetUrl, patch, btn) {
+  try {
+    const res = await apiPost('/api/fleet/workers/control', { target_url: targetUrl, ...patch }, btn);
+    if (res.ok) {
+      showToast(`Updated ${targetUrl === 'local' ? 'This PC' : targetUrl} successfully!`);
+    } else {
+      showToast(`Fleet control warning: ${res.error || 'partial failure'}`);
+    }
+    LAST_FLEET_SIG = '';
+    await Promise.allSettled([loadFleetWorkers(true), loadStatus(), loadClusterProverStatus()]);
+  } catch (e) { showToast('Fleet control error: ' + e.message); }
+}
+
+async function syncUniversalKeyUI(btn) {
+  const inp = document.getElementById('universalKeyInput');
+  const key = (inp && inp.value ? inp.value.trim() : '');
+  if (!key || key.length < 8) {
+    showToast('Enter a Universal Key of at least 8 characters first.');
+    return;
+  }
+  try {
+    const res = await apiPost('/api/fleet/universal-key', { key, sync_peers: true }, btn);
+    localStorage.setItem('mw_token', key);
+    const tokInp = document.getElementById('tokenInput');
+    if (tokInp) tokInp.value = key;
+    if (inp) inp.value = '';
+    const okN = (res.synced_peers || []).length;
+    const failN = (res.failed_peers || []).length;
+    showToast(`Universal Key applied & saved! Synced to ${okN} peer PC(s)` + (failN ? ` (${failN} unreachable)` : ' ✓'));
+    LAST_FLEET_SIG = '';
+    await loadFleetWorkers(true);
+  } catch (e) { showToast('Universal Key sync error: ' + e.message); }
+}
+
 async function refreshAll() {
-  await Promise.allSettled([loadStatus(), loadClusterProverStatus(), loadProgress(), loadStage8Roadmap(), loadPeerSyncStatus()]);
+  await Promise.allSettled([loadStatus(), loadClusterProverStatus(), loadFleetWorkers(true), loadProgress(), loadStage8Roadmap(), loadPeerSyncStatus()]);
   setTimeout(() => {
     Promise.allSettled([loadAlerts(), loadBountyRepos(), loadDiscoveries(), loadDailyArena(), loadSwarmLookup(), loadLeaderboard(), loadPvpArena(), loadQueue(), loadFrontier()]);
   }, 150);
@@ -4710,6 +4835,9 @@ async function pollLoop() {
     }
   }
   loadClusterProverStatus().catch(() => {});
+  if ((POLL_TICK % 3) === 0) {
+    loadFleetWorkers(false).catch(() => {});
+  }
   loadAlerts().catch(() => {});
   if (LAST_EVOLUTION === null || (POLL_TICK % 3) === 0) {
     loadProgress().catch(() => {});
@@ -4787,23 +4915,45 @@ def create_app(
                     _web_cache.clear()
         return response
 
+    _shared_store = ExperienceStore(db_path)
+
+    def get_store() -> ExperienceStore:
+        return _shared_store
+
+    def _get_universal_key(store: ExperienceStore) -> str:
+        saved = str(store.get_app_setting("universal_cluster_key", "") or "").strip()
+        if saved:
+            return saved
+        env_u = str(os.environ.get("MATH_WHIZ_UNIVERSAL_KEY", "") or "").strip()
+        if env_u:
+            return env_u
+        return str(resolved_token or "").strip()
+
+    def _get_accepted_tokens(store: ExperienceStore) -> list[str]:
+        toks: list[str] = []
+        for cand in (
+            resolved_token,
+            store.get_app_setting("universal_cluster_key", ""),
+            os.environ.get("MATH_WHIZ_UNIVERSAL_KEY", ""),
+        ):
+            s = str(cand or "").strip()
+            if s and s not in toks:
+                toks.append(s)
+        return toks
+
     def require_auth(
         authorization: str | None = Header(default=None),
         x_math_whiz_token: str | None = Header(default=None),
         token: str | None = Query(default=None),
     ) -> None:
-        if not resolved_token:
+        accepted = _get_accepted_tokens(get_store())
+        if not accepted:
             return
         supplied = x_math_whiz_token or token
         if not supplied and authorization and authorization.lower().startswith("bearer "):
             supplied = authorization[7:].strip()
-        if not supplied or not hmac.compare_digest(supplied, resolved_token):
+        if not supplied or not any(hmac.compare_digest(supplied, tok) for tok in accepted):
             raise HTTPException(status_code=401, detail="Invalid or missing access token")
-
-    _shared_store = ExperienceStore(db_path)
-
-    def get_store() -> ExperienceStore:
-        return _shared_store
 
     def _cached(key: str, ttl_s: float, loader: Any) -> Any:
         now_m = time.monotonic()
@@ -6229,6 +6379,248 @@ def create_app(
         raw_tid = body.get("target_id")
         tid = int(raw_tid) if raw_tid is not None and str(raw_tid).strip() else None
         return engine.trigger_cluster_proof(target_id=tid)
+
+    # --- Multi-PC Fleet Worker Control & Universal Cluster Key ---
+
+    def _fleet_http_json(
+        url: str,
+        *,
+        method: str = "GET",
+        payload: dict[str, Any] | None = None,
+        tokens: list[str] | None = None,
+        timeout_s: float = 4.5,
+    ) -> dict[str, Any]:
+        cand_tokens = [t for t in (tokens or []) if str(t or "").strip()] or [""]
+        last_exc: Exception | None = None
+        for tok in cand_tokens:
+            headers = {"Accept": "application/json"}
+            if tok:
+                headers["X-Math-Whiz-Token"] = tok
+            data_b: bytes | None = None
+            if payload is not None:
+                headers["Content-Type"] = "application/json"
+                data_b = json.dumps(payload).encode("utf-8")
+            req = urllib.request.Request(url, data=data_b, headers=headers, method=method)
+            try:
+                with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+                    return json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as he:
+                last_exc = he
+                if he.code == 401 and len(cand_tokens) > 1:
+                    continue
+                raise
+            except Exception as exc:
+                last_exc = exc
+                raise
+        if last_exc is not None:
+            raise last_exc
+        return {}
+
+    def _collect_peer_urls(store: ExperienceStore) -> list[str]:
+        cfg = get_peer_config(store)
+        urls: list[str] = []
+        seen: set[str] = set()
+        for u in list(cfg.get("peers") or []):
+            nu = str(u).strip().rstrip("/")
+            if nu and nu not in seen:
+                seen.add(nu)
+                urls.append(nu)
+        discovered = engine._peer_discovery.list_recent() if engine._peer_discovery is not None else []
+        for d in discovered:
+            nu = str(d.get("url") or "").strip().rstrip("/")
+            if nu and nu not in seen:
+                seen.add(nu)
+                urls.append(nu)
+        return urls
+
+    @app.get("/api/fleet/workers")
+    def api_fleet_workers() -> dict[str, Any]:
+        store = get_store()
+        ident = get_node_identity(store)
+        eng_st = engine.get_status()
+        cl_st = get_proof_cluster_status(store)
+        lan_ips = detect_local_ipv4s()
+        local_node = {
+            "node_id": ident["node_id"],
+            "hostname": ident["hostname"],
+            "url": "local",
+            "display_url": f"http://{lan_ips[0]}:{http_port}" if lan_ips else f"http://127.0.0.1:{http_port}",
+            "is_local": True,
+            "online": True,
+            "auto_pilot": bool(eng_st.get("auto_pilot")),
+            "parallel_workers": int(eng_st.get("parallel_workers") or 2),
+            "finetune_threads": int(eng_st.get("finetune_threads") or 4),
+            "active_worker_count": len(eng_st.get("active_workers") or []),
+            "cluster_enabled": bool(cl_st.get("enabled")),
+            "cluster_active": bool(cl_st.get("active")),
+            "cluster_target": cl_st.get("active_target"),
+            "cluster_proved": int(cl_st.get("cluster_proved") or 0),
+            "critic_passed_total": int(cl_st.get("critic_passed_total") or 0),
+            "critic_rejected_total": int(cl_st.get("critic_rejected_total") or 0),
+        }
+
+        peer_urls = _collect_peer_urls(store)
+        ukey = _get_universal_key(store)
+        cfg = get_peer_config(store)
+        toks = [t for t in (ukey, cfg.get("token"), resolved_token) if t]
+
+        def _probe_peer(purl: str) -> dict[str, Any]:
+            try:
+                p_eng = _fleet_http_json(f"{purl}/api/engine/status", tokens=toks, timeout_s=3.5)
+                try:
+                    p_cl = _fleet_http_json(f"{purl}/api/cluster-prover/status", tokens=toks, timeout_s=3.0)
+                except Exception:
+                    p_cl = {}
+                try:
+                    p_peer = _fleet_http_json(f"{purl}/api/peer/status", tokens=toks, timeout_s=3.0)
+                except Exception:
+                    p_peer = {}
+                return {
+                    "node_id": str(p_peer.get("node_id") or purl),
+                    "hostname": str(p_peer.get("hostname") or purl),
+                    "url": purl,
+                    "display_url": purl,
+                    "is_local": False,
+                    "online": True,
+                    "auto_pilot": bool(p_eng.get("auto_pilot")),
+                    "parallel_workers": int(p_eng.get("parallel_workers") or 2),
+                    "finetune_threads": int(p_eng.get("finetune_threads") or 4),
+                    "active_worker_count": len(p_eng.get("active_workers") or []),
+                    "cluster_enabled": bool(p_cl.get("enabled", False)),
+                    "cluster_active": bool(p_cl.get("active", False)),
+                    "cluster_target": p_cl.get("active_target"),
+                    "cluster_proved": int(p_cl.get("cluster_proved") or 0),
+                    "critic_passed_total": int(p_cl.get("critic_passed_total") or 0),
+                    "critic_rejected_total": int(p_cl.get("critic_rejected_total") or 0),
+                }
+            except Exception as exc:
+                return {
+                    "node_id": purl,
+                    "hostname": purl.replace("http://", "").replace("https://", ""),
+                    "url": purl,
+                    "display_url": purl,
+                    "is_local": False,
+                    "online": False,
+                    "error": str(exc)[:100],
+                }
+
+        peer_nodes: list[dict[str, Any]] = []
+        if peer_urls:
+            with ThreadPoolExecutor(max_workers=min(4, len(peer_urls))) as pool:
+                peer_nodes = list(pool.map(_probe_peer, peer_urls))
+
+        hint = (ukey[:4] + "…" + ukey[-4:]) if len(ukey) >= 8 else ("set" if ukey else "")
+        return {
+            "universal_key_active": bool(ukey),
+            "universal_key_hint": hint,
+            "nodes": [local_node, *peer_nodes],
+        }
+
+    @app.post("/api/fleet/workers/control", dependencies=[Depends(require_auth)])
+    def api_fleet_workers_control(
+        payload: dict[str, Any],
+        x_math_whiz_token: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        store = get_store()
+        target_url = str(payload.get("target_url") or "local").strip().rstrip("/")
+        eng_patch: dict[str, Any] = {}
+        if "auto_pilot" in payload and payload["auto_pilot"] is not None:
+            eng_patch["auto_pilot"] = bool(payload["auto_pilot"])
+        if "parallel_workers" in payload and payload["parallel_workers"] is not None:
+            eng_patch["parallel_workers"] = max(1, min(8, int(payload["parallel_workers"])))
+        if "finetune_threads" in payload and payload["finetune_threads"] is not None:
+            eng_patch["finetune_threads"] = max(1, min(12, int(payload["finetune_threads"])))
+
+        def _apply_local() -> dict[str, Any]:
+            res: dict[str, Any] = {"target": "local", "ok": True}
+            if eng_patch:
+                res["engine"] = engine.update_config(**eng_patch)
+            if "cluster_enabled" in payload and payload["cluster_enabled"] is not None:
+                res["cluster_enabled"] = set_cluster_proof_mode(store, bool(payload["cluster_enabled"]))
+                engine._wake_event.set()
+            if payload.get("run_cluster_now"):
+                res["cluster_run"] = engine.trigger_cluster_proof()
+            return res
+
+        if target_url in ("", "local"):
+            return _apply_local()
+
+        ukey = _get_universal_key(store)
+        cfg = get_peer_config(store)
+        toks = [t for t in (x_math_whiz_token, ukey, cfg.get("token"), resolved_token) if t]
+
+        def _apply_remote(purl: str) -> dict[str, Any]:
+            out_r: dict[str, Any] = {"target": purl, "ok": True}
+            try:
+                if eng_patch:
+                    out_r["engine"] = _fleet_http_json(
+                        f"{purl}/api/engine/config", method="POST", payload=eng_patch, tokens=toks, timeout_s=6.0
+                    )
+                if "cluster_enabled" in payload and payload["cluster_enabled"] is not None:
+                    out_r["cluster"] = _fleet_http_json(
+                        f"{purl}/api/cluster-prover/toggle",
+                        method="POST",
+                        payload={"enabled": bool(payload["cluster_enabled"])},
+                        tokens=toks,
+                        timeout_s=6.0,
+                    )
+                if payload.get("run_cluster_now"):
+                    out_r["cluster_run"] = _fleet_http_json(
+                        f"{purl}/api/cluster-prover/run", method="POST", payload={}, tokens=toks, timeout_s=6.0
+                    )
+            except Exception as exc:
+                out_r["ok"] = False
+                out_r["error"] = str(exc)[:140]
+            return out_r
+
+        if target_url == "all":
+            results = [_apply_local()]
+            for purl in _collect_peer_urls(store):
+                results.append(_apply_remote(purl))
+            return {"ok": all(r.get("ok") for r in results), "results": results}
+
+        res_rem = _apply_remote(target_url)
+        if not res_rem.get("ok"):
+            raise HTTPException(status_code=502, detail=f"Peer control failed for {target_url}: {res_rem.get('error')}")
+        return res_rem
+
+    @app.post("/api/fleet/universal-key", dependencies=[Depends(require_auth)])
+    def api_fleet_universal_key(
+        payload: dict[str, Any],
+        x_math_whiz_token: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        store = get_store()
+        new_key = str(payload.get("key") or "").strip()
+        if len(new_key) < 8:
+            raise HTTPException(status_code=400, detail="Universal key must be at least 8 characters.")
+        old_cfg = get_peer_config(store)
+        old_tokens = [t for t in (x_math_whiz_token, _get_universal_key(store), old_cfg.get("token"), resolved_token, new_key) if t]
+
+        store.set_app_setting("universal_cluster_key", new_key)
+        save_peer_config(store, {"token": new_key})
+
+        synced_peers: list[str] = []
+        failed_peers: list[dict[str, str]] = []
+        if bool(payload.get("sync_peers", True)):
+            for purl in _collect_peer_urls(store):
+                try:
+                    _fleet_http_json(
+                        f"{purl}/api/fleet/universal-key",
+                        method="POST",
+                        payload={"key": new_key, "sync_peers": False},
+                        tokens=old_tokens,
+                        timeout_s=5.0,
+                    )
+                    synced_peers.append(purl)
+                except Exception as exc:
+                    failed_peers.append({"url": purl, "error": str(exc)[:100]})
+
+        return {
+            "ok": True,
+            "key_hint": f"{new_key[:4]}…{new_key[-4:]}",
+            "synced_peers": synced_peers,
+            "failed_peers": failed_peers,
+        }
 
     @app.post("/api/peer/sync", dependencies=[Depends(require_auth)])
     def api_peer_sync(req: PeerSyncTriggerRequest | None = None) -> dict[str, Any]:
