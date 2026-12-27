@@ -496,6 +496,86 @@ async def bh_lab_news():
     return await loop.run_in_executor(None, hs.generate_layman_news_articles)
 
 
+@app.post("/api/moltbook/prepare")
+async def moltbook_prepare(request: Request):
+    import moltbook_bridge as mb
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    hrs = int((body or {}).get("lookback_hours") or 48)
+    min_nov = int((body or {}).get("min_novelty") or 75)
+    run_critic = bool((body or {}).get("run_critic", True))
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(
+        None,
+        lambda: mb.prepare_post_and_replies(lookback_hours=hrs, min_novelty=min_nov, run_critic=run_critic),
+    )
+
+
+@app.post("/api/moltbook/approve-post")
+async def moltbook_approve_post(request: Request):
+    import moltbook_bridge as mb
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(
+        None,
+        lambda: mb.approve_and_submit_post(
+            submolt_name=str((body or {}).get("submolt_name") or "science"),
+            title=str((body or {}).get("title") or ""),
+            content=str((body or {}).get("content") or ""),
+            article_id=str((body or {}).get("article_id") or ""),
+        ),
+    )
+
+
+@app.post("/api/moltbook/approve-reply")
+async def moltbook_approve_reply(request: Request):
+    import moltbook_bridge as mb
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(
+        None,
+        lambda: mb.approve_and_submit_reply(
+            post_id=str((body or {}).get("post_id") or ""),
+            parent_comment_id=str((body or {}).get("parent_comment_id") or ""),
+            content=str((body or {}).get("content") or ""),
+        ),
+    )
+
+
+@app.post("/api/moltbook/verify")
+async def moltbook_verify(request: Request):
+    import moltbook_bridge as mb
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    code = str((body or {}).get("verification_code") or "").strip()
+    ans = str((body or {}).get("answer") or "").strip()
+    parent_cid = str((body or {}).get("parent_comment_id") or "").strip()
+    if not code or not ans:
+        return JSONResponse({"ok": False, "error": "verification_code and answer are required"}, status_code=400)
+    loop = asyncio.get_event_loop()
+    def _do():
+        res = mb.submit_verification(code, ans)
+        if res.get("ok") and parent_cid:
+            st = mb.load_posted_state()
+            rlist = list(st.get("replied_comment_ids") or [])
+            if parent_cid not in rlist:
+                rlist.append(parent_cid)
+                st["replied_comment_ids"] = rlist
+                mb.save_posted_state(st)
+        return res
+    return await loop.run_in_executor(None, _do)
+
+
 @app.get("/chat")
 async def chat_dashboard():
     return FileResponse(os.path.join(DASHBOARD_DIR, "chat.html"), headers={"Cache-Control": "no-store"})

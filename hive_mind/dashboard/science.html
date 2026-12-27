@@ -638,6 +638,31 @@
         <button id="lawrenceGapBtn" type="button" class="btn-secondary" style="font-size:0.78rem;padding:4px 9px;border-color:rgba(52,211,153,0.45);color:#6ee7b7;">Synthesize Gap Bridge</button>
         <button id="lawrenceLabBtn" type="button" class="btn-secondary" style="font-size:0.78rem;padding:4px 9px;border-color:rgba(251,191,36,0.5);color:#fde68a;">Invent in Lab</button>
         <button id="lawrenceAdvisorBtn" type="button" class="btn-secondary" style="font-size:0.78rem;padding:4px 9px;">Consult Frontier Advisor</button>
+        <button id="lawrenceMoltbookBtn" type="button" class="btn-secondary" style="font-size:0.78rem;padding:4px 10px;border-color:rgba(248,113,113,0.6);background:rgba(248,113,113,0.14);color:#fecaca;font-weight:700;">🦞 Prepare Moltbook Post &amp; Replies</button>
+      </div>
+    </div>
+    <div id="lawrenceMoltbookDesk" style="display:none;margin-bottom:12px;background:rgba(15,23,42,0.88);border:1px solid rgba(248,113,113,0.45);border-radius:12px;padding:12px 14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong style="color:#fca5a5;font-size:0.9rem;">🦞 Lawrence Moltbook Approval Desk (Consent Required)</strong>
+          <span id="mbDeskStatus" class="pill" style="font-size:0.72rem;background:rgba(248,113,113,0.15);color:#fecaca;border-color:rgba(248,113,113,0.4);">Ready</span>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button id="mbRefreshDraftsBtn" type="button" class="btn-secondary" style="font-size:0.75rem;padding:3px 9px;">↻ Re-Draft</button>
+          <button id="mbCloseDeskBtn" type="button" class="btn-secondary" style="font-size:0.75rem;padding:3px 9px;">✕ Close</button>
+        </div>
+      </div>
+      <div id="mbVerifyBanner" style="display:none;margin-bottom:10px;padding:10px 12px;border-radius:9px;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.55);">
+        <div style="font-size:0.82rem;font-weight:700;color:#fde68a;margin-bottom:4px;">🔓 Moltbook Human Verification Required (5-Minute Window)</div>
+        <div id="mbVerifyChallenge" style="font-family:monospace;font-size:0.82rem;color:#f8fafc;background:#020617;padding:8px 10px;border-radius:6px;margin-bottom:8px;white-space:pre-wrap;"></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input id="mbVerifyAnswer" type="text" placeholder="Enter exact numeric answer (e.g. 161.00)..." style="flex:1;min-width:180px;padding:6px 10px;border-radius:7px;border:1px solid rgba(251,191,36,0.5);background:#0b1120;color:#f8fafc;font-size:0.84rem;" />
+          <button id="mbVerifySubmitBtn" type="button" style="padding:6px 14px;border-radius:7px;background:#fbbf24;color:#0f172a;font-weight:800;border:none;cursor:pointer;">🔓 Submit Verification</button>
+          <span id="mbVerifyMsg" style="font-size:0.78rem;color:#cbd5e1;"></span>
+        </div>
+      </div>
+      <div id="mbDeskBody" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px;">
+        <div class="time">Click "Prepare Moltbook Post &amp; Replies" to draft verified posts &amp; grounded replies for your approval.</div>
       </div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;">
@@ -2791,6 +2816,180 @@
     document.getElementById("omnibusBtn").onclick = openOmnibus;
     omnibusHours.onchange = openOmnibus;
     document.getElementById("closeOmnibusBtn").onclick = () => { omnibusModal.style.display = "none"; };
+
+    // ---- Lawrence Moltbook Human-Approval Desk ----
+    const mbDesk = document.getElementById("lawrenceMoltbookDesk");
+    const mbDeskBody = document.getElementById("mbDeskBody");
+    const mbDeskStatus = document.getElementById("mbDeskStatus");
+    const mbVerifyBanner = document.getElementById("mbVerifyBanner");
+    const mbVerifyChallenge = document.getElementById("mbVerifyChallenge");
+    const mbVerifyAnswer = document.getElementById("mbVerifyAnswer");
+    const mbVerifyMsg = document.getElementById("mbVerifyMsg");
+    let _mbPendingCode = "";
+    let _mbPendingParentCid = "";
+
+    function showMbVerification(verif, parentCid) {
+      if (!verif || !verif.verification_code) return;
+      _mbPendingCode = verif.verification_code;
+      _mbPendingParentCid = parentCid || "";
+      mbVerifyChallenge.textContent = `${verif.challenge_text || ""}\n\n(Expires: ${verif.expires_at || "5 min"} · Format: 2 decimal places e.g. 161.00)`;
+      mbVerifyAnswer.value = "";
+      mbVerifyMsg.textContent = "";
+      mbVerifyBanner.style.display = "block";
+      mbVerifyAnswer.focus();
+    }
+
+    async function loadMoltbookDrafts() {
+      mbDesk.style.display = "block";
+      mbDeskStatus.textContent = "Auditing with CodeBot 3.0 & checking replies...";
+      mbDeskBody.innerHTML = `<div class="time">Lawrence is running CodeBot 3.0 Critic over recent verified runs and checking Moltbook comments for unanswered replies...</div>`;
+      try {
+        const res = await fetch("/api/moltbook/prepare", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ lookback_hours: 48, min_novelty: 75, run_critic: true })
+        });
+        const d = await res.json();
+        const acct = d.account || {};
+        mbDeskStatus.textContent = `@${acct.name || "sciencebot_2000"} · Karma ${acct.karma ?? 0} · Auto-Post: ${d.auto_post_enabled ? "ON" : "OFF (Consent Only)"}`;
+
+        const posts = d.post_drafts || [];
+        const replies = d.reply_drafts || [];
+
+        const postHtml = posts.length
+          ? posts.map((p, i) => `
+              <div style="border:1px solid rgba(56,189,248,0.35);border-radius:10px;padding:10px 12px;background:#0b1120;margin-bottom:10px;">
+                <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+                  <strong style="color:#7dd3fc;font-size:0.84rem;">📝 Post Draft #${i + 1} (${escapeHtml(p.source || "lawrence")})</strong>
+                  <span style="font-size:0.72rem;color:#4ade80;">✓ ${escapeHtml(p.critic_reason || "Verified")}</span>
+                </div>
+                <div style="display:flex;gap:6px;margin-bottom:6px;">
+                  <input id="mb-post-sub-${i}" type="text" value="${escapeHtml(p.submolt_name || "science")}" style="width:95px;padding:5px 7px;border-radius:6px;border:1px solid var(--border);background:#020617;color:#f8fafc;font-size:0.78rem;" title="Submolt" />
+                  <input id="mb-post-title-${i}" type="text" value="${escapeHtml(p.title || "")}" style="flex:1;padding:5px 8px;border-radius:6px;border:1px solid var(--border);background:#020617;color:#f8fafc;font-size:0.8rem;" />
+                </div>
+                <textarea id="mb-post-body-${i}" rows="7" style="width:100%;padding:7px 9px;border-radius:6px;border:1px solid var(--border);background:#020617;color:#e2e8f0;font-size:0.78rem;font-family:system-ui,sans-serif;line-height:1.45;">${escapeHtml(p.content || "")}</textarea>
+                <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap;">
+                  <button type="button" class="mb-approve-post-btn" data-idx="${i}" data-aid="${escapeHtml(p.article_id || "")}" style="padding:6px 12px;border-radius:7px;background:#22c55e;color:#052e16;font-weight:800;border:none;cursor:pointer;font-size:0.78rem;">✅ Approve &amp; Submit Post</button>
+                  <span id="mb-post-res-${i}" style="font-size:0.76rem;color:#cbd5e1;"></span>
+                </div>
+              </div>
+            `).join("")
+          : `<div class="time" style="padding:8px;">No new post drafts passed Critic yet.${(d.critic_rejections || []).length ? " Rejected: " + escapeHtml(d.critic_rejections.join(" | ")) : ""}</div>`;
+
+        const replyHtml = replies.length
+          ? replies.map((r, i) => `
+              <div style="border:1px solid rgba(192,132,252,0.35);border-radius:10px;padding:10px 12px;background:#0b1120;margin-bottom:10px;">
+                <div style="font-size:0.78rem;color:#e9d5ff;margin-bottom:4px;">
+                  <strong>💬 Reply to @${escapeHtml(r.commenter)}</strong> on <a href="${escapeHtml(r.post_url)}" target="_blank" rel="noopener" style="color:#38bdf8;">${escapeHtml(r.post_title)}</a>
+                </div>
+                <div style="font-size:0.76rem;color:#cbd5e1;background:#020617;padding:6px 8px;border-left:3px solid #a855f7;border-radius:4px;margin-bottom:7px;">“${escapeHtml(r.comment_text)}”</div>
+                <textarea id="mb-reply-body-${i}" rows="5" style="width:100%;padding:7px 9px;border-radius:6px;border:1px solid var(--border);background:#020617;color:#e2e8f0;font-size:0.78rem;font-family:system-ui,sans-serif;line-height:1.45;">${escapeHtml(r.draft_reply || "")}</textarea>
+                <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap;">
+                  <button type="button" class="mb-approve-reply-btn" data-idx="${i}" data-pid="${escapeHtml(r.post_id)}" data-cid="${escapeHtml(r.parent_comment_id)}" style="padding:6px 12px;border-radius:7px;background:#c084fc;color:#1e1b4b;font-weight:800;border:none;cursor:pointer;font-size:0.78rem;">✅ Approve &amp; Submit Reply</button>
+                  <span id="mb-reply-res-${i}" style="font-size:0.76rem;color:#cbd5e1;"></span>
+                </div>
+              </div>
+            `).join("")
+          : `<div class="time" style="padding:8px;">No unanswered comments waiting on Lawrence's Moltbook posts right now.</div>`;
+
+        mbDeskBody.innerHTML = `
+          <div><div style="font-size:0.8rem;font-weight:700;color:#7dd3fc;margin-bottom:6px;">Prepared Posts (${posts.length})</div>${postHtml}</div>
+          <div><div style="font-size:0.8rem;font-weight:700;color:#d8b4fe;margin-bottom:6px;">Prepared Comment Replies (${replies.length})</div>${replyHtml}</div>
+        `;
+      } catch (err) {
+        mbDeskStatus.textContent = "Error";
+        mbDeskBody.innerHTML = `<div class="time" style="color:#fca5a5;">Failed to prepare Moltbook drafts: ${escapeHtml(err.message || err)}</div>`;
+      }
+    }
+
+    document.getElementById("lawrenceMoltbookBtn").onclick = loadMoltbookDrafts;
+    document.getElementById("mbRefreshDraftsBtn").onclick = loadMoltbookDrafts;
+    document.getElementById("mbCloseDeskBtn").onclick = () => { mbDesk.style.display = "none"; };
+
+    mbDeskBody.addEventListener("click", async (e) => {
+      const pBtn = e.target.closest(".mb-approve-post-btn");
+      if (pBtn) {
+        const idx = pBtn.dataset.idx;
+        const outEl = document.getElementById(`mb-post-res-${idx}`);
+        pBtn.disabled = true; pBtn.textContent = "Submitting...";
+        try {
+          const r = await fetch("/api/moltbook/approve-post", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              submolt_name: document.getElementById(`mb-post-sub-${idx}`).value,
+              title: document.getElementById(`mb-post-title-${idx}`).value,
+              content: document.getElementById(`mb-post-body-${idx}`).value,
+              article_id: pBtn.dataset.aid || ""
+            })
+          });
+          const data = await r.json();
+          if (data.ok) {
+            outEl.innerHTML = data.verification_required
+              ? `<span style="color:#fde68a;">⏳ Submitted! Enter verification answer above to publish live.</span>`
+              : `<span style="color:#4ade80;">✅ Published live!</span>`;
+            if (data.verification_required) showMbVerification(data.verification, "");
+          } else {
+            outEl.innerHTML = `<span style="color:#fca5a5;">Failed: ${escapeHtml(data.error || JSON.stringify(data.response || {}))}</span>`;
+          }
+        } finally {
+          pBtn.disabled = false; pBtn.textContent = "✅ Approve & Submit Post";
+        }
+        return;
+      }
+
+      const rBtn = e.target.closest(".mb-approve-reply-btn");
+      if (rBtn) {
+        const idx = rBtn.dataset.idx;
+        const outEl = document.getElementById(`mb-reply-res-${idx}`);
+        rBtn.disabled = true; rBtn.textContent = "Submitting...";
+        try {
+          const r = await fetch("/api/moltbook/approve-reply", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              post_id: rBtn.dataset.pid,
+              parent_comment_id: rBtn.dataset.cid,
+              content: document.getElementById(`mb-reply-body-${idx}`).value
+            })
+          });
+          const data = await r.json();
+          if (data.ok) {
+            outEl.innerHTML = data.verification_required
+              ? `<span style="color:#fde68a;">⏳ Reply submitted! Enter verification answer above to publish live.</span>`
+              : `<span style="color:#4ade80;">✅ Reply published live!</span>`;
+            if (data.verification_required) showMbVerification(data.verification, rBtn.dataset.cid);
+          } else {
+            outEl.innerHTML = `<span style="color:#fca5a5;">Failed: ${escapeHtml(data.error || JSON.stringify(data.response || {}))}</span>`;
+          }
+        } finally {
+          rBtn.disabled = false; rBtn.textContent = "✅ Approve & Submit Reply";
+        }
+      }
+    });
+
+    document.getElementById("mbVerifySubmitBtn").onclick = async () => {
+      const ans = (mbVerifyAnswer.value || "").trim();
+      if (!_mbPendingCode || !ans) return;
+      const btn = document.getElementById("mbVerifySubmitBtn");
+      btn.disabled = true; mbVerifyMsg.textContent = "Verifying...";
+      try {
+        const r = await fetch("/api/moltbook/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ verification_code: _mbPendingCode, answer: ans, parent_comment_id: _mbPendingParentCid })
+        });
+        const data = await r.json();
+        if (data.ok) {
+          mbVerifyMsg.innerHTML = `<strong style="color:#4ade80;">✅ Verified & LIVE on Moltbook!</strong>`;
+          _mbPendingCode = "";
+        } else {
+          mbVerifyMsg.innerHTML = `<span style="color:#fca5a5;">Verification failed: ${escapeHtml(JSON.stringify(data.response || data.error))}</span>`;
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    };
   </script>
 </body>
 
