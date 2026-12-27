@@ -3517,21 +3517,27 @@ async def evaluate_classroom_scratch(request: Request):
     if lesson_id:
         try:
             from lawrence_dossier import build_encyclopedic_lesson_dossier
-            tb = _get_textbook()
-            les = tb.get_lesson(lesson_id, include_solutions=True)
+            cr = _get_classroom()
+            les = cr._get_lesson_any(lesson_id)
+            tb_sol = cr.textbook.get_lesson(lesson_id, include_solutions=True) if hasattr(cr, "textbook") else None
+            if les is None:
+                les = tb_sol
             if les:
                 problem_equations = les.get("equations") or []
                 dos = build_encyclopedic_lesson_dossier(les, level_id=level_id)
                 pr = next((p for p in (dos.get("practice_problems") or []) if str(p.get("id")) == problem_id), None) if problem_id else None
                 raw_pr = next((p for p in (les.get("problems") or []) if str(p.get("id")) == problem_id), None) if problem_id else None
-                src = pr or raw_pr
+                sol_pr = next((p for p in ((tb_sol or {}).get("problems") or []) if str(p.get("id")) == problem_id), None) if problem_id else None
+                src = pr or raw_pr or sol_pr
                 if src:
                     ans_v = src.get("answer_value")
                     if ans_v is None and raw_pr:
                         ans_v = raw_pr.get("answer_value")
+                    if ans_v is None and sol_pr:
+                        ans_v = sol_pr.get("answer_value")
                     if ans_v is not None:
                         target_val = float(ans_v)
-                    target_units = str(src.get("expected_units") or (raw_pr.get("expected_units") if raw_pr else "") or "")
+                    target_units = str(src.get("expected_units") or (raw_pr.get("expected_units") if raw_pr else "") or (sol_pr.get("expected_units") if sol_pr else "") or "")
                     tol_rel = float(src.get("tolerance_rel") or (raw_pr.get("tolerance_rel") if raw_pr else 0.03) or 0.03)
                     problem_hint = str(src.get("hint") or "")
                     problem_prompt = str(src.get("prompt") or "")
