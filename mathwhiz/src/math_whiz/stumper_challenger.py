@@ -30,6 +30,7 @@ from typing import Any, Sequence
 import urllib.request
 
 from math_whiz.memory import ExperienceStore
+from math_whiz.rival_profile import get_rival_profile
 from math_whiz.sandbox import (
     create_initial_state,
     equations_from_strs,
@@ -355,6 +356,8 @@ def forge_adaptive_llm_stumpers(
             stats["last_mentor_advice"] = str(mentor_info["advice"])[:280]
 
     def _ask_little_challenger(advice_txt: str = "", attempt_idx: int = 0) -> list[dict[str, Any]]:
+        rp = get_rival_profile(store)
+        rival_spec = str(rp.get("stumper_specialty") or "nested radicals, rational denominator holes, log/exp domain traps")
         sys_prompt = (
             "You are the MathWhiz Adversarial Challenger (a nimble 1.5B sparring bot). "
             "Your mission is to invent hard-but-solvable (or clever domain-trap) equations that make MathWhiz's "
@@ -365,11 +368,11 @@ def forge_adaptive_llm_stumpers(
         mentor_block = f"\nMENTOR ADVICE ({mentor_info['role']}): {advice_txt}\n" if (advice_txt and mentor_info) else ""
         user_prompt = (
             f"Target difficulty tier: T{tier} | Needed stumpers: {max(3, count + 2)} | Variant seed: {rng.randint(100, 9999)}\n"
+            f"This PC's Rival Fighting Style: {rp.get('label', 'Balanced')} — emphasize {rival_spec}\n"
             f"MathWhiz current weak families: {', '.join(weakness['focus_families'])}\n"
             f"Examples MathWhiz struggled with: {weakness['weak_examples'][:3]}\n"
             f"{mentor_block}"
-            "Invent 4 ORIGINAL hard equations using `x` (or 2-equation systems in `x` and `y`) mixing nested radicals, "
-            "rational denominator holes, log/exp domain traps, or hidden substitutions. Use fresh integer coefficients.\n"
+            f"Invent 4 ORIGINAL hard equations using `x` (or 2-equation systems in `x` and `y`) emphasizing {rival_spec}. Use fresh integer coefficients.\n"
             'Example format: {"stumpers": [{"title": "Double Radical Trap", "category": "radical_trap", "equations": ["sqrt(2*x + 5) - sqrt(x - 1) = 2"]}, '
             '{"title": "Rational Extraneous Hole", "category": "rational_hole", "equations": ["(x**2 - 16)/(x - 4) + 1/(x - 4) = 9"]}]}'
         )

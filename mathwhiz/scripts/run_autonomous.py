@@ -244,9 +244,9 @@ def _collect_recovery_peers(db_path: Path) -> tuple[list[str], str]:
     return peers, tok
 
 
-def _recover_makeup_before_boot(log_path: Path) -> int:
+def _recover_makeup_before_boot(log_path: Path, db_path: Path | None = None) -> int:
     """Self-heal missing/partial synced modules from a healthy peer after an unexpected boot crash."""
-    peers, tok = _collect_recovery_peers(ROOT_DIR / "data" / "math_whiz.db")
+    peers, tok = _collect_recovery_peers(db_path if db_path is not None else (ROOT_DIR / "data" / "math_whiz.db"))
     if not peers:
         return 0
     hdrs = {"Authorization": f"Bearer {tok}"} if tok else {}
@@ -303,10 +303,13 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--restart-delay", type=int, default=5)
+    parser.add_argument("--db", default="")
+    parser.add_argument("--checkpoints", default="")
     args = parser.parse_args()
 
     os.chdir(ROOT_DIR)
-    log_path = ROOT_DIR / "data" / "server.log"
+    resolved_db = Path(args.db) if str(args.db or "").strip() else (ROOT_DIR / "data" / "math_whiz.db")
+    log_path = resolved_db.parent / "server.log"
 
     mutex_handle = None
     if os.name == "nt":
@@ -343,11 +346,12 @@ def main() -> int:
                 return 0
 
             _log(log_path, f"Launching Math Whiz Web Arena (workers={args.workers})...")
-            cmd = [
-                py_exe,
-                "-u",
-                "-m",
-                "math_whiz.cli",
+            cmd = [py_exe, "-u", "-m", "math_whiz.cli"]
+            if str(args.db or "").strip():
+                cmd.extend(["--db", str(args.db)])
+            if str(args.checkpoints or "").strip():
+                cmd.extend(["--checkpoints", str(args.checkpoints)])
+            cmd.extend([
                 "web",
                 "--host",
                 args.host,
@@ -355,7 +359,7 @@ def main() -> int:
                 str(args.port),
                 "--workers",
                 str(args.workers),
-            ]
+            ])
             job_handle = None
             with log_path.open("a", encoding="utf-8", errors="replace") as lf:
                 proc = subprocess.Popen(
@@ -400,7 +404,7 @@ def main() -> int:
                 time.sleep(1)
             else:
                 _log(log_path, f"Server exited with code {rc}; checking peers for recovery before restarting in {args.restart_delay}s...")
-                _recover_makeup_before_boot(log_path)
+                _recover_makeup_before_boot(log_path, resolved_db)
                 time.sleep(max(1, args.restart_delay))
     finally:
         if mutex_handle and os.name == "nt":

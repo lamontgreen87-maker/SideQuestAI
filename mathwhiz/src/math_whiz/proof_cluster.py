@@ -44,6 +44,7 @@ from math_whiz.lean_prover import (
     prove_lean_theorem,
 )
 from math_whiz.memory import ExperienceStore
+from math_whiz.rival_profile import get_rival_profile
 
 
 def is_cluster_proof_mode_enabled(store: ExperienceStore | None = None) -> bool:
@@ -470,6 +471,7 @@ def decompose_theorem_into_subgoals(
     item: dict[str, Any],
     *,
     llm_fn: Callable[[str, str, str], dict[str, Any] | None] | None = None,
+    rival_profile: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Ask CodeBot 3.0 (or ScienceBot Mk8 for physics) to split a theorem into 2 helper lemmas + 2 distinct strategies."""
     lean_target = str(item.get("lean_target") or "").strip()
@@ -482,11 +484,15 @@ def decompose_theorem_into_subgoals(
         else os.environ.get("MATH_WHIZ_PROVER_MODEL", "codebot-3.0-8b")
     ).strip()
 
+    rp = rival_profile or {}
+    bias_line = str(rp.get("decomposer_bias") or "").strip()
     sys_prompt = (
         "You are a Lean 4 / Mathlib Proof Architect coordinating a 4-worker proving cluster. "
         "Given a Lean 4 theorem header, decompose it into 2 genuinely useful, self-contained helper Lean 4 `lemma` headers "
-        "(using the SAME variable types & hypotheses needed) plus 2 distinct proof strategies (Strategy A: direct/algebraic; "
-        "Strategy B: case-split/contradiction/calc/bound). Return strict JSON ONLY."
+        "(using the SAME variable types & hypotheses needed) plus 2 distinct proof strategies (Strategy A: primary approach; "
+        "Strategy B: contrasting backup approach). "
+        + (f"{bias_line} " if bias_line else "")
+        + "Return strict JSON ONLY."
     )
     user_prompt = (
         f"Title: {item.get('title', thm_name)}\n"
@@ -519,9 +525,9 @@ def decompose_theorem_into_subgoals(
     strat_a = [str(x).strip() for x in (parsed.get("strategy_a_hints") or []) if str(x).strip()][:3]
     strat_b = [str(x).strip() for x in (parsed.get("strategy_b_hints") or []) if str(x).strip()][:3]
     if not strat_a:
-        strat_a = ["Direct algebraic / inequality search (ring_nf, nlinarith, positivity, field_simp, omega)"]
+        strat_a = [str(rp.get("strategy_a") or "Direct algebraic / inequality search (ring_nf, nlinarith, positivity, field_simp, omega)")]
     if not strat_b:
-        strat_b = ["Alternative strategy: split cases (by_cases / rcases), rewrite via calc chain, or by_contra + nlinarith"]
+        strat_b = [str(rp.get("strategy_b") or "Alternative strategy: split cases (by_cases / rcases), rewrite via calc chain, or by_contra + nlinarith")]
 
     return {
         "decomposer_model": model,
@@ -885,8 +891,13 @@ def run_cooperative_4worker_proof(
         elif b_stmt:
             base_bridge_hints.append(f"Helper [{br.get('title', 'bridge')}]: {b_stmt} (via {b_tac})")
 
-    # Plan Round-1 decomposition + Stage-1 Pre-Flight Critic audit on decomposed subgoals!
-    plan = (decompose_fn or decompose_theorem_into_subgoals)(item)
+    # Plan Round-1 decomposition (biased by this PC's Rival Fighting Style) + Stage-1 Pre-Flight Critic!
+    rival_prof = get_rival_profile(main_store)
+    plan = (
+        decompose_fn(item)
+        if decompose_fn is not None
+        else decompose_theorem_into_subgoals(item, rival_profile=rival_prof)
+    )
     for sub_key in ("subgoal_a", "subgoal_b"):
         sub_obj = plan.get(sub_key) or {}
         sub_t = sub_obj.get("lean_target")

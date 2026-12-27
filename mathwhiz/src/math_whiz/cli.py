@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -429,7 +430,35 @@ def cmd_web(args: argparse.Namespace) -> int:
     if getattr(app.state.engine, "reload_requested", False):
         sys.stdout.flush()
         sys.stderr.flush()
-        os._exit(42)
+        if os.environ.get("MATH_WHIZ_WATCHDOG_ACTIVE") == "1":
+            os._exit(42)
+        # Standalone launch (e.g. direct Start_Bots.ps1 without watchdog): spawn detached delayed relaunch.
+        argv_tail = list(getattr(sys, "orig_argv", [])[1:] or ["-m", "math_whiz.cli", "web", "--host", args.host, "--port", str(args.port), "--workers", str(args.workers)])
+        if argv_tail and argv_tail[0] == "-u":
+            pass
+        relaunch_code = (
+            "import subprocess, sys, time; "
+            "time.sleep(1.5); "
+            "subprocess.Popen([sys.executable, *sys.argv[1:]], creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)|getattr(subprocess,'DETACHED_PROCESS',0)|getattr(subprocess,'CREATE_NEW_PROCESS_GROUP',0))"
+        )
+        try:
+            cflags = (
+                getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                | getattr(subprocess, "DETACHED_PROCESS", 0)
+                | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            ) if os.name == "nt" else 0
+            subprocess.Popen(
+                [sys.executable, "-c", relaunch_code, *argv_tail],
+                cwd=os.getcwd(),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=cflags,
+                close_fds=(os.name != "nt"),
+            )
+        except Exception:
+            pass
+        os._exit(0)
     return 0
 
 

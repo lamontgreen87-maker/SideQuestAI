@@ -62,6 +62,7 @@ from math_whiz.proof_cluster import (
     is_cluster_proof_mode_enabled,
     run_cooperative_4worker_proof,
 )
+from math_whiz.rival_profile import order_stage8_for_rival
 from math_whiz.rung3 import run_rung3_session
 from math_whiz.sandbox import create_initial_state, equations_from_strs, shutdown_sandbox_worker
 from math_whiz.state import Verdict
@@ -129,6 +130,7 @@ class EngineCoordinator:
         self._last_seen_snapshot_sig: str = ""
         self._reload_callback: Any = None
         self.reload_requested: bool = False
+        self._deferred_reload_pending: bool = False
         self.config = EngineConfig(
             auto_pilot=auto_pilot,
             parallel_workers=max(1, min(MAX_PARALLEL_WORKERS, parallel_workers)),
@@ -380,25 +382,39 @@ class EngineCoordinator:
             self._reload_callback = cb
 
     def request_reload_if_enabled(self, store: ExperienceStore | None = None, *, reason: str = "makeup_sync") -> bool:
-        """Trigger graceful Uvicorn exit (code 42) under `run_autonomous.py` when code makeup changed."""
+        """Trigger graceful server reload (`exit 42` under watchdog or detached respawn standalone)."""
         if "PYTEST_CURRENT_TEST" in os.environ:
-            return False
-        if os.environ.get("MATH_WHIZ_WATCHDOG_ACTIVE") != "1":
             return False
         st = store if store is not None else ExperienceStore(self.db_path)
         if not bool(get_peer_config(st).get("auto_reload_makeup", True)):
             return False
         with self._lock:
-            if self._exclusive_running or self._reload_callback is None:
+            if self._reload_callback is None:
                 return False
+            if self.reload_requested:
+                return True
+            if self._exclusive_running:
+                if not self._deferred_reload_pending:
+                    self._deferred_reload_pending = True
+                    self._log_event(
+                        "autopilot",
+                        f"Deferring MathBot reload until exclusive training job finishes ({reason})...",
+                    )
+                return False
+            self._deferred_reload_pending = False
             self.reload_requested = True
             cb = self._reload_callback
         self._log_event("autopilot", f"Reloading MathBot server to reflect updated code/piping ({reason})...")
-        try:
-            cb()
-            return True
-        except Exception:
-            return False
+        # Delay slightly (0.35s) so HTTP `/api/peer/makeup/commit` 200 OK flushes cleanly first.
+        def _fire() -> None:
+            try:
+                cb()
+            except Exception:
+                pass
+        t = threading.Timer(0.35, _fire)
+        t.daemon = True
+        t.start()
+        return True
 
     def stop(self, timeout: float = 5.0) -> None:
         """Signal the coordinator to stop and wait briefly for active workers."""
@@ -1629,15 +1645,8 @@ class EngineCoordinator:
             avail = [c for c in cands if int(c["id"]) not in in_flight]
             if not avail:
                 return {"started": False, "error": "No available QUEUED Stage 8 theorem right now"}
-            # Prefer hardest open/multi-attempt theorem
-            avail.sort(
-                key=lambda r: (
-                    1 if r.get("is_external_open") else 0,
-                    int(r.get("difficulty") or 1),
-                    int(r.get("attempts") or 0),
-                ),
-                reverse=True,
-            )
+            # Prefer this PC's Rival Specialty tracks + node-unique slice so both PCs conquer different theorems!
+            avail = order_stage8_for_rival(store, avail)
             item = avail[0]
 
         qid = int(item["id"])
@@ -2203,6 +2212,9 @@ class EngineCoordinator:
                     and len(self._active_futures) < self.config.parallel_workers
                 ):
                     sleep_due = bool(cadence["sleep_due"])
+                    if self._deferred_reload_pending and not self._exclusive_running:
+                        if self.request_reload_if_enabled(store, reason="deferred makeup reload"):
+                            return
                     if sleep_due:
                         if not self._active_futures:
                             # Auto-Sleep fine-tuning when enough new lessons accumulate
@@ -2463,15 +2475,8 @@ class EngineCoordinator:
                             c for c in stage8_candidates if int(c["id"]) not in self._in_flight_stage8_ids
                         ]
                         if avail_cluster:
-                            # Prioritize hard / open / retried theorems for the 4-worker cluster
-                            avail_cluster.sort(
-                                key=lambda r: (
-                                    1 if r.get("is_external_open") else 0,
-                                    1 if int(r.get("difficulty") or 1) >= 2 else 0,
-                                    int(r.get("attempts") or 0),
-                                ),
-                                reverse=True,
-                            )
+                            # Prioritize this PC's Rival Specialty tracks + node-unique hash so both PCs diverge!
+                            avail_cluster = order_stage8_for_rival(store, avail_cluster)
                             picked_c = avail_cluster[0]
                             cid = int(picked_c["id"])
                             self._in_flight_stage8_ids.add(cid)

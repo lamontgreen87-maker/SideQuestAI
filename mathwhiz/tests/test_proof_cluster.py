@@ -536,5 +536,33 @@ def test_fleet_worker_control_and_universal_cluster_key(tmp_path: Path) -> None:
     assert loc["auto_pilot"] is False
     assert loc["cluster_enabled"] is False
 
+    # Rival Fighting Style + Independent Brain divergence test
+    r_riv = client.post(
+        "/api/fleet/workers/control",
+        headers={"X-Math-Whiz-Token": "universal_master_key_999"},
+        json={
+            "target_url": "local",
+            "rival_style": "analytic_architect",
+            "independent_brain": True,
+        },
+    )
+    assert r_riv.status_code == 200
+    rp_now = client.get("/api/rival/profile").json()
+    assert rp_now["style"] == "analytic_architect"
+    assert rp_now["independent_brain"] is True
+
+    # Verify order_stage8_for_rival prioritizes analytic_calculus over putnam_algebra for analytic_architect!
+    from math_whiz.rival_profile import order_stage8_for_rival
+
+    ordered = order_stage8_for_rival(
+        ExperienceStore(db_path),
+        [
+            {"id": 1, "track": "putnam_algebra", "difficulty": 3, "is_external_open": True, "attempts": 0},
+            {"id": 2, "track": "analytic_calculus", "difficulty": 3, "is_external_open": True, "attempts": 0},
+        ],
+    )
+    assert ordered[0]["id"] == 2
+
+
 
 

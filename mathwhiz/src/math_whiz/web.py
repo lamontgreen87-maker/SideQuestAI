@@ -69,6 +69,7 @@ from math_whiz.proof_cluster import (
     is_cluster_proof_mode_enabled,
     set_cluster_proof_mode,
 )
+from math_whiz.rival_profile import get_rival_profile, set_rival_profile
 from math_whiz.stage7_frontier import (
     run_frontier_session,
     run_stage7_qualifying_exam,
@@ -1041,6 +1042,7 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <input id="universalKeyInput" type="password" placeholder="Universal Key for ALL PCs (min 8 chars)" style="padding:5px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:0.78rem;min-width:210px;" />
           <button class="small emerald" type="button" onclick="syncUniversalKeyUI(this)">🔑 Sync Key to All PCs</button>
+          <button class="small purple" type="button" onclick="enableRivalDivergenceUI(this)" title="Same codebase, but distinct fighting styles + independent PyTorch brains so both PCs genuinely challenge each other in PvP">⚔️ Rival Duel Mode</button>
           <button class="small" type="button" onclick="loadFleetWorkers(true)">Refresh PCs</button>
         </div>
       </div>
@@ -4737,9 +4739,12 @@ async function loadFleetWorkers(force = false) {
         n.activity && (n.activity.active_workers || []).map(w => w.label),
         n.activity && (n.activity.recent_events || []).slice(0, 2).map(ev => ev.ts),
         n.activity && n.activity.cluster_workers,
+        n.rival_profile && n.rival_profile.style,
+        n.rival_profile && n.rival_profile.independent_brain,
       ]));
       if (!force && sig === LAST_FLEET_SIG) return;
       LAST_FLEET_SIG = sig;
+      window._LAST_FLEET_NODES = nodes;
 
       const grid = document.getElementById('fleetNodesGrid');
       if (!grid) return;
@@ -4823,20 +4828,34 @@ async function loadFleetWorkers(force = false) {
           bodyHtml = statsGridHtml + focusTxt + clusterLiveHtml + workersListHtml + recHtml;
         }
 
+        const rp = n.rival_profile || {};
+        const rpStyle = String(rp.style || 'balanced');
+        const rpIndep = Boolean(rp.independent_brain);
+        const rpTag = n.online
+          ? `<span class="badge ${rpIndep ? 'b-verified' : 'b-partial'}" style="font-size:0.65rem;" title="${esc(rp.short || '')}">${esc(rp.icon || '⚔️')} ${esc(rp.label || rpStyle)} • ${rpIndep ? 'Own Brain' : 'Shared Brain'}</span>`
+          : '';
+        const styleOpts = [
+          ['algebra_tactician', '⚔️ Algebraic Tactician'],
+          ['analytic_architect', '🧭 Analytic Architect'],
+          ['frontier_explorer', '🔭 Frontier Explorer'],
+          ['balanced', '⚖️ Balanced Generalist'],
+        ].map(([k, lbl]) => `<option value="${k}" ${rpStyle === k ? 'selected' : ''}>${lbl}</option>`).join('');
         return `<div style="padding:10px 11px;border-radius:10px;border:1px solid ${n.online ? 'rgba(52,211,153,0.34)' : 'rgba(248,113,113,0.28)'};background:rgba(9,14,29,0.62);">` +
           `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">` +
             `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">` +
               `<strong style="font-size:0.89rem;">${esc(n.hostname || n.url)}</strong>` +
               `<span class="step-meta" style="font-size:0.70rem;">${esc(n.display_url || n.url)}</span>` +
-              stageTag +
+              stageTag + rpTag +
             `</div>` +
             onlineBadge +
           `</div>` +
           bodyHtml +
-          `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px;">` +
+          `<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:7px;">` +
             `<button class="${apCls}" type="button" ${n.online ? '' : 'disabled'} onclick="fleetControlUI('${safeUrl}', {auto_pilot: ${!n.auto_pilot}}, this)">Auto-Pilot: ${n.auto_pilot ? 'ON' : 'OFF'}</button>` +
             `<button class="${clCls}" type="button" ${n.online ? '' : 'disabled'} onclick="fleetControlUI('${safeUrl}', {cluster_enabled: ${!n.cluster_enabled}}, this)">4W Cluster: ${n.cluster_enabled ? 'ON' : 'OFF'}</button>` +
             `<button class="small amber" type="button" ${n.online ? '' : 'disabled'} onclick="fleetControlUI('${safeUrl}', {run_cluster_now: true}, this)">⚡ Attack 4W</button>` +
+            `<button class="${rpIndep ? 'small purple' : 'small'}" type="button" ${n.online ? '' : 'disabled'} onclick="fleetControlUI('${safeUrl}', {independent_brain: ${!rpIndep}}, this)" title="When Separate Brain is ON, this PC keeps its own PyTorch weights while still sharing code, theorems & discoveries">${rpIndep ? '🧠 Separate Brain' : '🧬 Shared Brain'}</button>` +
+            `<select ${n.online ? '' : 'disabled'} onchange="fleetControlUI('${safeUrl}', {rival_style: this.value}, null)" style="padding:4px 6px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:0.72rem;">${styleOpts}</select>` +
           `</div>` +
           `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:0.75rem;">` +
             `<label style="display:flex;flex-direction:column;gap:2px;">` +
@@ -4865,6 +4884,25 @@ async function fleetControlUI(targetUrl, patch, btn) {
     LAST_FLEET_SIG = '';
     await Promise.allSettled([loadFleetWorkers(true), loadStatus(), loadClusterProverStatus()]);
   } catch (e) { showToast('Fleet control error: ' + e.message); }
+}
+
+async function enableRivalDivergenceUI(btn) {
+  try {
+    const nodes = (window._LAST_FLEET_NODES || []).filter(n => n.online);
+    const styles = ['algebra_tactician', 'analytic_architect', 'frontier_explorer', 'balanced'];
+    let updated = 0;
+    for (let i = 0; i < nodes.length; i++) {
+      await apiPost('/api/fleet/workers/control', {
+        target_url: nodes[i].url,
+        rival_style: styles[i % styles.length],
+        independent_brain: true,
+      }, i === 0 ? btn : null);
+      updated++;
+    }
+    showToast(`Rival Duel Mode ON for ${updated} PC(s): same codebase, distinct fighting styles + independent brains!`);
+    LAST_FLEET_SIG = '';
+    await loadFleetWorkers(true);
+  } catch (e) { showToast('Rival Duel Mode error: ' + e.message); }
 }
 
 async function syncUniversalKeyUI(btn) {
@@ -6517,6 +6555,7 @@ def create_app(
         status_obj: dict[str, Any],
         eng_st: dict[str, Any],
         cl_st: dict[str, Any],
+        rival_prof: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         now_t = time.time()
         cf = eng_st.get("curriculum_focus") if isinstance(eng_st.get("curriculum_focus"), dict) else {}
@@ -6584,7 +6623,26 @@ def create_app(
                 "cluster_lifeline": bool(cl_st.get("lifeline_used", False)),
                 "cluster_workers": dict(cl_st.get("workers") or {}),
             },
+            "rival_profile": dict(rival_prof or {}),
         }
+
+    @app.get("/api/rival/profile")
+    def api_rival_profile_get() -> dict[str, Any]:
+        return get_rival_profile(get_store())
+
+    @app.post("/api/rival/profile", dependencies=[Depends(require_auth)])
+    def api_rival_profile_set(payload: dict[str, Any]) -> dict[str, Any]:
+        store = get_store()
+        try:
+            prof = set_rival_profile(
+                store,
+                style=payload.get("style"),
+                independent_brain=payload.get("independent_brain"),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        engine._wake_event.set()
+        return {"ok": True, **prof}
 
     @app.get("/api/fleet/workers")
     def api_fleet_workers() -> dict[str, Any]:
@@ -6592,6 +6650,7 @@ def create_app(
         ident = get_node_identity(store)
         eng_st = engine.get_status()
         cl_st = get_proof_cluster_status(store)
+        local_rival = get_rival_profile(store)
         local_stats = _cached_stats(store)
         local_stats["llm_stack"] = _resolve_llm_stack_status()
         if not (eng_st.get("curriculum_focus") or {}).get("stage8_queue"):
@@ -6609,6 +6668,7 @@ def create_app(
             status_obj=local_stats,
             eng_st=eng_st,
             cl_st=cl_st,
+            rival_prof=local_rival,
         )
 
         peer_urls = _collect_peer_urls(store)
@@ -6630,6 +6690,10 @@ def create_app(
                     p_peer = _fleet_http_json(f"{purl}/api/peer/status", tokens=toks, timeout_s=3.0)
                 except Exception:
                     p_peer = {}
+                try:
+                    p_rival = _fleet_http_json(f"{purl}/api/rival/profile", tokens=toks, timeout_s=2.5)
+                except Exception:
+                    p_rival = {"style": "analytic_architect", "label": "Analytic Architect", "icon": "🧭", "independent_brain": not bool((p_peer.get("config") or {}).get("sync_brain", True))}
                 return _build_fleet_node_payload(
                     node_id=str(p_peer.get("node_id") or purl),
                     hostname=str(p_peer.get("hostname") or purl),
@@ -6639,6 +6703,7 @@ def create_app(
                     status_obj=p_status,
                     eng_st=p_eng,
                     cl_st=p_cl,
+                    rival_prof=p_rival,
                 )
             except Exception as exc:
                 return {
@@ -6685,6 +6750,13 @@ def create_app(
             if "cluster_enabled" in payload and payload["cluster_enabled"] is not None:
                 res["cluster_enabled"] = set_cluster_proof_mode(store, bool(payload["cluster_enabled"]))
                 engine._wake_event.set()
+            if "rival_style" in payload or "independent_brain" in payload:
+                res["rival_profile"] = set_rival_profile(
+                    store,
+                    style=payload.get("rival_style"),
+                    independent_brain=payload.get("independent_brain"),
+                )
+                engine._wake_event.set()
             if payload.get("run_cluster_now"):
                 res["cluster_run"] = engine.trigger_cluster_proof()
             return res
@@ -6711,6 +6783,32 @@ def create_app(
                         tokens=toks,
                         timeout_s=6.0,
                     )
+                if "rival_style" in payload or "independent_brain" in payload:
+                    rp_body: dict[str, Any] = {}
+                    if payload.get("rival_style") is not None:
+                        rp_body["style"] = payload.get("rival_style")
+                    if payload.get("independent_brain") is not None:
+                        rp_body["independent_brain"] = bool(payload.get("independent_brain"))
+                    try:
+                        out_r["rival_profile"] = _fleet_http_json(
+                            f"{purl}/api/rival/profile",
+                            method="POST",
+                            payload=rp_body,
+                            tokens=toks,
+                            timeout_s=6.0,
+                        )
+                    except urllib.error.HTTPError as he:
+                        # Fallback if remote PC hasn't pulled rival_profile yet: still update sync_brain!
+                        if he.code == 404 and "independent_brain" in rp_body:
+                            out_r["peer_config"] = _fleet_http_json(
+                                f"{purl}/api/peer/config",
+                                method="POST",
+                                payload={"sync_brain": not bool(rp_body["independent_brain"])},
+                                tokens=toks,
+                                timeout_s=6.0,
+                            )
+                        else:
+                            raise
                 if payload.get("run_cluster_now"):
                     out_r["cluster_run"] = _fleet_http_json(
                         f"{purl}/api/cluster-prover/run", method="POST", payload={}, tokens=toks, timeout_s=6.0
@@ -6777,7 +6875,7 @@ def create_app(
         target = body.peer_url.strip()
         if target:
             try:
-                return sync_with_peer(
+                res = sync_with_peer(
                     store,
                     checkpoints_dir,
                     target,
@@ -6787,8 +6885,11 @@ def create_app(
                 )
             except Exception as exc:
                 raise HTTPException(status_code=502, detail=str(exc)) from exc
+            if bool((res.get("makeup") or {}).get("restart_needed")):
+                engine.request_reload_if_enabled(store, reason="peer sync updated MathBot makeup")
+            return res
         discovered = engine._peer_discovery.list_recent() if engine._peer_discovery is not None else None
-        return sync_all_configured_peers(
+        res_all = sync_all_configured_peers(
             store,
             checkpoints_dir,
             discovered_peers=discovered,
@@ -6796,5 +6897,8 @@ def create_app(
             self_port=http_port,
             project_root=resolved_project_root,
         )
+        if bool(res_all.get("restart_needed")):
+            engine.request_reload_if_enabled(store, reason="peer sync updated MathBot makeup")
+        return res_all
 
     return app
