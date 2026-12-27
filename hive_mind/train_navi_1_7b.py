@@ -118,7 +118,14 @@ def train_navi(*, qlora_16gb: bool = True) -> None:
     import train_qwen3_4b_ddp as base_ddp
 
     use_16gb = is_qlora_16gb(qlora_16gb)
-    hp = resolve_training_profile(qlora_16gb=use_16gb, default_max_seq_len=2048)
+    hp = resolve_training_profile(
+        qlora_16gb=use_16gb,
+        default_max_seq_len=2048,
+        default_grpo_batch=4,
+        default_grpo_accum=2,
+        default_grpo_prompt_len=896,
+        default_grpo_completion=512,
+    )
 
     class _DpoMarginGuard(TrainerCallback):
         def __init__(self, max_m: float = 4.0) -> None:
@@ -153,8 +160,8 @@ def train_navi(*, qlora_16gb: bool = True) -> None:
     sft_params = inspect.signature(SFTConfig.__init__).parameters
     sft_kw: Dict[str, Any] = dict(
         output_dir=str(sft_out),
-        per_device_train_batch_size=2,
-        gradient_accumulation_steps=4,
+        per_device_train_batch_size=1,
+        gradient_accumulation_steps=8,
         num_train_epochs=float(os.getenv("SFT_EPOCHS", "2")),
         learning_rate=float(os.getenv("SFT_LR", "3e-5")),
         lr_scheduler_type="cosine",
