@@ -48,11 +48,11 @@ _ZERO_NULL_RE = re.compile(
     re.I,
 )
 _CONTROL_CLAIM_RE = re.compile(
-    r"(?:controlling\s+for|partialing\s+out|after\s+controlling\s+for|partial\s+residual|partial\s+correlation)\s+([a-zA-Z_][a-zA-Z0-9_\s-]{1,36})",
+    r"(?:controlling\s+for|partialing\s+out|after\s+controlling\s+for|holding\s+fixed|holding\s+constant|partial\s+residual|partial\s+correlation)\s+([a-zA-Z_][a-zA-Z0-9_\s-]{1,36})",
     re.I,
 )
 _PERM_CLAIM_RE = re.compile(
-    r"\b(?:\d+\s+permutation\s+nulls?|permutation\s+nulls?|permuting\s+one\s+variable|monte\s+carlo\s+nulls?|time[- ]slide\s+nulls?)\b",
+    r"\b(?:\d+\s+permutation\s+nulls?|permutation[- ]nulls?|permuting\s+one\s+variable|monte\s+carlo\s+nulls?|time[- ]slide\s+nulls?)\b",
     re.I,
 )
 _RESIDUAL_CODE_TOKENS = (
@@ -142,7 +142,23 @@ _NON_COLUMN_SNAKE_TOKENS = {
 
 def _detect_missing_claimed_columns(title_hyp: str, non_import_low: str) -> Optional[str]:
     """Ensure every explicit snake_case catalog column named in title/hypothesis is actually used in code."""
+    # Catch host-star scaling claims (`R_star`, `M_star`, `host star`) that accidentally load only planet columns (`pl_*`)
+    if re.search(r"\b(?:host[- ]star|r_star|m_star|stellar\s+mass[- ]radius)\b", title_hyp, re.I):
+        if "load_catalog('exoplanets'" in non_import_low or 'load_catalog("exoplanets"' in non_import_low:
+            has_planet_cols = bool(re.search(r"\bpl_(?:rade|bmasse|orbper|eqt|insol)\b", non_import_low))
+            has_star_cols = bool(re.search(r"\bst_(?:rad|mass|teff|lum|met|logg)\b", non_import_low))
+            if has_planet_cols and not has_star_cols:
+                return (
+                    "star_vs_planet_column_mismatch: title/hypothesis claims host-star scaling (R_star/M_star), "
+                    "but code loaded planet columns (`pl_*`) without loading any stellar columns (`st_*`)"
+                )
+
     claimed = []
+    # Backticked explicit column names (e.g. `delta_r`) are ALWAYS checked even if short/common
+    for m in re.finditer(r"`([a-z][a-z0-9]*_[a-z0-9_]+)`", title_hyp, re.I):
+        tok = m.group(1).lower()
+        if tok not in ("data_first", "open_question") and tok not in claimed:
+            claimed.append(tok)
     for m in re.finditer(r"\b([a-z][a-z0-9]*_[a-z0-9_]+)\b", title_hyp, re.I):
         tok = m.group(1).lower()
         if len(tok) < 5 or tok in _NON_COLUMN_SNAKE_TOKENS:
@@ -301,7 +317,65 @@ _DEFINITIONAL_TAUTOLOGY_PAIRS: Tuple[Tuple[str, str, str], ...] = (
     ("dm_fitb", "dm_exc_ymw16", "CHIME/FRB `dm_exc_ymw16` is definitionally `dm_fitb - dm_gal_ymw16`"),
     ("dm_exc_ne2001", "dm_exc_ymw16", "CHIME/FRB `dm_exc_ne2001` and `dm_exc_ymw16` are two Galactic subtractions of the same `dm_fitb`"),
     ("zhd", "zhel", "Pantheon+ `zhd` and `zhel` are Hubble-diagram vs heliocentric redshifts of the exact same supernova"),
+    ("energy_1e10j", "impact_e_kt", "NASA CNEOS Fireball `impact_e_kt` is definitionally computed from `energy_1e10j` via Brown et al.'s power-law formula"),
 )
+
+
+def _detect_sign_contradiction(title_hyp: str, code: str, out: str) -> Optional[str]:
+    """Catch directional correlation claims (`increases with` / `positively correlates`) contradicted by opposite-sign SEC_OUT."""
+    c_low = code.lower()
+    if not any(tok in c_low for tok in ("spearmanr", "pearsonr", "corrcoef")):
+        return None
+    claims_pos = bool(re.search(r"\b(?:increases\s+(?:linearly\s+)?with|positively\s+correlates?|positive\s+(?:spearman|pearson|rank)?\s*correlation)\b", title_hyp, re.I))
+    claims_neg = bool(re.search(r"\b(?:decreases\s+(?:linearly\s+)?with|negatively\s+correlates?|negative\s+(?:spearman|pearson|rank)?\s*correlation)\b", title_hyp, re.I))
+    if claims_pos == claims_neg:
+        return None
+    sec_vals: List[float] = []
+    for m in re.finditer(r"SEC\d+_OUT\s*=\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)", out):
+        try:
+            v = float(m.group(1))
+            if -1.0 <= v <= 1.0:
+                sec_vals.append(v)
+        except ValueError:
+            continue
+    if not sec_vals:
+        return None
+    if claims_pos and all(v < -0.05 for v in sec_vals):
+        return (
+            f"sign_contradiction_with_claim: title/hypothesis claims positive/increasing correlation, "
+            f"but measured correlation output is negative ({sec_vals[0]:.4g})"
+        )
+    if claims_neg and all(v > 0.05 for v in sec_vals):
+        return (
+            f"sign_contradiction_with_claim: title/hypothesis claims negative/decreasing correlation, "
+            f"but measured correlation output is positive ({sec_vals[0]:.4g})"
+        )
+    return None
+
+
+def _detect_unprinted_holdout_claim(title_hyp: str, code: str, out: str) -> Optional[str]:
+    """Catch claims of 'Holdout Replication' where `holdout` is never used or both sections print identical discovery values."""
+    if not re.search(r"\bholdout\b", title_hyp, re.I):
+        return None
+    c_low = code.lower()
+    if "cat['discovery']" not in c_low and 'cat["discovery"]' not in c_low:
+        return None
+    if "holdout" not in c_low:
+        return "uncomputed_claimed_holdout: title/hypothesis claims holdout replication, but code never loads `cat['holdout']`"
+    # Check if SEC1_OUT and SEC2_OUT printed the exact same non-trivial float (e.g. both printed discovery!)
+    m1 = re.search(r"SEC1_OUT\s*=\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)", out)
+    m2 = re.search(r"SEC2_OUT\s*=\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)", out)
+    if m1 and m2 and m1.group(1) == m2.group(1):
+        try:
+            v = float(m1.group(1))
+        except ValueError:
+            v = 0.0
+        if abs(v) > 1e-9 and abs(v - 1.0) > 1e-9:
+            return (
+                f"duplicate_discovery_instead_of_holdout: title/hypothesis claims holdout replication, "
+                f"but SEC1_OUT and SEC2_OUT printed identical value `{m1.group(1)}` (discovery evaluated twice)"
+            )
+    return None
 
 
 def _detect_definitional_tautology(code: str, claim_blob: str) -> Optional[str]:
@@ -477,6 +551,14 @@ def check_scientific_validity(
         col_err = _detect_missing_claimed_columns(hyp_title, non_import_low)
         if col_err:
             return col_err
+
+        sign_err = _detect_sign_contradiction(hyp_title, code_s, out_s)
+        if sign_err:
+            return sign_err
+
+        hold_err = _detect_unprinted_holdout_claim(hyp_title, code_s, out_s)
+        if hold_err:
+            return hold_err
 
     # 6. Physical parameter sanity checks (e.g., Hubble constant fit)
     h0_err = _detect_unphysical_hubble(f"{title or ''} {hypothesis or ''}", out_s)

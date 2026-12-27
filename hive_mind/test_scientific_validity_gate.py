@@ -323,3 +323,81 @@ print(f"SEC1_OUT={r1:.6g} | aux={p1:.6g}")
     assert e_noperm is not None and "uncomputed_claimed_permutation_null" in e_noperm
 
 
+def test_rejects_star_vs_planet_sign_flip_fake_holdout_backtick_col_and_fireball_tautology():
+    # 1. Replays 1a76c6de: Host-star scaling title/hyp loading planet columns pl_rade/pl_bmasse
+    c_star = """
+import numpy as np
+from open_catalog_loader import load_catalog
+cat = load_catalog('exoplanets', ['pl_rade', 'pl_bmasse'])
+xd, yd = cat['discovery']['pl_rade'], cat['discovery']['pl_bmasse']
+a, r = float(np.mean(xd)), float(np.mean(yd))
+print(f"SEC2_OUT={a:.3f} | aux={r:.3f}")
+"""
+    e_star = check_scientific_validity(
+        code=c_star,
+        out="SEC2_OUT=2.346 | aux=0.921",
+        title="Main-Sequence Host Star Mass-Radius-Luminosity Scaling",
+        hypothesis="The observed radius-mass scaling relation for main-sequence exoplanet hosts (R_star ~ M_star^alpha) deviates from null.",
+        data_first=True,
+    )
+    assert e_star is not None and "star_vs_planet_column_mismatch" in e_star
+
+    # 2. Replays 9c6f455b: Sign flip ("Increases / positively correlates" vs r = -0.7385) + duplicate discovery in holdout claim
+    c_sup = """
+from scipy.stats import spearmanr
+from open_catalog_loader import load_catalog
+def run_section_1():
+    cat = load_catalog('superconductors', ['critical_temp', 'wtd_mean_valence'])
+    r, p = spearmanr(cat['discovery']['critical_temp'], cat['discovery']['wtd_mean_valence'])
+    print(f"SEC1_OUT={r:.6g} | aux={p:.6g}")
+def run_section_2():
+    cat = load_catalog('superconductors', ['critical_temp', 'wtd_mean_valence'])
+    r, p = spearmanr(cat['discovery']['critical_temp'], cat['discovery']['wtd_mean_valence'])
+    h = cat['holdout']['critical_temp']
+    print(f"SEC2_OUT={r:.6g} | aux={p:.6g}")
+"""
+    e_sup = check_scientific_validity(
+        code=c_sup,
+        out="SEC1_OUT=-0.738475 | aux=0\nSEC2_OUT=-0.738475 | aux=0",
+        title="Critical Temperature Increases with Weighted Mean Valence in Superconductors (Holdout Replication)",
+        hypothesis="The weighted mean valence positively correlates with critical temperature.",
+        data_first=True,
+    )
+    assert e_sup is not None and ("sign_contradiction_with_claim" in e_sup or "duplicate_discovery_instead_of_holdout" in e_sup)
+
+    # 3. Replays c7e72ba7: Backticked `delta_r` & permutation-null claimed, never loaded/computed
+    c_cern = """
+from scipy.stats import spearmanr
+from open_catalog_loader import load_catalog
+cat = load_catalog('cern_dimuon', ['invariant_mass_gev', 'dimuon_pt_gev'])
+r, p = spearmanr(cat['discovery']['invariant_mass_gev'], cat['discovery']['dimuon_pt_gev'])
+print(f"SEC1_OUT={r:.6g} | aux={p:.6g}")
+"""
+    e_cern = check_scientific_validity(
+        code=c_cern,
+        out="SEC1_OUT=-0.2549 | aux=8.1e-63",
+        title="Spearman Correlation Between Angular Separation and Invariant Mass in CERN Dimuon Collisions",
+        hypothesis="The Spearman correlation between `delta_r` and `invariant_mass_gev` is stronger than its permutation-null baseline.",
+        data_first=True,
+    )
+    assert e_cern is not None and ("uncomputed_claimed_permutation_null" in e_cern or "claimed_columns_missing_from_code" in e_cern)
+
+    # 4. Replays 10919f8f/400c2891/a7ccb772: NASA Fireball energy_1e10j vs impact_e_kt definitional tautology
+    c_fb = """
+from scipy.stats import spearmanr
+from open_catalog_loader import load_catalog
+cat = load_catalog('nasa_fireballs', ['energy_1e10j', 'impact_e_kt'])
+r, p = spearmanr(cat['discovery']['energy_1e10j'], cat['discovery']['impact_e_kt'])
+print(f"SEC1_OUT={r:.6g} | aux={p:.6g}")
+"""
+    e_fb = check_scientific_validity(
+        code=c_fb,
+        out="SEC1_OUT=0.999771 | aux=0",
+        title="Spearman Rank Correlation Between Energy & Yield in Fireball Data",
+        hypothesis="Correlation between energy_1e10j and impact_e_kt exceeds zero.",
+        data_first=True,
+    )
+    assert e_fb is not None and "definitional_catalog_tautology" in e_fb
+
+
+
