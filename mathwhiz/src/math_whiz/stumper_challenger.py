@@ -63,6 +63,8 @@ def _call_local_ollama_json(
         {
             "model": model,
             "stream": False,
+            "format": "json",
+            "think": False,
             "keep_alive": "24h",
             "messages": [
                 {"role": "system", "content": system_prompt},
@@ -204,6 +206,13 @@ def _normalize_eq_list(raw_eqs: Any) -> tuple[str, ...]:
     return tuple(cleaned)
 
 
+_PROMPT_EXAMPLE_EQS = {
+    "sqrt(3*x + 10) = x + 2",
+    "sqrt(2*x + 5) - sqrt(x - 1) = 2",
+    "(x**2 - 16)/(x - 4) + 1/(x - 4) = 9",
+}
+
+
 def validate_candidate_stumper(
     raw_eqs: Any,
     *,
@@ -213,6 +222,8 @@ def validate_candidate_stumper(
     """Validate that a candidate stumper parses cleanly in MathWhiz, is non-trivial, and is non-duplicate."""
     eqs = _normalize_eq_list(raw_eqs)
     if not eqs:
+        return None
+    if any(e in _PROMPT_EXAMPLE_EQS for e in eqs):
         return None
     joined_low = " ; ".join(eqs).lower()
     # Reject trivial 1-step linear equations without nonlinear/domain/system structure
@@ -289,9 +300,9 @@ def consult_mentor_bot_for_advice(
         f"MathWhiz weak families: {', '.join(weakness_profile['focus_families'])}\n"
         f"Recent weak examples: {weakness_profile['weak_examples'][:3]}\n"
         f"Task: {angle}\n"
-        'Return JSON ONLY: {"advice": "2 concise coaching tips for the 1.5B Challenger", '
-        '"sample_stumpers": [{"title": "short name", "category": "radical_trap|rational_hole|log_domain|coupled_system|physics_algebra", '
-        '"equations": ["lhs = rhs"]}]}'
+        "Respond with a JSON object containing real mathematical advice and 2 ORIGINAL concrete equations (do NOT copy placeholder text).\n"
+        'Example format: {"advice": "Combine a square root with a linear shift so squaring creates an extraneous negative root.", '
+        '"sample_stumpers": [{"title": "Shifted Radical Trap", "category": "radical_trap", "equations": ["sqrt(3*x + 10) = x + 2"]}]}'
     )
     caller = llm_call_fn or _call_local_ollama_json
     parsed, used_model = caller(model, sys_prompt, user_prompt, temperature=0.55, num_predict=560, timeout_s=32.0)
@@ -357,21 +368,22 @@ def forge_adaptive_llm_stumpers(
             f"MathWhiz current weak families: {', '.join(weakness['focus_families'])}\n"
             f"Examples MathWhiz struggled with: {weakness['weak_examples'][:3]}\n"
             f"{mentor_block}"
-            "Invent distinct equations mixing: (1) nested radical or extraneous-root traps, "
-            "(2) rational denominator hole traps, (3) hidden-substitution quadratics/exponentials/logs, "
-            "or (4) 2-equation coupled nonlinear systems in x and y.\n"
-            'Return JSON ONLY: {"stumpers": [{"title": "short descriptive title", "category": "radical_trap|rational_hole|log_domain|coupled_system|physics_algebra|hidden_sub", '
-            '"equations": ["lhs = rhs"]}]}'
+            "Invent 4 ORIGINAL hard equations using `x` (or 2-equation systems in `x` and `y`) mixing nested radicals, "
+            "rational denominator holes, log/exp domain traps, or hidden substitutions. Use fresh integer coefficients.\n"
+            'Example format: {"stumpers": [{"title": "Double Radical Trap", "category": "radical_trap", "equations": ["sqrt(2*x + 5) - sqrt(x - 1) = 2"]}, '
+            '{"title": "Rational Extraneous Hole", "category": "rational_hole", "equations": ["(x**2 - 16)/(x - 4) + 1/(x - 4) = 9"]}]}'
         )
         parsed, _ = caller(challenger_model, sys_prompt, user_prompt, temperature=0.72 + 0.08 * attempt_idx, num_predict=540, timeout_s=22.0)
         if not parsed:
             return []
-        raw_list = parsed.get("stumpers") or parsed.get("challenges") or []
+        raw_list = parsed.get("stumpers") or parsed.get("challenges") or parsed.get("sample_stumpers") or []
         return [x for x in raw_list if isinstance(x, dict)]
 
     accepted: list[dict[str, Any]] = []
-    # Attempt 1: Little 1.5B Challenger (with mentor advice if easy_streak triggered)
+    # Attempt 1: Little 1.5B Challenger (with mentor advice if easy_streak/force_mentor triggered)
     raw_cands = _ask_little_challenger(advice_txt=(mentor_info or {}).get("advice", ""), attempt_idx=0)
+    if mentor_info and mentor_info.get("ok"):
+        raw_cands = list(raw_cands) + list(mentor_info.get("sample_stumpers") or [])
     for item in raw_cands:
         if len(accepted) >= count:
             break
