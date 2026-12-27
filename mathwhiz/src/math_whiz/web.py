@@ -4617,7 +4617,9 @@ async function loadClusterProverStatus() {
         btn.className = CLUSTER_MODE_ENABLED ? 'small emerald' : 'small';
       }
       if (meta) {
-        meta.textContent = `Runs: ${st.total_runs || 0} • Cluster Proved: ${st.cluster_proved || 0} • Helper Lemmas Verified: ${st.lemmas_verified_total || 0}`;
+        const cPass = Number(st.critic_passed_total || 0);
+        const cRej = Number(st.critic_rejected_total || 0);
+        meta.textContent = `Runs: ${st.total_runs || 0} • Proved: ${st.cluster_proved || 0} • Lemmas: ${st.lemmas_verified_total || 0} • Critic: ${cPass}✓ / ${cRej}✗`;
       }
       if (tLine) {
         if (st.active && st.active_target) {
@@ -4641,7 +4643,7 @@ async function loadClusterProverStatus() {
         grid.innerHTML = defs.map(([wid, fallbackRole]) => {
           const w = ws[wid] || { role: fallbackRole, state: 'IDLE', detail: 'Ready for next hard theorem' };
           const stUp = String(w.state || 'IDLE').toUpperCase();
-          const bCls = (stUp === 'PROVED' || stUp === 'VERIFIED_LEMMA') ? 'b-verified' : ((stUp === 'PROVING' || stUp === 'SYNTHESIZING' || stUp === 'HELPING' || stUp === 'STARTING') ? 'b-winner' : 'b-partial');
+          const bCls = (stUp === 'PROVED' || stUp === 'VERIFIED_LEMMA') ? 'b-verified' : (stUp === 'CRITIC_REJECTED' ? 'b-rejected' : ((stUp === 'PROVING' || stUp === 'SYNTHESIZING' || stUp === 'HELPING' || stUp === 'STARTING') ? 'b-winner' : 'b-partial'));
           return `<div style="padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.09);background:rgba(9,14,29,0.52);font-size:0.75rem;">` +
             `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;"><strong>${esc(wid)} • ${esc(w.role || fallbackRole)}</strong><span class="badge ${bCls}" style="font-size:0.65rem;">${esc(stUp)}</span></div>` +
             `<div class="step-meta" style="margin-top:3px;font-size:0.71rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(w.detail || '')}">${esc(w.detail || 'Ready')}</div>` +
@@ -4650,11 +4652,14 @@ async function loadClusterProverStatus() {
       }
       const rFeed = document.getElementById('clusterRelayFeed');
       if (rFeed) {
-        const msgs = Array.isArray(st.relay_messages) ? st.relay_messages.slice(-5) : [];
+        const msgs = Array.isArray(st.relay_messages) ? st.relay_messages.slice(-6) : [];
         if (msgs.length) {
           rFeed.style.display = 'block';
-          rFeed.innerHTML = `<div style="font-weight:700;color:var(--accent);margin-bottom:3px;">🤝 Live Teammate Relay &amp; Help Desk</div>` +
-            msgs.map(m => `<div class="step-meta" style="font-size:0.71rem;line-height:1.35;"><strong>[R${esc(m.round || 1)} ${esc(m.from)} → ${esc(m.to)}]</strong> ${esc(m.text)}</div>`).join('');
+          rFeed.innerHTML = `<div style="font-weight:700;color:var(--accent);margin-bottom:3px;">🤝 Live Teammate Relay, Help Desk &amp; Critic</div>` +
+            msgs.map(m => {
+              const col = m.kind === 'critic_reject' ? 'color:var(--amber);' : (m.kind === 'critic_pass' ? 'color:var(--emerald);' : '');
+              return `<div class="step-meta" style="font-size:0.71rem;line-height:1.35;${col}"><strong>[R${esc(m.round || 1)} ${esc(m.from)} → ${esc(m.to)}]</strong> ${esc(m.text)}</div>`;
+            }).join('');
         } else {
           rFeed.style.display = 'none';
         }

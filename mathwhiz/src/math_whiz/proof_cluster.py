@@ -37,7 +37,7 @@ import time
 from typing import Any, Callable, Sequence
 import urllib.request
 
-from math_whiz.lean_kernel import get_lean_status
+from math_whiz.lean_kernel import get_lean_status, verify_lean_proof
 from math_whiz.lean_prover import (
     LeanProveResult,
     _split_imports_and_header,
@@ -80,6 +80,10 @@ def get_proof_cluster_status(store: ExperienceStore) -> dict[str, Any]:
         "total_runs": 0,
         "cluster_proved": 0,
         "lemmas_verified_total": 0,
+        "critic_passed_total": 0,
+        "critic_rejected_total": 0,
+        "critic_subgoals_rejected_total": 0,
+        "critic_stats": {},
         "recent_runs": [],
         "updated_at": 0.0,
     }
@@ -98,8 +102,9 @@ def get_proof_cluster_status(store: ExperienceStore) -> dict[str, Any]:
                     base["round"] = int(board.round_num)
                     base["workers"] = {k: dict(v) for k, v in board.worker_states.items()}
                     base["live_lemmas_verified"] = len(board.verified_lemmas)
-                    base["relay_messages"] = list(board.relay_messages[-10:])
+                    base["relay_messages"] = list(board.relay_messages[-12:])
                     base["lifeline_used"] = bool(board.lifeline_notes)
+                    base["critic_stats"] = dict(board.critic_stats)
         else:
             # Never show stale active=True left in SQLite after a restart
             base["active"] = False
@@ -133,9 +138,23 @@ class SharedProofBlackboard:
     relay_messages: list[dict[str, Any]] = field(default_factory=list)
     lifeline_notes: list[str] = field(default_factory=list)
     worker_states: dict[str, dict[str, Any]] = field(default_factory=dict)
+    critic_stats: dict[str, int] = field(
+        default_factory=lambda: {
+            "subgoals_passed": 0,
+            "subgoals_rejected": 0,
+            "proofs_passed": 0,
+            "proofs_rejected": 0,
+            "bridges_passed": 0,
+            "bridges_rejected": 0,
+        }
+    )
     falsifier_warning: str = ""
     winning_worker: str = ""
     winning_result: LeanProveResult | None = None
+
+    def bump_critic(self, key: str, delta: int = 1) -> None:
+        with self.lock:
+            self.critic_stats[key] = int(self.critic_stats.get(key, 0)) + int(delta)
 
     def log_relay(self, sender: str, recipient: str, kind: str, text: str) -> None:
         with self.lock:
@@ -588,16 +607,29 @@ def call_specialist_lifeline(
     }
 
 
-def _persist_verified_lemmas_as_bridges(store: ExperienceStore, parent_item: dict[str, Any], lemmas: Sequence[dict[str, Any]]) -> int:
-    """Save verified helper lemmas as PROVED stepping-stone bridges in SQLite (syncable to 2nd PC)."""
+def _persist_verified_lemmas_as_bridges(
+    store: ExperienceStore,
+    parent_item: dict[str, Any],
+    lemmas: Sequence[dict[str, Any]],
+    *,
+    board: SharedProofBlackboard | None = None,
+) -> int:
+    """Save Critic-approved helper lemmas as PROVED stepping-stone bridges in SQLite (syncable to 2nd PC)."""
     tid = int(parent_item["id"])
+    parent_lean = str(parent_item.get("lean_target") or "")
     track = str(parent_item.get("track") or "open")
     domain = str(parent_item.get("domain") or track)
     saved = 0
     for lm in lemmas:
-        code = str(lm.get("full_code") or "").strip()
-        if not code or "sorry" in code.lower():
+        verdict = critic_audit_bridge_lemma(parent_lean, lm)
+        if not verdict["ok"]:
+            if board is not None:
+                board.bump_critic("bridges_rejected")
+                board.log_relay("Critic", str(lm.get("worker") or "W"), "critic_reject", f"Blocked DB bridge `{lm.get('name', 'lemma')}`: {verdict['reason']}")
             continue
+        if board is not None:
+            board.bump_critic("bridges_passed")
+        code = str(lm.get("full_code") or "").strip()
         sig = "cluster_bridge_" + hashlib.sha256(f"{tid}:{lm.get('name')}:{lm.get('lean_target')}".encode("utf-8")).hexdigest()[:16]
         try:
             bid = store.enqueue_stage8_target(
@@ -622,6 +654,173 @@ def _persist_verified_lemmas_as_bridges(store: ExperienceStore, parent_item: dic
         except Exception:
             pass
     return saved
+
+
+_CRITIC_FORBIDDEN_RE = re.compile(
+    r"\b(?:sorry|admit|axiom|native_decide|unsafe|implemented_by|opaque)\b|^\s*(?:macro|elab)\s+",
+    flags=re.IGNORECASE | re.MULTILINE,
+)
+_CRITIC_STOPWORDS = frozenset(
+    {
+        "import", "mathlib", "tactic", "theorem", "lemma", "private", "open", "section", "end",
+        "variable", "by", "prop", "type", "real", "nat", "int", "rat", "bool", "set", "finset",
+        "show", "have", "from", "where", "with", "let", "in", "fun", "forall", "exists",
+    }
+)
+
+
+def _strip_lean_comments(code: str) -> str:
+    no_blk = re.sub(r"/-.*?-/", "", code or "", flags=re.DOTALL)
+    return re.sub(r"--[^\n]*", "", no_blk)
+
+
+def _extract_last_decl_header(lean_code: str) -> tuple[str, str]:
+    """Return `(decl_name, normalized_header_before_by)` for the final theorem/lemma."""
+    clean = _strip_lean_comments(lean_code)
+    # Strip leading import lines and normalize common no-space calls identically to lean_prover
+    body_lines = [ln for ln in clean.splitlines() if not ln.strip().startswith("import ")]
+    body = "\n".join(body_lines)
+    body = re.sub(r"\b(abs|Real\.exp|Real\.log|Real\.sin|Real\.cos|Real\.sqrt)\(", r"\1 (", body)
+    m_last = None
+    for m_cur in re.finditer(r"\b(?:private\s+)?(?:theorem|lemma)\s+([A-Za-z_][A-Za-z0-9_.']*)\b", body):
+        m_last = m_cur
+    if m_last is None:
+        return "", ""
+    tail = body[m_last.start() :]
+    tail = re.sub(r":=\s*by\b.*$", "", tail, flags=re.DOTALL)
+    tail = re.sub(r":=\s*sorry\s*$", "", tail)
+    tail = re.sub(r":=.*$", "", tail, flags=re.DOTALL)
+    tail = re.sub(r"^\s*private\s+", "", tail)
+    norm = re.sub(r"\s+", " ", tail).strip()
+    return m_last.group(1), norm
+
+
+def _math_tokens(lean_text: str) -> set[str]:
+    clean = _strip_lean_comments(lean_text)
+    body = "\n".join(ln for ln in clean.splitlines() if not ln.strip().startswith("import "))
+    words = {w.lower() for w in re.findall(r"[A-Za-z_][A-Za-z0-9_.']*", body) if w.lower() not in _CRITIC_STOPWORDS and len(w) >= 1}
+    ops = set(re.findall(r"≤|≥|<|>|\^|\+|\*|/|∑|∫|‖|√|\|", body))
+    return words | ops
+
+
+def _is_trivial_goal(lean_header: str) -> bool:
+    _, norm = _extract_last_decl_header(lean_header)
+    if not norm or ":" not in norm:
+        return True
+    # Find final top-level `:` separating binders from conclusion
+    depth = 0
+    col_i = -1
+    for i, ch in enumerate(norm):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+        elif ch == ":" and depth == 0:
+            col_i = i
+    if col_i < 0:
+        return True
+    conc = norm[col_i + 1 :].strip()
+    if not conc or conc in ("True", "0 = 0", "1 = 1", "0 ≤ 0", "0 <= 0", "0 ≥ 0", "0 >= 0"):
+        return True
+    m_eq = re.fullmatch(r"([A-Za-z0-9_]+)\s*(=|≤|<=|≥|>=)\s*\1", conc)
+    return bool(m_eq)
+
+
+def critic_audit_subgoal(
+    main_lean_target: str,
+    subgoal_lean_target: str | None,
+    title: str = "Subgoal",
+    *,
+    run_falsifier: bool = True,
+) -> dict[str, Any]:
+    """Stage 1 Pre-Flight Critic: catch false, cheat-tainted, trivial, or off-topic subgoals in <0.5s."""
+    if not subgoal_lean_target or not subgoal_lean_target.strip():
+        return {"ok": False, "reason": "Empty subgoal header", "stage": "pre_flight"}
+    clean = _strip_lean_comments(subgoal_lean_target)
+    m_forb = _CRITIC_FORBIDDEN_RE.search(clean)
+    if m_forb:
+        return {"ok": False, "reason": f"Forbidden construct `{m_forb.group(0).strip()}` in subgoal", "stage": "pre_flight"}
+    if _is_trivial_goal(subgoal_lean_target):
+        return {"ok": False, "reason": f"Trivial/degenerate tautology in `{title}`", "stage": "pre_flight"}
+
+    main_toks = _math_tokens(main_lean_target)
+    sub_toks = _math_tokens(subgoal_lean_target)
+    if main_toks and not (main_toks & sub_toks):
+        return {"ok": False, "reason": f"Off-topic subgoal `{title}` (zero symbol overlap with target)", "stage": "pre_flight"}
+
+    if run_falsifier:
+        try:
+            from math_whiz.stage8_researcher import passes_numerical_falsifier
+            ok_num, reason_num = passes_numerical_falsifier(
+                subgoal_lean_target, trials=12, seed=91, allow_lean_typecheck=False
+            )
+            r_low = str(reason_num or "").lower()
+            if not ok_num and any(tok in r_low for tok in ("counterexample", "violated", "indefinite quadratic", "trivial constant")):
+                return {"ok": False, "reason": f"Subgoal falsified: {str(reason_num)[:110]}", "stage": "pre_flight"}
+        except Exception:
+            pass
+
+    return {"ok": True, "reason": "Pre-flight Critic PASS (sound, non-trivial, on-topic)", "stage": "pre_flight"}
+
+
+def critic_audit_winning_proof(
+    original_lean_target: str,
+    full_lean_code: str,
+    *,
+    verify_lean_fn: Callable[[str], Any] | None = None,
+) -> dict[str, Any]:
+    """Stage 2 Post-Proof Integrity Critic: hard cheat guard + statement-lock + optional clean Lean compile."""
+    code = str(full_lean_code or "").strip()
+    if not code:
+        return {"ok": False, "reason": "Empty winning proof code", "stage": "post_proof"}
+    clean = _strip_lean_comments(code)
+    m_forb = _CRITIC_FORBIDDEN_RE.search(clean)
+    if m_forb:
+        return {"ok": False, "reason": f"Cheat detected: `{m_forb.group(0).strip()}` forbidden", "stage": "post_proof"}
+
+    orig_name, orig_hdr = _extract_last_decl_header(original_lean_target)
+    got_name, got_hdr = _extract_last_decl_header(code)
+    if orig_hdr and got_hdr != orig_hdr:
+        return {
+            "ok": False,
+            "reason": f"Statement drift detected! Expected `{orig_name}` header verbatim, got `{got_name}`",
+            "stage": "post_proof",
+        }
+
+    # Ensure there is a non-empty tactic proof after the final `:= by`
+    parts = re.split(r":=\s*by\b", clean)
+    if len(parts) < 2 or not parts[-1].strip():
+        return {"ok": False, "reason": "Missing proof tactics after `:= by`", "stage": "post_proof"}
+
+    if verify_lean_fn is not None:
+        try:
+            vres = verify_lean_fn(code)
+            if not (getattr(vres, "ok", False) and getattr(vres, "sorry_free", False)):
+                err_s = _clean_lean_detail(getattr(vres, "error_summary", None), "independent Lean check failed")
+                return {"ok": False, "reason": f"Independent Lean audit failed: {err_s}", "stage": "post_proof"}
+        except Exception as exc:
+            return {"ok": False, "reason": f"Independent Lean audit error: {exc}", "stage": "post_proof"}
+
+    return {"ok": True, "reason": "Post-proof Critic PASS (cheat-free & statement-locked)", "stage": "post_proof"}
+
+
+def critic_audit_bridge_lemma(main_lean_target: str, lemma_dict: dict[str, Any]) -> dict[str, Any]:
+    """Stage 3 Bridge-Utility Critic: gate helper lemmas before saving to SQLite / syncing to 2nd PC."""
+    code = str(lemma_dict.get("full_code") or "").strip()
+    target = str(lemma_dict.get("lean_target") or code)
+    if not code:
+        return {"ok": False, "reason": "Empty helper lemma code", "stage": "bridge"}
+    clean = _strip_lean_comments(code)
+    m_forb = _CRITIC_FORBIDDEN_RE.search(clean)
+    if m_forb:
+        return {"ok": False, "reason": f"Helper lemma contains `{m_forb.group(0).strip()}`", "stage": "bridge"}
+    if _is_trivial_goal(target):
+        return {"ok": False, "reason": "Helper lemma is a trivial tautology", "stage": "bridge"}
+    main_toks = _math_tokens(main_lean_target)
+    sub_toks = _math_tokens(target)
+    if main_toks and not (main_toks & sub_toks):
+        return {"ok": False, "reason": "Helper lemma has no mathematical overlap with parent theorem", "stage": "bridge"}
+    return {"ok": True, "reason": "Bridge Critic PASS", "stage": "bridge"}
 
 
 def _clean_lean_detail(raw: str | None, fallback: str = "Tactic search exhausted") -> str:
@@ -686,8 +885,22 @@ def run_cooperative_4worker_proof(
         elif b_stmt:
             base_bridge_hints.append(f"Helper [{br.get('title', 'bridge')}]: {b_stmt} (via {b_tac})")
 
-    # Plan Round-1 decomposition
+    # Plan Round-1 decomposition + Stage-1 Pre-Flight Critic audit on decomposed subgoals!
     plan = (decompose_fn or decompose_theorem_into_subgoals)(item)
+    for sub_key in ("subgoal_a", "subgoal_b"):
+        sub_obj = plan.get(sub_key) or {}
+        sub_t = sub_obj.get("lean_target")
+        if sub_t:
+            c_sub = critic_audit_subgoal(lean_target, sub_t, title=str(sub_obj.get("title") or sub_key))
+            if c_sub["ok"]:
+                board.bump_critic("subgoals_passed")
+                board.log_relay("Critic", "W2/W3", "critic_pass", f"Pre-flight OK for `{sub_obj.get('title', sub_key)}`")
+            else:
+                board.bump_critic("subgoals_rejected")
+                board.log_relay("Critic", "W2/W3", "critic_reject", f"Dropped bad {sub_key}: {c_sub['reason']}")
+                sub_obj["lean_target"] = None
+                sub_obj["critic_rejected"] = c_sub["reason"]
+
     board.set_worker("W1", "Direct Neural+Tactic", "STARTING", plan["strategy_a_hints"][0])
     board.set_worker("W2", "Subgoal Lemma A", "STARTING", plan["subgoal_a"]["title"])
     board.set_worker("W3", "Subgoal Lemma B + Scout", "STARTING", plan["subgoal_b"]["title"])
@@ -708,6 +921,31 @@ def run_cooperative_4worker_proof(
 
     prover = prove_fn or prove_lean_theorem
     help_seq = [0]
+    independent_verify_fn = (
+        (lambda code_s: verify_lean_proof(code_s, timeout_s=min(30.0, float(timeout_s))))
+        if prove_fn is None
+        else None
+    )
+
+    def _critic_verified_victory(wid: str, role_lbl: str, res: LeanProveResult, ok_detail: str) -> bool:
+        """Stage-2 Post-Proof Integrity Critic gate before ANY worker is allowed to claim victory."""
+        audit = critic_audit_winning_proof(
+            lean_target,
+            res.full_lean_code,
+            verify_lean_fn=independent_verify_fn,
+        )
+        if not audit["ok"]:
+            board.bump_critic("proofs_rejected")
+            board.log_relay("Critic", wid, "critic_reject", f"Victory DENIED: {audit['reason']}")
+            board.post_failed_tactics([(res.winning_tactic or res.winning_label or "claimed_proof", audit["reason"])], wid="Critic")
+            board.set_worker(wid.split(":", 1)[0], role_lbl, "CRITIC_REJECTED", audit["reason"])
+            return False
+        board.bump_critic("proofs_passed")
+        board.log_relay("Critic", wid, "critic_pass", f"Proof AUDITED & LOCKED ({audit['reason']})")
+        won = board.claim_victory(wid, res)
+        if won:
+            board.set_worker(wid.split(":", 1)[0], role_lbl, "PROVED", ok_detail)
+        return won
 
     def _post_barrier_and_help(wid: str, res: LeanProveResult | None) -> None:
         if res is None:
@@ -774,12 +1012,12 @@ def run_cooperative_4worker_proof(
             prior_rejected=board.snapshot_failed(),
             extra_hints=_make_lemma_hints(init_lemmas) + base_bridge_hints + plan["strategy_a_hints"],
         )
-        if res.proved:
-            board.claim_victory("W1:DirectNeural", res)
-            board.set_worker("W1", "Direct Neural+Tactic", "PROVED", res.winning_label or "tactic_search")
+        if res.proved and _critic_verified_victory("W1:DirectNeural", "Direct Neural+Tactic", res, res.winning_label or "tactic_search"):
+            pass
         else:
             _post_barrier_and_help("W1", res)
-            board.set_worker("W1", "Direct Neural+Tactic", "DONE", f"R1 barrier: {_clean_lean_detail(res.error_summary, 'passed to R2')}")
+            if not res.proved:
+                board.set_worker("W1", "Direct Neural+Tactic", "DONE", f"R1 barrier: {_clean_lean_detail(res.error_summary, 'passed to R2')}")
         return "W1", res
 
     def _r1_w2_subgoal_a() -> tuple[str, LeanProveResult | None]:
@@ -825,12 +1063,12 @@ def run_cooperative_4worker_proof(
             prior_rejected=board.snapshot_failed(),
             extra_hints=_make_lemma_hints(board.snapshot_lemmas()) + base_bridge_hints + ["Algebraic strategy: field_simp, ring_nf, sq_nonneg, nlinarith, positivity"],
         )
-        if res.proved:
-            board.claim_victory("W2:AlgebraicAssist", res)
-            board.set_worker("W2", "Algebraic Assist", "PROVED", res.winning_label or "algebraic_assist")
+        if res.proved and _critic_verified_victory("W2:AlgebraicAssist", "Algebraic Assist", res, res.winning_label or "algebraic_assist"):
+            pass
         else:
             _post_barrier_and_help("W2", res)
-            board.set_worker("W2", "Algebraic Assist", "DONE", str(res.error_summary or "exhausted")[:85])
+            if not res.proved:
+                board.set_worker("W2", "Algebraic Assist", "DONE", _clean_lean_detail(res.error_summary, "exhausted"))
         return "W2", res
 
     def _r1_w3_subgoal_b_and_scout() -> tuple[str, LeanProveResult | None]:
@@ -883,12 +1121,12 @@ def run_cooperative_4worker_proof(
             prior_rejected=board.snapshot_failed(),
             extra_hints=_make_lemma_hints(board.snapshot_lemmas()) + base_bridge_hints + ["Structural strategy: intro, rcases, by_cases, by_contra, induction, omega, aesop"],
         )
-        if res.proved:
-            board.claim_victory("W3:StructuralAssist", res)
-            board.set_worker("W3", "Scout + Structural Assist", "PROVED", res.winning_label or "structural_assist")
+        if res.proved and _critic_verified_victory("W3:StructuralAssist", "Scout + Structural Assist", res, res.winning_label or "structural_assist"):
+            pass
         else:
             _post_barrier_and_help("W3", res)
-            board.set_worker("W3", "Scout + Structural Assist", "DONE", str(res.error_summary or "exhausted")[:85])
+            if not res.proved:
+                board.set_worker("W3", "Scout + Structural Assist", "DONE", _clean_lean_detail(res.error_summary, "exhausted"))
         return "W3", res
 
     def _r1_w4_recombiner() -> tuple[str, LeanProveResult | None]:
@@ -921,12 +1159,12 @@ def run_cooperative_4worker_proof(
             prior_rejected=board.snapshot_failed(),
             extra_hints=_make_lemma_hints(lemmas) + base_bridge_hints + plan["strategy_b_hints"],
         )
-        if res.proved:
-            board.claim_victory("W4:RecombinerCluster", res)
-            board.set_worker("W4", "Recombiner Synthesizer", "PROVED", f"{res.winning_label or 'recombined'} ({len(lemmas)} lemmas)")
+        if res.proved and _critic_verified_victory("W4:RecombinerCluster", "Recombiner Synthesizer", res, f"{res.winning_label or 'recombined'} ({len(lemmas)} lemmas)"):
+            pass
         else:
             _post_barrier_and_help("W4", res)
-            board.set_worker("W4", "Recombiner Synthesizer", "DONE", f"R1 barrier: {_clean_lean_detail(res.error_summary, 'ready for R2')}")
+            if not res.proved:
+                board.set_worker("W4", "Recombiner Synthesizer", "DONE", f"R1 barrier: {_clean_lean_detail(res.error_summary, 'ready for R2')}")
         return "W4", res
 
     worker_results: dict[str, LeanProveResult | None] = {}
@@ -960,6 +1198,18 @@ def run_cooperative_4worker_proof(
             lifeline_called = True
             board.log_relay("Cluster", "ScienceBot+CodeBot", "lifeline", "Round 1 stalled -> calling Specialist Lifeline + Round-2 relay!")
             life = (lifeline_fn or call_specialist_lifeline)(item, board)
+            for b_key in ("bridge_a", "bridge_b"):
+                b_obj = life.get(b_key) or {}
+                b_t = b_obj.get("lean_target")
+                if b_t:
+                    c_b = critic_audit_subgoal(lean_target, b_t, title=str(b_obj.get("title") or b_key))
+                    if c_b["ok"]:
+                        board.bump_critic("subgoals_passed")
+                        board.log_relay("Critic", "W2/W3", "critic_pass", f"R2 Pre-flight OK for `{b_obj.get('title', b_key)}`")
+                    else:
+                        board.bump_critic("subgoals_rejected")
+                        board.log_relay("Critic", "W2/W3", "critic_reject", f"Dropped bad R2 {b_key}: {c_b['reason']}")
+                        b_obj["lean_target"] = None
             if life.get("sci_insight"):
                 with board.lock:
                     board.lifeline_notes.append(str(life["sci_insight"]))
@@ -1037,12 +1287,12 @@ def run_cooperative_4worker_proof(
                     prior_rejected=board.snapshot_failed(),
                     extra_hints=_make_lemma_hints(lemmas_now) + base_bridge_hints + list(life.get("r2_strategy_a") or []),
                 )
-                if r2.proved:
-                    board.claim_victory("W1:Round2Assisted", r2)
-                    board.set_worker("W1", "R2 Direct + Injected Lemmas", "PROVED", f"{r2.winning_label or 'assisted'} ({len(lemmas_now)} lemmas)")
+                if r2.proved and _critic_verified_victory("W1:Round2Assisted", "R2 Direct + Injected Lemmas", r2, f"{r2.winning_label or 'assisted'} ({len(lemmas_now)} lemmas)"):
+                    pass
                 else:
                     board.post_failed_tactics(r2.rejected_tactics, wid="W1")
-                    board.set_worker("W1", "R2 Direct + Injected Lemmas", "DONE", str(r2.error_summary or "R2 exhausted")[:85])
+                    if not r2.proved:
+                        board.set_worker("W1", "R2 Direct + Injected Lemmas", "DONE", _clean_lean_detail(r2.error_summary, "R2 exhausted"))
                 return "W1", r2
 
             def _r2_w4_final_synthesis() -> tuple[str, LeanProveResult | None]:
@@ -1066,12 +1316,12 @@ def run_cooperative_4worker_proof(
                     prior_rejected=board.snapshot_failed(),
                     extra_hints=_make_lemma_hints(lemmas_now) + base_bridge_hints + list(life.get("r2_strategy_b") or []),
                 )
-                if r2.proved:
-                    board.claim_victory("W4:Round2Relay", r2)
-                    board.set_worker("W4", "R2 Final Synthesizer", "PROVED", f"{r2.winning_label or 'relay'} ({len(lemmas_now)} lemmas)")
+                if r2.proved and _critic_verified_victory("W4:Round2Relay", "R2 Final Synthesizer", r2, f"{r2.winning_label or 'relay'} ({len(lemmas_now)} lemmas)"):
+                    pass
                 else:
                     board.post_failed_tactics(r2.rejected_tactics, wid="W4")
-                    board.set_worker("W4", "R2 Final Synthesizer", "DONE", str(r2.error_summary or "R2 exhausted")[:85])
+                    if not r2.proved:
+                        board.set_worker("W4", "R2 Final Synthesizer", "DONE", _clean_lean_detail(r2.error_summary, "R2 exhausted"))
                 return "W4", r2
 
             with ThreadPoolExecutor(max_workers=4, thread_name_prefix=f"mw-r2-{tid}") as pool2:
@@ -1094,8 +1344,9 @@ def run_cooperative_4worker_proof(
 
     elapsed_s = round(time.perf_counter() - t0, 2)
     lemmas_done = [lm for lm in board.snapshot_lemmas() if lm.get("worker") != "DB-Bridge"]
-    # Persist newly proved helper lemmas as stepping-stone bridges in SQLite (syncable to 2nd PC!)
-    saved_bridges = _persist_verified_lemmas_as_bridges(main_store, item, lemmas_done) if lemmas_done else 0
+    # Persist Critic-approved helper lemmas as stepping-stone bridges in SQLite (syncable to 2nd PC!)
+    saved_bridges = _persist_verified_lemmas_as_bridges(main_store, item, lemmas_done, board=board) if lemmas_done else 0
+    critic_snap = dict(board.critic_stats)
 
     win_res = board.winning_result
     win_worker = board.winning_worker
@@ -1150,7 +1401,8 @@ def run_cooperative_4worker_proof(
             "open_submitted": open_submitted,
             "money_alert": bool(alert_res and alert_res.get("alerted")),
             "workers": dict(board.worker_states),
-            "relay_messages": list(board.relay_messages[-10:]),
+            "critic_stats": critic_snap,
+            "relay_messages": list(board.relay_messages[-12:]),
         }
     else:
         new_attempts = int(item.get("attempts") or 0) + 1
@@ -1189,7 +1441,8 @@ def run_cooperative_4worker_proof(
             "cluster_mode": True,
             "open_submitted": False,
             "workers": dict(board.worker_states),
-            "relay_messages": list(board.relay_messages[-10:]),
+            "critic_stats": critic_snap,
+            "relay_messages": list(board.relay_messages[-12:]),
         }
 
     st_final = get_proof_cluster_status(main_store)
@@ -1198,11 +1451,15 @@ def run_cooperative_4worker_proof(
     st_final["round"] = int(board.round_num)
     st_final["lifeline_used"] = lifeline_called
     st_final["workers"] = dict(board.worker_states)
-    st_final["relay_messages"] = list(board.relay_messages[-10:])
+    st_final["critic_stats"] = critic_snap
+    st_final["relay_messages"] = list(board.relay_messages[-12:])
     st_final["total_runs"] = int(st_final.get("total_runs", 0)) + 1
     if out["proved"]:
         st_final["cluster_proved"] = int(st_final.get("cluster_proved", 0)) + 1
     st_final["lemmas_verified_total"] = int(st_final.get("lemmas_verified_total", 0)) + len(lemmas_done)
+    st_final["critic_passed_total"] = int(st_final.get("critic_passed_total", 0)) + int(critic_snap.get("proofs_passed", 0)) + int(critic_snap.get("subgoals_passed", 0))
+    st_final["critic_rejected_total"] = int(st_final.get("critic_rejected_total", 0)) + int(critic_snap.get("proofs_rejected", 0)) + int(critic_snap.get("subgoals_rejected", 0)) + int(critic_snap.get("bridges_rejected", 0))
+    st_final["critic_subgoals_rejected_total"] = int(st_final.get("critic_subgoals_rejected_total", 0)) + int(critic_snap.get("subgoals_rejected", 0))
     rec = {
         "id": tid,
         "title": title[:60],

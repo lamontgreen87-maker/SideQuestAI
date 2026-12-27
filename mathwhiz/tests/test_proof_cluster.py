@@ -10,6 +10,9 @@ from math_whiz.lean_prover import LeanProveResult
 from math_whiz.memory import ExperienceStore
 from math_whiz.proof_cluster import (
     build_enriched_lean_target,
+    critic_audit_bridge_lemma,
+    critic_audit_subgoal,
+    critic_audit_winning_proof,
     extract_residual_subgoal_lean,
     get_proof_cluster_status,
     is_cluster_proof_mode_enabled,
@@ -368,4 +371,110 @@ def test_build_enriched_lean_target_injects_private_lemmas() -> None:
     )
     assert "private lemma sub_sq" in enriched
     assert enriched.index("private lemma sub_sq") < enriched.index("theorem main_thm")
+
+
+def test_critic_preflight_catches_false_trivial_and_offtopic_subgoals() -> None:
+    main = "import Mathlib\n\ntheorem hard_ineq (a b : ℝ) : a ^ 2 + b ^ 2 ≥ 2 * a * b := by"
+    # Good subgoal passes
+    ok = critic_audit_subgoal(
+        main,
+        "import Mathlib\n\nlemma sub_good (a b : ℝ) : 0 ≤ (a - b) ^ 2 := by",
+        title="Nonneg Square",
+    )
+    assert ok["ok"] is True
+
+    # Trivial tautology rejected
+    triv = critic_audit_subgoal(main, "import Mathlib\n\nlemma sub_triv : 0 = 0 := by", title="Trivial")
+    assert triv["ok"] is False and "Trivial" in triv["reason"]
+
+    # Cheat construct rejected
+    cheat = critic_audit_subgoal(main, "import Mathlib\n\naxiom sub_cheat (a b : ℝ) : 0 ≤ a", title="Cheat")
+    assert cheat["ok"] is False and "Forbidden" in cheat["reason"]
+
+    # False numerical subgoal rejected BEFORE W2/W3 waste time!
+    false_sub = critic_audit_subgoal(
+        main,
+        "import Mathlib\n\nlemma sub_false (a : ℝ) : a ^ 2 ≤ a := by",
+        title="False Bound",
+    )
+    assert false_sub["ok"] is False and "falsified" in false_sub["reason"].lower()
+
+    # Off-topic subgoal rejected
+    off = critic_audit_subgoal(
+        main,
+        "import Mathlib\n\nlemma sub_off (p q : Prop) : p ∧ q → q ∧ p := by",
+        title="Off Topic",
+        run_falsifier=False,
+    )
+    assert off["ok"] is False and "Off-topic" in off["reason"]
+
+
+def test_critic_postproof_denies_cheats_and_statement_drift_end_to_end(tmp_path: Path) -> None:
+    db_path = tmp_path / "critic_e2e.db"
+    store = ExperienceStore(db_path)
+    item = _seed_stage8_item(store, "Critic Integrity Guard")
+    item["is_external_open"] = False
+
+    # Direct post-proof audit unit checks
+    c_cheat = critic_audit_winning_proof(
+        item["lean_target"],
+        item["lean_target"] + "\n  sorry",
+    )
+    assert c_cheat["ok"] is False and "Cheat" in c_cheat["reason"]
+
+    c_drift = critic_audit_winning_proof(
+        item["lean_target"],
+        "import Mathlib\n\ntheorem hard_ineq (a b : ℝ) : a ^ 2 + b ^ 2 ≥ 0 := by\n  positivity",
+    )
+    assert c_drift["ok"] is False and "Statement drift" in c_drift["reason"]
+
+    c_clean = critic_audit_winning_proof(
+        item["lean_target"],
+        item["lean_target"] + "\n  nlinarith [sq_nonneg (a - b)]",
+    )
+    assert c_clean["ok"] is True
+
+    # End-to-end: W1 tries a statement-drifted proof (Critic MUST deny!), W4 submits clean proof -> W4 wins!
+    def fake_decompose(_item: dict) -> dict:
+        return {
+            "decomposer_model": "codebot-3.0-8b",
+            "subgoal_a": {"title": "Bad Trivial", "lean_target": "import Mathlib\n\nlemma sub_triv : 0 = 0 := by"},
+            "subgoal_b": {"title": "Sub B", "lean_target": None},
+            "strategy_a_hints": ["direct"],
+            "strategy_b_hints": ["alt"],
+        }
+
+    def fake_prove(lean_target: str, **kwargs) -> LeanProveResult:
+        if kwargs.get("allow_pass1_heuristics", True):
+            # W1 attempts a sneaky weakened statement!
+            return _mk_res(
+                True,
+                winning_label="sneaky_weakened",
+                full_lean_code="import Mathlib\n\ntheorem hard_ineq (a b : ℝ) : a ^ 2 + b ^ 2 ≥ 0 := by\n  positivity",
+            )
+        time.sleep(0.06)
+        return _mk_res(
+            True,
+            winning_label="honest_nlinarith",
+            full_lean_code=lean_target + "\n  nlinarith [sq_nonneg (a - b)]",
+        )
+
+    out = run_cooperative_4worker_proof(
+        db_path,
+        item,
+        prove_fn=fake_prove,
+        decompose_fn=fake_decompose,
+    )
+    assert out["proved"] is True
+    assert out["winning_worker"] != "W1:DirectNeural"
+    assert out["critic_stats"]["subgoals_rejected"] >= 1
+    assert out["critic_stats"]["proofs_rejected"] >= 1
+    assert out["critic_stats"]["proofs_passed"] >= 1
+    assert any(m["kind"] == "critic_reject" for m in out["relay_messages"])
+    assert any(m["kind"] == "critic_pass" for m in out["relay_messages"])
+
+    # Bridge Critic unit check
+    b_bad = critic_audit_bridge_lemma(item["lean_target"], {"full_code": "lemma t : 0 = 0 := by rfl", "lean_target": "lemma t : 0 = 0 := by"})
+    assert b_bad["ok"] is False
+
 
