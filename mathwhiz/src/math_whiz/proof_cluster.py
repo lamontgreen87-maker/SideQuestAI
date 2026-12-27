@@ -65,7 +65,7 @@ def set_cluster_proof_mode(store: ExperienceStore, enabled: bool) -> bool:
 
 
 _ACTIVE_CLUSTER_LOCK = threading.Lock()
-_ACTIVE_CLUSTER_LIVE: dict[str, dict[str, Any]] = {}
+_ACTIVE_CLUSTER_LIVE: dict[str, dict[int, dict[str, Any]]] = {}
 
 
 def get_proof_cluster_status(store: ExperienceStore) -> dict[str, Any]:
@@ -74,6 +74,8 @@ def get_proof_cluster_status(store: ExperienceStore) -> dict[str, Any]:
         "enabled": is_cluster_proof_mode_enabled(store),
         "active": False,
         "active_target": None,
+        "active_clusters": [],
+        "active_cluster_count": 0,
         "round": 0,
         "workers": {},
         "relay_messages": [],
@@ -93,23 +95,49 @@ def get_proof_cluster_status(store: ExperienceStore) -> dict[str, Any]:
     base["enabled"] = is_cluster_proof_mode_enabled(store)
     db_key = str(Path(store.db_path).resolve())
     with _ACTIVE_CLUSTER_LOCK:
-        live = _ACTIVE_CLUSTER_LIVE.get(db_key)
-        if live is not None:
-            board = live.get("board")
+        live_map = _ACTIVE_CLUSTER_LIVE.get(db_key)
+        if live_map:
+            active_clusters: list[dict[str, Any]] = []
+            ordered_items = sorted(live_map.values(), key=lambda entry: float(entry.get("started_at") or 0.0))
+            for slot_idx, entry in enumerate(ordered_items, start=1):
+                board = entry.get("board")
+                t_meta = dict(entry.get("active_target") or {})
+                c_obj: dict[str, Any] = {
+                    "slot": slot_idx,
+                    "target": t_meta,
+                    "round": 1,
+                    "workers": {},
+                    "live_lemmas_verified": 0,
+                    "relay_messages": [],
+                    "lifeline_used": False,
+                    "critic_stats": {},
+                }
+                if isinstance(board, SharedProofBlackboard):
+                    with board.lock:
+                        c_obj["round"] = int(board.round_num)
+                        c_obj["workers"] = {k: dict(v) for k, v in board.worker_states.items()}
+                        c_obj["live_lemmas_verified"] = len(board.verified_lemmas)
+                        c_obj["relay_messages"] = list(board.relay_messages[-12:])
+                        c_obj["lifeline_used"] = bool(board.lifeline_notes)
+                        c_obj["critic_stats"] = dict(board.critic_stats)
+                active_clusters.append(c_obj)
             base["active"] = True
-            base["active_target"] = dict(live.get("active_target") or {})
-            if isinstance(board, SharedProofBlackboard):
-                with board.lock:
-                    base["round"] = int(board.round_num)
-                    base["workers"] = {k: dict(v) for k, v in board.worker_states.items()}
-                    base["live_lemmas_verified"] = len(board.verified_lemmas)
-                    base["relay_messages"] = list(board.relay_messages[-12:])
-                    base["lifeline_used"] = bool(board.lifeline_notes)
-                    base["critic_stats"] = dict(board.critic_stats)
+            base["active_clusters"] = active_clusters
+            base["active_cluster_count"] = len(active_clusters)
+            primary = active_clusters[0]
+            base["active_target"] = primary["target"]
+            base["round"] = primary["round"]
+            base["workers"] = primary["workers"]
+            base["live_lemmas_verified"] = sum(int(c["live_lemmas_verified"]) for c in active_clusters)
+            base["relay_messages"] = primary["relay_messages"]
+            base["lifeline_used"] = any(c["lifeline_used"] for c in active_clusters)
+            base["critic_stats"] = primary["critic_stats"]
         else:
             # Never show stale active=True left in SQLite after a restart
             base["active"] = False
             base["active_target"] = None
+            base["active_clusters"] = []
+            base["active_cluster_count"] = 0
     return base
 
 
@@ -928,7 +956,11 @@ def run_cooperative_4worker_proof(
 
     db_key = str(Path(db_path).resolve())
     with _ACTIVE_CLUSTER_LOCK:
-        _ACTIVE_CLUSTER_LIVE[db_key] = {"board": board, "active_target": active_target_meta}
+        _ACTIVE_CLUSTER_LIVE.setdefault(db_key, {})[tid] = {
+            "board": board,
+            "active_target": active_target_meta,
+            "started_at": time.time(),
+        }
 
     prover = prove_fn or prove_lean_theorem
     help_seq = [0]
@@ -1351,7 +1383,11 @@ def run_cooperative_4worker_proof(
                         pass
     finally:
         with _ACTIVE_CLUSTER_LOCK:
-            _ACTIVE_CLUSTER_LIVE.pop(db_key, None)
+            dmap = _ACTIVE_CLUSTER_LIVE.get(db_key)
+            if dmap is not None:
+                dmap.pop(tid, None)
+                if not dmap:
+                    _ACTIVE_CLUSTER_LIVE.pop(db_key, None)
 
     elapsed_s = round(time.perf_counter() - t0, 2)
     lemmas_done = [lm for lm in board.snapshot_lemmas() if lm.get("worker") != "DB-Bridge"]

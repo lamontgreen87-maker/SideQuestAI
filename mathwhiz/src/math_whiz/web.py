@@ -4676,13 +4676,18 @@ async function loadClusterProverStatus() {
       const tLine = document.getElementById('clusterTargetLine');
       const grid = document.getElementById('clusterWorkersGrid');
       if (badge) {
+        const activeN = Number(st.active_cluster_count || (st.active ? 1 : 0));
+        const maxC = Number(st.max_clusters || Math.max(1, Math.floor(Number(st.parallel_workers || 4) / 4)));
         const rTag = st.round ? ` R${st.round}` : '';
         const lTag = st.lifeline_used ? ' + LIFELINE' : '';
-        badge.textContent = st.active ? `4W RELAY${rTag}${lTag}` : (CLUSTER_MODE_ENABLED ? 'CLUSTER: ON' : 'CLUSTER: OFF (SOLO LANES)');
+        badge.textContent = st.active
+          ? `${activeN}×4W RELAY${rTag}${lTag}`
+          : (CLUSTER_MODE_ENABLED ? `CLUSTER: ON (${maxC}×4W)` : 'CLUSTER: OFF (SOLO LANES)');
         badge.className = 'badge ' + (st.active ? 'b-winner' : (CLUSTER_MODE_ENABLED ? 'b-verified' : 'b-partial'));
       }
       if (btn) {
-        btn.textContent = CLUSTER_MODE_ENABLED ? 'Cluster Mode: ON' : 'Cluster Mode: OFF';
+        const maxC = Number(st.max_clusters || Math.max(1, Math.floor(Number(st.parallel_workers || 4) / 4)));
+        btn.textContent = CLUSTER_MODE_ENABLED ? `Cluster Mode: ON (${maxC}×4W)` : 'Cluster Mode: OFF';
         btn.className = CLUSTER_MODE_ENABLED ? 'small emerald' : 'small';
       }
       if (meta) {
@@ -4690,34 +4695,58 @@ async function loadClusterProverStatus() {
         const cRej = Number(st.critic_rejected_total || 0);
         meta.textContent = `Runs: ${st.total_runs || 0} • Proved: ${st.cluster_proved || 0} • Lemmas: ${st.lemmas_verified_total || 0} • Critic: ${cPass}✓ / ${cRej}✗`;
       }
+      const activeList = Array.isArray(st.active_clusters) && st.active_clusters.length
+        ? st.active_clusters
+        : (st.active && st.active_target ? [{ slot: 1, target: st.active_target, round: st.round || 1, lifeline_used: st.lifeline_used, workers: st.workers || {} }] : []);
       if (tLine) {
-        if (st.active && st.active_target) {
-          tLine.innerHTML = `<strong style="color:var(--accent);">Active Target:</strong> [${esc(st.active_target.track || 'open')}] #${esc(st.active_target.id)} ${esc(st.active_target.title || '')} <span style="opacity:0.8;">(Decomposer: ${esc(st.active_target.decomposer || 'codebot-3.0-8b')})</span>`;
+        if (activeList.length > 1) {
+          tLine.innerHTML = activeList.map(c =>
+            `<div><strong style="color:var(--accent);">Squad #${esc(c.slot)} (R${esc(c.round || 1)}${c.lifeline_used ? '+LIFE' : ''}):</strong> [${esc((c.target || {}).track || 'open')}] #${esc((c.target || {}).id)} ${esc((c.target || {}).title || '')}</div>`
+          ).join('');
+        } else if (activeList.length === 1) {
+          const t = activeList[0].target || {};
+          tLine.innerHTML = `<strong style="color:var(--accent);">Active Target:</strong> [${esc(t.track || 'open')}] #${esc(t.id)} ${esc(t.title || '')} <span style="opacity:0.8;">(Decomposer: ${esc(t.decomposer || 'codebot-3.0-8b')})</span>`;
         } else if (Array.isArray(st.recent_runs) && st.recent_runs.length) {
           const r = st.recent_runs[0];
           const resBadge = r.proved ? `<span class="badge b-verified">PROVED via ${esc(r.winning_worker || 'cluster')}</span>` : `<span class="badge b-partial">UNPROVED</span>`;
           tLine.innerHTML = `Last Cluster Attack: #${esc(r.id)} ${esc(r.title || '')} ${resBadge} • ${esc(r.lemmas_verified || 0)} helper lemmas • ${esc(r.elapsed_s || 0)}s`;
         } else {
-          tLine.textContent = 'All 4 lanes team up on ONE hard Lean 4 theorem: W1 Direct Neural • W2 Subgoal A • W3 Subgoal B + Scout • W4 Recombiner.';
+          tLine.textContent = 'Each 4-lane squad teams up on ONE hard Lean 4 theorem (8 workers = 2×4W squads in parallel!): W1 Direct • W2 Subgoal A • W3 Subgoal B + Scout • W4 Recombiner.';
         }
       }
       if (grid) {
-        const ws = st.workers || {};
         const defs = [
           ['W1', 'Direct Neural+Tactic'],
           ['W2', 'Subgoal Lemma A'],
           ['W3', 'Subgoal Lemma B + Scout'],
           ['W4', 'Recombiner Synthesizer'],
         ];
-        grid.innerHTML = defs.map(([wid, fallbackRole]) => {
-          const w = ws[wid] || { role: fallbackRole, state: 'IDLE', detail: 'Ready for next hard theorem' };
-          const stUp = String(w.state || 'IDLE').toUpperCase();
-          const bCls = (stUp === 'PROVED' || stUp === 'VERIFIED_LEMMA') ? 'b-verified' : (stUp === 'CRITIC_REJECTED' ? 'b-rejected' : ((stUp === 'PROVING' || stUp === 'SYNTHESIZING' || stUp === 'HELPING' || stUp === 'STARTING') ? 'b-winner' : 'b-partial'));
-          return `<div style="padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.09);background:rgba(9,14,29,0.52);font-size:0.75rem;">` +
-            `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;"><strong>${esc(wid)} • ${esc(w.role || fallbackRole)}</strong><span class="badge ${bCls}" style="font-size:0.65rem;">${esc(stUp)}</span></div>` +
-            `<div class="step-meta" style="margin-top:3px;font-size:0.71rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(w.detail || '')}">${esc(w.detail || 'Ready')}</div>` +
-            `</div>`;
-        }).join('');
+        if (activeList.length > 1) {
+          grid.innerHTML = activeList.map(c => {
+            const ws = c.workers || {};
+            const pills = defs.map(([wid, fb]) => {
+              const w = ws[wid] || { role: fb, state: 'IDLE', detail: 'Ready' };
+              const stUp = String(w.state || 'IDLE').toUpperCase();
+              const bCls = (stUp === 'PROVED' || stUp === 'VERIFIED_LEMMA') ? 'b-verified' : (stUp === 'CRITIC_REJECTED' ? 'b-rejected' : ((stUp === 'PROVING' || stUp === 'SYNTHESIZING' || stUp === 'HELPING' || stUp === 'STARTING') ? 'b-winner' : 'b-partial'));
+              return `<div class="fleet-line-clip" style="font-size:0.70rem;margin-top:3px;"><span class="badge ${bCls}" style="font-size:0.61rem;">${wid}:${esc(stUp)}</span> ${esc(w.detail || fb)}</div>`;
+            }).join('');
+            return `<div style="padding:7px 9px;border-radius:8px;border:1px solid rgba(56,189,248,0.28);background:rgba(9,14,29,0.58);min-width:0;overflow:hidden;">` +
+              `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;"><strong>Squad #${esc(c.slot)} • #${esc((c.target || {}).id)}</strong><span class="badge b-winner" style="font-size:0.63rem;">R${esc(c.round || 1)}${c.lifeline_used ? '+LIFE' : ''}</span></div>` +
+              `<div class="step-meta fleet-line-clip" style="font-size:0.71rem;margin-top:2px;">${esc((c.target || {}).title || '')}</div>` +
+              pills + `</div>`;
+          }).join('');
+        } else {
+          const ws = (activeList[0] ? activeList[0].workers : st.workers) || {};
+          grid.innerHTML = defs.map(([wid, fallbackRole]) => {
+            const w = ws[wid] || { role: fallbackRole, state: 'IDLE', detail: 'Ready for next hard theorem' };
+            const stUp = String(w.state || 'IDLE').toUpperCase();
+            const bCls = (stUp === 'PROVED' || stUp === 'VERIFIED_LEMMA') ? 'b-verified' : (stUp === 'CRITIC_REJECTED' ? 'b-rejected' : ((stUp === 'PROVING' || stUp === 'SYNTHESIZING' || stUp === 'HELPING' || stUp === 'STARTING') ? 'b-winner' : 'b-partial'));
+            return `<div style="padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.09);background:rgba(9,14,29,0.52);font-size:0.75rem;min-width:0;overflow:hidden;">` +
+              `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;"><strong>${esc(wid)} • ${esc(w.role || fallbackRole)}</strong><span class="badge ${bCls}" style="font-size:0.65rem;">${esc(stUp)}</span></div>` +
+              `<div class="step-meta fleet-line-clip" style="margin-top:3px;font-size:0.71rem;" title="${esc(w.detail || '')}">${esc(w.detail || 'Ready')}</div>` +
+              `</div>`;
+          }).join('');
+        }
       }
       const rFeed = document.getElementById('clusterRelayFeed');
       if (rFeed) {
@@ -4834,22 +4863,29 @@ async function loadFleetWorkers(force = false) {
               `</div>`
             ).join('') + `</div>`;
 
-          // Live 4W Cluster banner + worker pills if active
+          // Live 4W Cluster banner(s) — supports 1x4W or 2x4W simultaneous squads!
           let clusterLiveHtml = '';
-          if (n.cluster_active && n.cluster_target) {
-            const cw = act.cluster_workers || {};
-            const wPills = ['W1', 'W2', 'W3', 'W4'].map(wid => {
-              const info = cw[wid] || { state: 'IDLE' };
-              const sUp = String(info.state || 'IDLE').toUpperCase();
-              const cls = (sUp === 'PROVED' || sUp === 'VERIFIED_LEMMA') ? 'b-verified' : (sUp === 'CRITIC_REJECTED' ? 'b-rejected' : ((sUp === 'PROVING' || sUp === 'SYNTHESIZING' || sUp === 'HELPING') ? 'b-winner' : 'b-partial'));
-              return `<span class="badge ${cls}" style="font-size:0.62rem;" title="${esc(info.detail || '')}">${wid}:${esc(sUp)}</span>`;
-            }).join(' ');
-            const rTag = act.cluster_round ? `R${act.cluster_round}` : 'R1';
-            const lTag = act.cluster_lifeline ? '+LIFELINE' : '';
-            clusterLiveHtml = `<div style="padding:5px 7px;border-radius:7px;background:rgba(56,189,248,0.10);border:1px solid rgba(56,189,248,0.28);margin-bottom:6px;font-size:0.73rem;">` +
-              `<div style="margin-bottom:4px;"><strong style="color:var(--accent);">⚡ 4W ${esc(rTag)}${esc(lTag)}:</strong> #${esc(n.cluster_target.id)} ${esc((n.cluster_target.title || '').slice(0, 46))}</div>` +
-              `<div style="display:flex;gap:4px;flex-wrap:wrap;">${wPills}</div>` +
-            `</div>`;
+          const cSquads = Array.isArray(act.active_clusters) && act.active_clusters.length
+            ? act.active_clusters
+            : (n.cluster_active && n.cluster_target ? [{ slot: 1, target: n.cluster_target, round: act.cluster_round || 1, lifeline_used: act.cluster_lifeline, workers: act.cluster_workers || {} }] : []);
+          if (cSquads.length) {
+            clusterLiveHtml = cSquads.map(sq => {
+              const cw = sq.workers || {};
+              const wPills = ['W1', 'W2', 'W3', 'W4'].map(wid => {
+                const info = cw[wid] || { state: 'IDLE' };
+                const sUp = String(info.state || 'IDLE').toUpperCase();
+                const cls = (sUp === 'PROVED' || sUp === 'VERIFIED_LEMMA') ? 'b-verified' : (sUp === 'CRITIC_REJECTED' ? 'b-rejected' : ((sUp === 'PROVING' || sUp === 'SYNTHESIZING' || sUp === 'HELPING') ? 'b-winner' : 'b-partial'));
+                return `<span class="badge ${cls}" style="font-size:0.62rem;" title="${esc(info.detail || '')}">${wid}:${esc(sUp)}</span>`;
+              }).join(' ');
+              const rTag = sq.round ? `R${sq.round}` : 'R1';
+              const lTag = sq.lifeline_used ? '+LIFELINE' : '';
+              const sqLbl = cSquads.length > 1 ? `Squad #${esc(sq.slot)} (${esc(rTag)}${esc(lTag)})` : `4W ${esc(rTag)}${esc(lTag)}`;
+              const tgt = sq.target || {};
+              return `<div style="padding:5px 7px;border-radius:7px;background:rgba(56,189,248,0.10);border:1px solid rgba(56,189,248,0.28);margin-bottom:6px;font-size:0.73rem;min-width:0;overflow:hidden;">` +
+                `<div class="fleet-line-clip" style="margin-bottom:4px;"><strong style="color:var(--accent);">⚡ ${sqLbl}:</strong> #${esc(tgt.id)} ${esc((tgt.title || '').slice(0, 48))}</div>` +
+                `<div style="display:flex;gap:4px;flex-wrap:wrap;">${wPills}</div>` +
+              `</div>`;
+            }).join('');
           }
 
           // Active worker lanes list
@@ -6519,7 +6555,9 @@ def create_app(
     def api_cluster_prover_status() -> dict[str, Any]:
         store = get_store()
         st = get_proof_cluster_status(store)
-        st["parallel_workers"] = int(engine.config.parallel_workers)
+        pw = int(engine.config.parallel_workers)
+        st["parallel_workers"] = pw
+        st["max_clusters"] = max(1, pw // 4)
         return st
 
     @app.post("/api/cluster-prover/toggle", dependencies=[Depends(require_auth)])
@@ -6670,6 +6708,7 @@ def create_app(
                 "cluster_round": int(cl_st.get("round") or 1),
                 "cluster_lifeline": bool(cl_st.get("lifeline_used", False)),
                 "cluster_workers": dict(cl_st.get("workers") or {}),
+                "active_clusters": list(cl_st.get("active_clusters") or []),
             },
             "rival_profile": dict(rival_prof or {}),
         }

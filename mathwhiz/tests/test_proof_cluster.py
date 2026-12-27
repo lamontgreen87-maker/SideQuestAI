@@ -563,6 +563,17 @@ def test_fleet_worker_control_and_universal_cluster_key(tmp_path: Path) -> None:
     )
     assert ordered[0]["id"] == 2
 
+    # 8 workers exposes max_clusters == 2 (2x4W concurrent squads!)
+    client.post(
+        "/api/fleet/workers/control",
+        headers={"X-Math-Whiz-Token": "universal_master_key_999"},
+        json={"target_url": "local", "parallel_workers": 8},
+    )
+    st8 = client.get("/api/cluster-prover/status").json()
+    assert st8["parallel_workers"] == 8
+    assert st8["max_clusters"] == 2
+
+
 
 
 

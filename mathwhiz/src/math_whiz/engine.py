@@ -1653,15 +1653,23 @@ class EngineCoordinator:
         with self._lock:
             if qid in self._in_flight_stage8_ids:
                 return {"started": False, "error": f"Theorem #{qid} is already in flight"}
-            if any(m.get("kind") == "autopilot_stage8_cluster" for m in self._active_futures.values()):
-                return {"started": False, "error": "A 4-worker cooperative proof cluster is already running"}
+            active_clusters_now = sum(
+                1 for m in self._active_futures.values() if m.get("kind") == "autopilot_stage8_cluster"
+            )
+            max_clusters = max(1, int(self.config.parallel_workers) // 4)
+            if active_clusters_now >= max_clusters:
+                return {
+                    "started": False,
+                    "error": f"All {max_clusters}×4W cooperative proof cluster slot(s) are already running",
+                }
             self._in_flight_stage8_ids.add(qid)
             trk_lbl = str(item.get("track") or "open")
             ttl_lbl = str(item.get("title") or f"Theorem #{qid}")[:30]
+            slot_num = active_clusters_now + 1
             if self._executor is not None:
                 fut = self._executor.submit(self._run_idle_stage8_cluster, item)
                 self._active_futures[fut] = {
-                    "label": f"4-Worker Cluster [{trk_lbl}] #{qid}: {ttl_lbl}",
+                    "label": f"4W Cluster #{slot_num} [{trk_lbl}] #{qid}: {ttl_lbl}",
                     "kind": "autopilot_stage8_cluster",
                     "started_at": time.time(),
                     "job": None,
@@ -2453,53 +2461,61 @@ class EngineCoordinator:
                         }
                         aux_active = True
 
-                    # 2. Cooperative 4-Worker Proof Cluster + remaining parallel Stage 8/9 theorem slots
+                    # 2. Cooperative 4-Worker Proof Cluster(s) — runs 1x4W at 4-7 workers, or 2x4W simultaneously at 8 workers!
                     will_drain_stage8 = bool(stage8_open_now > 0 or curriculum_mode == "stage8_drill")
                     effective_slots_used = sum(
                         4 if meta.get("kind") == "autopilot_stage8_cluster" else 1
                         for meta in self._active_futures.values()
                     )
-                    cluster_active = "autopilot_stage8_cluster" in active_kinds
+                    active_cluster_count = sum(
+                        1 for meta in self._active_futures.values() if meta.get("kind") == "autopilot_stage8_cluster"
+                    )
                     cluster_mode_on = bool(
                         is_cluster_proof_mode_enabled(store) and self.config.parallel_workers >= 4
                     )
+                    max_clusters = max(1, int(self.config.parallel_workers) // 4) if cluster_mode_on else 0
                     dispatched_s8 = 0
-                    if (
+                    while (
                         will_drain_stage8
                         and cluster_mode_on
-                        and not cluster_active
+                        and active_cluster_count < max_clusters
                         and (effective_slots_used + 4) <= self.config.parallel_workers
                         and stage8_candidates
                     ):
                         avail_cluster = [
                             c for c in stage8_candidates if int(c["id"]) not in self._in_flight_stage8_ids
                         ]
-                        if avail_cluster:
-                            # Prioritize this PC's Rival Specialty tracks + node-unique hash so both PCs diverge!
-                            avail_cluster = order_stage8_for_rival(store, avail_cluster)
-                            picked_c = avail_cluster[0]
-                            cid = int(picked_c["id"])
-                            self._in_flight_stage8_ids.add(cid)
-                            self._idle_cycle += 1
-                            self._mode_last_cycle["stage8_drill"] = scan_cycle
-                            self._log_event("autopilot", f"4-Worker Cluster Mode: {curriculum_reason}")
-                            dispatched_s8 += 1
-                            fut = self._executor.submit(self._run_idle_stage8_cluster, picked_c)
-                            trk_lbl = str(picked_c.get("track") or "open")
-                            ttl_lbl = str(picked_c.get("title") or f"Theorem #{cid}")[:28]
-                            self._active_futures[fut] = {
-                                "label": f"4-Worker Cluster [{trk_lbl}] #{cid}: {ttl_lbl}",
-                                "kind": "autopilot_stage8_cluster",
-                                "started_at": time.time(),
-                                "job": None,
-                                "exclusive": False,
-                            }
-                            effective_slots_used += 4
-                            cluster_active = True
+                        if not avail_cluster:
+                            break
+                        # Prioritize this PC's Rival Specialty tracks + node-unique hash so both PCs diverge!
+                        avail_cluster = order_stage8_for_rival(store, avail_cluster)
+                        picked_c = avail_cluster[0]
+                        cid = int(picked_c["id"])
+                        self._in_flight_stage8_ids.add(cid)
+                        self._idle_cycle += 1
+                        self._mode_last_cycle["stage8_drill"] = scan_cycle
+                        slot_num = active_cluster_count + 1
+                        self._log_event("autopilot", f"4W Cluster #{slot_num}/{max_clusters}: {curriculum_reason}")
+                        dispatched_s8 += 1
+                        fut = self._executor.submit(self._run_idle_stage8_cluster, picked_c)
+                        trk_lbl = str(picked_c.get("track") or "open")
+                        ttl_lbl = str(picked_c.get("title") or f"Theorem #{cid}")[:28]
+                        self._active_futures[fut] = {
+                            "label": f"4W Cluster #{slot_num} [{trk_lbl}] #{cid}: {ttl_lbl}",
+                            "kind": "autopilot_stage8_cluster",
+                            "started_at": time.time(),
+                            "job": None,
+                            "exclusive": False,
+                        }
+                        effective_slots_used += 4
+                        active_cluster_count += 1
 
-                    # Reserve 4 slots for the cooperative cluster when enabled & not yet active so solo items never starve it!
+                    # Reserve 4 slots per pending cooperative cluster so solo items never starve 1x4W or 2x4W!
+                    needed_clusters = max(0, max_clusters - active_cluster_count)
                     reserve_for_cluster = (
-                        4 if (will_drain_stage8 and cluster_mode_on and not cluster_active and stage8_candidates) else 0
+                        needed_clusters * 4
+                        if (will_drain_stage8 and cluster_mode_on and needed_clusters > 0 and stage8_candidates)
+                        else 0
                     )
                     solo_slot_cap = max(0, self.config.parallel_workers - reserve_for_cluster)
 
