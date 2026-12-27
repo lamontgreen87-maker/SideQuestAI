@@ -895,23 +895,52 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     .bot-mood-solved .bot-body { animation: mwFloat 1.1s ease-in-out 2; }
     .bot-mood-stumped .bot-body { animation: mwShake 0.45s ease-in-out 2; }
     .subrung-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr)); gap: 8px; margin-bottom: 12px; }
-    .fleet-stats-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 7px; }
+    .fleet-stats-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 7px; min-width: 0; }
+    .fleet-node-card, #fleetNodesGrid > *, #clusterWorkersGrid > *, #fleetControlBox, #proofClusterBox, .engine-deck {
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+    .fleet-node-card {
+      width: 100%;
+      overflow: hidden;
+      word-break: break-word;
+    }
+    .fleet-line-clip {
+      display: block;
+      max-width: 100%;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .fleet-sliders-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      font-size: 0.75rem;
+      min-width: 0;
+    }
+    .fleet-sliders-grid label { min-width: 0; }
+    .fleet-sliders-grid input[type=range] { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
     html, body { max-width: 100%; overflow-x: hidden; }
     @media (max-width: 680px) {
-      .wrap { padding: 10px 8px 28px; }
+      .wrap { padding: 10px 8px 28px; max-width: 100%; overflow-x: hidden; }
       header, .engine-top, .sub-head { flex-direction: column; align-items: stretch; gap: 8px; }
       .sliders { width: 100%; gap: 8px; }
       .slider-item { width: 100%; justify-content: space-between; }
       .slider-item input[type=range] { flex: 1; max-width: 170px; }
       .two-col, .live-strip, #fleetNodesGrid, #clusterWorkersGrid, #msPrizesGrid, #symbiosisBanner {
-        grid-template-columns: 1fr !important;
+        grid-template-columns: minmax(0, 1fr) !important;
       }
       .fleet-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .fleet-sliders-grid { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+      .fleet-node-card select { width: 100%; max-width: 100%; box-sizing: border-box; }
       #universalKeyInput { min-width: 0 !important; width: 100%; flex: 1 1 100%; }
-      .card, .engine-deck, #proofClusterBox, #fleetControlBox { padding: 10px 10px; }
+      .card, .engine-deck, #proofClusterBox, #fleetControlBox { padding: 10px 9px; }
       .scoreboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .tabs { gap: 5px; }
-      button.small { padding: 6px 8px; font-size: 0.74rem; }
+      button.small { padding: 6px 8px; font-size: 0.74rem; max-width: 100%; }
       table { display: block; overflow-x: auto; white-space: nowrap; }
     }
   </style>
@@ -4826,21 +4855,21 @@ async function loadFleetWorkers(force = false) {
           // Active worker lanes list
           const awList = Array.isArray(act.active_workers) ? act.active_workers : [];
           const workersListHtml = awList.length
-            ? `<div style="margin-bottom:6px;padding:5px 7px;border-radius:7px;background:rgba(15,23,42,0.55);border:1px solid rgba(255,255,255,0.06);">` +
+            ? `<div style="margin-bottom:6px;padding:5px 7px;border-radius:7px;background:rgba(15,23,42,0.55);border:1px solid rgba(255,255,255,0.06);min-width:0;overflow:hidden;">` +
                 `<div class="step-meta" style="font-size:0.68rem;font-weight:700;color:#93c5fd;margin-bottom:3px;">Active Lanes (${awList.length}/${pw}) • Session +${esc(st.session_completed || 0)} • Uptime ${esc(upStr)}</div>` +
                 awList.slice(0, 5).map(w =>
-                  `<div class="step-meta" style="font-size:0.70rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(w.label || '')}">• ${esc(w.label || 'working')} <span style="opacity:0.75;">(${esc(w.elapsed_s ?? 0)}s)</span></div>`
+                  `<div class="step-meta fleet-line-clip" style="font-size:0.70rem;" title="${esc(w.label || '')}">• ${esc(w.label || 'working')} <span style="opacity:0.75;">(${esc(w.elapsed_s ?? 0)}s)</span></div>`
                 ).join('') +
               `</div>`
             : `<div class="step-meta" style="font-size:0.71rem;margin-bottom:6px;">Active Lanes: 0/${pw} (Idle) • Session +${esc(st.session_completed || 0)} • Uptime ${esc(upStr)}</div>`;
 
           // Focus + latest events
-          const focusTxt = act.focus_reason ? `<div class="step-meta" style="font-size:0.70rem;margin-bottom:4px;"><strong>Focus:</strong> ${esc(act.focus_reason)}</div>` : '';
+          const focusTxt = act.focus_reason ? `<div class="step-meta" style="font-size:0.70rem;margin-bottom:4px;overflow-wrap:anywhere;"><strong>Focus:</strong> ${esc(act.focus_reason)}</div>` : '';
           const recEvs = Array.isArray(act.recent_events) ? act.recent_events.slice(0, 3) : [];
           const recHtml = recEvs.length
-            ? `<div style="margin-bottom:7px;padding:4px 7px;border-radius:6px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.05);">` +
+            ? `<div style="margin-bottom:7px;padding:4px 7px;border-radius:6px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.05);min-width:0;overflow:hidden;">` +
                 `<div class="step-meta" style="font-size:0.66rem;font-weight:700;margin-bottom:2px;">Latest Activity</div>` +
-                recEvs.map(ev => `<div class="step-meta" style="font-size:0.68rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(ev.message || '')}">› ${esc(ev.message || '')}</div>`).join('') +
+                recEvs.map(ev => `<div class="step-meta fleet-line-clip" style="font-size:0.68rem;" title="${esc(ev.message || '')}">› ${esc(ev.message || '')}</div>`).join('') +
               `</div>`
             : '';
 
@@ -4859,24 +4888,24 @@ async function loadFleetWorkers(force = false) {
           ['frontier_explorer', '🔭 Frontier Explorer'],
           ['balanced', '⚖️ Balanced Generalist'],
         ].map(([k, lbl]) => `<option value="${k}" ${rpStyle === k ? 'selected' : ''}>${lbl}</option>`).join('');
-        return `<div style="padding:10px 11px;border-radius:10px;border:1px solid ${n.online ? 'rgba(52,211,153,0.34)' : 'rgba(248,113,113,0.28)'};background:rgba(9,14,29,0.62);">` +
-          `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">` +
-            `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">` +
-              `<strong style="font-size:0.89rem;">${esc(n.hostname || n.url)}</strong>` +
-              `<span class="step-meta" style="font-size:0.70rem;">${esc(n.display_url || n.url)}</span>` +
+        return `<div class="fleet-node-card" style="padding:10px 10px;border-radius:10px;border:1px solid ${n.online ? 'rgba(52,211,153,0.34)' : 'rgba(248,113,113,0.28)'};background:rgba(9,14,29,0.62);">` +
+          `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;min-width:0;">` +
+            `<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0;max-width:100%;">` +
+              `<strong style="font-size:0.88rem;">${esc(n.hostname || n.url)}</strong>` +
+              `<span class="step-meta" style="font-size:0.69rem;word-break:break-all;">${esc(n.display_url || n.url)}</span>` +
               stageTag + rpTag +
             `</div>` +
             onlineBadge +
           `</div>` +
           bodyHtml +
-          `<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:7px;">` +
+          `<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:7px;min-width:0;">` +
             `<button class="${apCls}" type="button" ${n.online ? '' : 'disabled'} onclick="fleetControlUI('${safeUrl}', {auto_pilot: ${!n.auto_pilot}}, this)">Auto-Pilot: ${n.auto_pilot ? 'ON' : 'OFF'}</button>` +
             `<button class="${clCls}" type="button" ${n.online ? '' : 'disabled'} onclick="fleetControlUI('${safeUrl}', {cluster_enabled: ${!n.cluster_enabled}}, this)">4W Cluster: ${n.cluster_enabled ? 'ON' : 'OFF'}</button>` +
             `<button class="small amber" type="button" ${n.online ? '' : 'disabled'} onclick="fleetControlUI('${safeUrl}', {run_cluster_now: true}, this)">⚡ Attack 4W</button>` +
             `<button class="${rpIndep ? 'small purple' : 'small'}" type="button" ${n.online ? '' : 'disabled'} onclick="fleetControlUI('${safeUrl}', {independent_brain: ${!rpIndep}}, this)" title="When Separate Brain is ON, this PC keeps its own PyTorch weights while still sharing code, theorems & discoveries">${rpIndep ? '🧠 Separate Brain' : '🧬 Shared Brain'}</button>` +
-            `<select ${n.online ? '' : 'disabled'} onchange="fleetControlUI('${safeUrl}', {rival_style: this.value}, null)" style="padding:4px 6px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:0.72rem;">${styleOpts}</select>` +
+            `<select ${n.online ? '' : 'disabled'} onchange="fleetControlUI('${safeUrl}', {rival_style: this.value}, null)" style="padding:4px 6px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:0.72rem;max-width:100%;">${styleOpts}</select>` +
           `</div>` +
-          `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:0.75rem;">` +
+          `<div class="fleet-sliders-grid">` +
             `<label style="display:flex;flex-direction:column;gap:2px;">` +
               `<span>Workers: <strong id="flPwVal_${idx}">${pw}</strong></span>` +
               `<input type="range" min="1" max="8" value="${pw}" ${n.online ? '' : 'disabled'} onmousedown="FLEET_SLIDER_BUSY=true" ontouchstart="FLEET_SLIDER_BUSY=true" oninput="document.getElementById('flPwVal_${idx}').textContent=this.value" onchange="FLEET_SLIDER_BUSY=false;fleetControlUI('${safeUrl}', {parallel_workers: Number(this.value)}, null)" />` +
