@@ -52,7 +52,7 @@ _CONTROL_CLAIM_RE = re.compile(
     re.I,
 )
 _PERM_CLAIM_RE = re.compile(
-    r"\b(?:\d+\s+permutation\s+null|permutation\s+null|permuting\s+one\s+variable|monte\s+carlo\s+null|time[- ]slide\s+null)\b",
+    r"\b(?:\d+\s+permutation\s+nulls?|permutation\s+nulls?|permuting\s+one\s+variable|monte\s+carlo\s+nulls?|time[- ]slide\s+nulls?)\b",
     re.I,
 )
 _RESIDUAL_CODE_TOKENS = (
@@ -260,25 +260,83 @@ def _detect_broken_corrcoef_ast(tree: ast.AST) -> Optional[str]:
     return None
 
 
+_LOADER_FUNC_NAMES = {"load_catalog", "load_gwtc_events", "load_gwosc_strain"}
+
+
+def _detect_unused_catalog_load_ast(tree: ast.AST) -> Optional[str]:
+    """Detect loading a real catalog (`g = load_gwtc_events(...)`) and never actually reading it."""
+    scopes: List[List[ast.stmt]] = []
+    if isinstance(tree, ast.Module):
+        scopes.append(list(tree.body))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            scopes.append(list(node.body))
+
+    for stmts in scopes:
+        loaded_vars: Dict[str, str] = {}
+        read_vars: Set[str] = set()
+        for st in stmts:
+            # Skip nested function defs when inspecting outer scope
+            if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for sub in ast.walk(st):
+                if isinstance(sub, ast.Assign) and len(sub.targets) == 1 and isinstance(sub.targets[0], ast.Name):
+                    if isinstance(sub.value, ast.Call):
+                        fn = sub.value.func.id if isinstance(sub.value.func, ast.Name) else (sub.value.func.attr if isinstance(sub.value.func, ast.Attribute) else "")
+                        if fn in _LOADER_FUNC_NAMES:
+                            loaded_vars[sub.targets[0].id] = fn
+                elif isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Load):
+                    read_vars.add(sub.id)
+        for vname, fn in loaded_vars.items():
+            if vname not in read_vars:
+                return (
+                    f"unused_catalog_load: `{vname} = {fn}(...)` loads real data but never uses `{vname}` "
+                    "in any computation — compute directly on the loaded catalog arrays"
+                )
+    return None
+
+
+_DEFINITIONAL_TAUTOLOGY_PAIRS: Tuple[Tuple[str, str, str], ...] = (
+    ("dm_fitb", "dm_exc_ne2001", "CHIME/FRB `dm_exc_ne2001` is definitionally `dm_fitb - dm_gal_ne2001`"),
+    ("dm_fitb", "dm_exc_ymw16", "CHIME/FRB `dm_exc_ymw16` is definitionally `dm_fitb - dm_gal_ymw16`"),
+    ("dm_exc_ne2001", "dm_exc_ymw16", "CHIME/FRB `dm_exc_ne2001` and `dm_exc_ymw16` are two Galactic subtractions of the same `dm_fitb`"),
+    ("zhd", "zhel", "Pantheon+ `zhd` and `zhel` are Hubble-diagram vs heliocentric redshifts of the exact same supernova"),
+)
+
+
+def _detect_definitional_tautology(code: str, claim_blob: str) -> Optional[str]:
+    """Catch trivial correlations between two columns that are algebraically the same quantity (X vs X - small_model)."""
+    c_low = code.lower()
+    if not any(tok in c_low for tok in ("spearmanr", "pearsonr", "corrcoef", "linregress")):
+        return None
+    for col_a, col_b, why in _DEFINITIONAL_TAUTOLOGY_PAIRS:
+        if col_a in c_low and col_b in c_low:
+            # Allow if the script explicitly tests the DIFFERENCE (e.g., Galactic model discrepancy) against an independent 3rd variable
+            has_diff_analysis = bool(
+                re.search(rf"{col_a}\s*-\s*{col_b}|{col_b}\s*-\s*{col_a}", c_low)
+                and any(indep in c_low for indep in ("width_fitb", "flux", "fluence", "snr", "scat_time", "sp_idx", "b_gal", "gb", "gl", "mu_sh0es", "m_b_corr"))
+            )
+            if not has_diff_analysis:
+                return f"definitional_catalog_tautology: {why} — correlating them yields trivial r~1 without physical novelty"
+    return None
+
+
 def _detect_duplicate_sections_ast(tree: ast.AST) -> Optional[str]:
     """Detect copy-pasted `run_section_1` / `run_section_2` performing the exact same computation twice."""
     sec_bodies: List[Tuple[str, str]] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef) and re.match(r"^run_section_\d+$", node.name):
-            # Keep only non-print, non-pass statements to compare actual computational AST
+            # Keep only non-print, non-pass, non-import statements to compare actual computational AST
             comp_stmts = []
             for st in node.body:
-                if isinstance(st, ast.Pass):
+                if isinstance(st, (ast.Pass, ast.Import, ast.ImportFrom)):
                     continue
                 if isinstance(st, ast.Expr) and isinstance(st.value, ast.Call):
                     fn = st.value.func
                     if isinstance(fn, ast.Name) and fn.id == "print":
                         continue
-                # Normalize local variable names only slightly? Exact AST dump catches copy-paste;
-                # also normalize common `xd`/`x` and `SEC1`/`SEC2` print wrappers already stripped.
                 comp_stmts.append(ast.dump(st, include_attributes=False))
             if comp_stmts:
-                # Normalize simple single-letter var renames like xd->x, yd->y in AST dump
                 sig = ";".join(comp_stmts)
                 sig_norm = re.sub(r"id='[a-zA-Z_][a-zA-Z0-9_]*'", "id='VAR'", sig)
                 sec_bodies.append((node.name, sig_norm))
@@ -296,18 +354,18 @@ def _detect_duplicate_sections_ast(tree: ast.AST) -> Optional[str]:
 
 
 def _detect_unphysical_hubble(title_hyp: str, out: str) -> Optional[str]:
-    """Catch wildly unphysical Hubble constant fits (e.g., H0 = 5.16e6 km/s/Mpc)."""
-    if not re.search(r"\b(?:hubble\s+(?:constant|flow)|h[0₀]\s*[≈=])\b", title_hyp, re.I):
+    """Catch wildly unphysical Hubble constant fits (e.g., H0 = 0.0596 or H0 = 5.16e6 km/s/Mpc)."""
+    if not re.search(r"\b(?:hubble\s+(?:constant|flow)|standard\s+siren|h[0₀]\s*[≈=~]|h_0\s*[≈=~])\b", title_hyp, re.I):
         return None
-    for m in re.finditer(r"(?:SEC1_OUT|H0|H_0)\s*=\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)", out):
+    for m in re.finditer(r"(?:SEC\d+_OUT|H0|H_0)\s*=\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)", out):
         try:
             val = float(m.group(1))
         except ValueError:
             continue
-        if abs(val) > 500.0 or val <= 0.0:
+        if val < 20.0 or val > 200.0:
             return (
-                f"unphysical_hubble_constant: measured H0/SEC1_OUT={val:.4g} is outside physical bounds "
-                "(expected ~50-100 km/s/Mpc)"
+                f"unphysical_hubble_constant: measured H0/SEC_OUT={val:.4g} is outside physical bounds "
+                "(expected ~50-100 km/s/Mpc; check km/s vs m/s units!)"
             )
     return None
 
@@ -361,9 +419,17 @@ def check_scientific_validity(
         circ_err = _detect_circular_subgroup_test(tree)
         if circ_err:
             return circ_err
+        unused_err = _detect_unused_catalog_load_ast(tree)
+        if unused_err:
+            return unused_err
         dup_err = _detect_duplicate_sections_ast(tree)
         if dup_err:
             return dup_err
+
+    # 3b. Definitional catalog tautology pairs (e.g., CHIME dm_fitb vs dm_exc_ne2001)
+    taut_err = _detect_definitional_tautology(code_s, claim_blob)
+    if taut_err:
+        return taut_err
 
     # 4. Synthetic fake data masquerading as observational catalog analysis
     uses_real_loader = any(tok in code_s for tok in _REAL_LOADER_TOKENS)

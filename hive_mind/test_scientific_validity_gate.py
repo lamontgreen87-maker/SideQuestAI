@@ -77,8 +77,8 @@ print(f"SEC1_OUT={r1:.6g} | aux={p1:.6g}")
 
 def test_rejects_unphysical_hubble_constant_and_broken_holdout():
     h_err = check_scientific_validity(
-        code="from open_catalog_loader import load_catalog\ncat = load_catalog('pantheon_sne', ['zhd', 'zhel'])\nprint('SEC1_OUT=5.16345e+06 | aux=PASS')",
-        out="SEC1_OUT=5.16345e+06 | aux=PASS",
+        code="from open_catalog_loader import load_catalog\ncat = load_catalog('pantheon_sne', ['zhd', 'mu_sh0es'])\nn = len(cat['discovery']['zhd'])\nprint(f'SEC1_OUT=5.16345e+06 | aux={n}')",
+        out="SEC1_OUT=5.16345e+06 | aux=100",
         title="Pantheon+ SNe Local Hubble Flow Fit",
         hypothesis="Weighted least-squares fit yields local Hubble constant H0 ≈ 73.4 km/s/Mpc.",
         data_first=True,
@@ -232,7 +232,7 @@ print(f"SEC2_OUT={r:.6g} | aux=ok")
         hypothesis="The slope of zhd vs mu_sh0es matches 5*log10(c/H0)+25.",
         data_first=True,
     )
-    assert e_sne is not None and "claimed_columns_missing_from_code" in e_sne
+    assert e_sne is not None and ("claimed_columns_missing_from_code" in e_sne or "definitional_catalog_tautology" in e_sne)
 
     # 3. Indirect zero-null variable assignment (replays 569a29b7)
     c_ind = """
@@ -250,5 +250,76 @@ print(f"SEC3_OUT={t_stat:.6g} | aux={p_val:.6g}")
         data_first=False,
     )
     assert e_ind is not None and "fake_zero_null_test" in e_ind
+
+
+def test_rejects_unused_catalog_load_00596_hubble_and_chime_dm_tautology():
+    # Replays 4153d19e: unused load_gwtc_events + duplicate sections + 1000x unit-bug H0=0.0595784
+    c_gwtc = """
+from open_catalog_loader import load_gwtc_events
+def run_section_1():
+    import numpy as np
+    from open_catalog_loader import load_gwtc_events
+    g = load_gwtc_events(['mass_1_source'])
+    h0 = 299792458.0 / (5031.9 * 1e6)
+    print(f"SEC1_OUT={h0:.6g} | aux=PASS")
+def run_section_2():
+    import numpy as np
+    gwtc_data = load_gwtc_events(['mass_1_source'])
+    h0 = 299792458.0 / (5031.9 * 1e6)
+    print(f"SEC2_OUT={h0:.6g} | aux=PASS")
+"""
+    e_gwtc = check_scientific_validity(
+        code=c_gwtc,
+        out="SEC1_OUT=0.0595784 | aux=PASS\nSEC2_OUT=0.0595784 | aux=PASS",
+        title="GWTC Slice #3: Standard Siren d_L/z Scaling",
+        hypothesis="The mean d_L/z of 5031.9 Mpc implies an inferred H0 ~ 72 km/s/Mpc.",
+        data_first=True,
+    )
+    assert e_gwtc is not None and ("unused_catalog_load" in e_gwtc or "unphysical_hubble_constant" in e_gwtc)
+
+    # Also test unphysical H0=0.0596 even when catalog IS used
+    e_h0_low = check_scientific_validity(
+        code="from open_catalog_loader import load_gwtc_events\ng = load_gwtc_events(['redshift'])\nn = len(g['redshift'])\nh0 = 299792458.0 / (float(g['redshift'].mean()) * 1e9)\nprint(f'SEC1_OUT={h0:.6g} | aux={n}')",
+        out="SEC1_OUT=0.0595784 | aux=90",
+        title="GWTC Slice #3: Standard Siren d_L/z Scaling",
+        hypothesis="Implies H0 ~ 72 km/s/Mpc.",
+        data_first=True,
+    )
+    assert e_h0_low is not None and "unphysical_hubble_constant" in e_h0_low
+
+    # Replays a2d45e31: CHIME dm_fitb vs dm_exc_ne2001 definitional tautology + plural permutation nulls uncomputed
+    c_frb = """
+from scipy.stats import spearmanr
+from open_catalog_loader import load_catalog
+cat = load_catalog('chime_frb', ['dm_fitb', 'dm_exc_ne2001'])
+r1 = spearmanr(cat['discovery']['dm_fitb'], cat['discovery']['dm_exc_ne2001'])[0]
+r2 = spearmanr(cat['holdout']['dm_fitb'], cat['holdout']['dm_exc_ne2001'])[0]
+print(f"SEC1_OUT={r1:.6g} | aux={r2:.6g}")
+"""
+    e_frb = check_scientific_validity(
+        code=c_frb,
+        out="SEC1_OUT=0.961974 | aux=0.973274",
+        title="Spearman Rank Correlation Between DM Fit and Excursion Model Correction",
+        hypothesis="Spearman correlation between dm_fitb and dm_exc_ne2001 outperforms >=200 permutation nulls at p < 0.01.",
+        data_first=True,
+    )
+    assert e_frb is not None and "definitional_catalog_tautology" in e_frb
+
+    # Test plural 'permutation nulls' specifically on non-tautological columns
+    c_noperm = """
+from scipy.stats import spearmanr
+from open_catalog_loader import load_catalog
+cat = load_catalog('chime_frb', ['dm_fitb', 'width_fitb'])
+r1, p1 = spearmanr(cat['discovery']['dm_fitb'], cat['discovery']['width_fitb'])
+print(f"SEC1_OUT={r1:.6g} | aux={p1:.6g}")
+"""
+    e_noperm = check_scientific_validity(
+        code=c_noperm,
+        out="SEC1_OUT=0.31 | aux=0.002",
+        title="CHIME FRB Dispersion vs Pulse Width",
+        hypothesis="Correlation between dm_fitb and width_fitb outperforms >=200 permutation nulls at p < 0.01.",
+        data_first=True,
+    )
+    assert e_noperm is not None and "uncomputed_claimed_permutation_null" in e_noperm
 
 
