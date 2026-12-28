@@ -48,11 +48,11 @@ _ZERO_NULL_RE = re.compile(
     re.I,
 )
 _CONTROL_CLAIM_RE = re.compile(
-    r"(?:controlling\s+for|partialing\s+out|after\s+controlling\s+for|holding\s+fixed|holding\s+constant|partial\s+residual|partial\s+correlation)\s+([a-zA-Z_][a-zA-Z0-9_\s-]{1,36})",
+    r"(?:controlling\s+for|partialing\s+out|after\s+controlling\s+for|accounting\s+for|holding\s+fixed|holding\s+constant|partial\s+residual|partial\s+correlation)\s+([a-zA-Z_][a-zA-Z0-9_\s-]{1,36})",
     re.I,
 )
 _PERM_CLAIM_RE = re.compile(
-    r"\b(?:\d+\s+permutation\s+nulls?|permutation[- ]nulls?|permuting\s+one\s+variable|monte\s+carlo\s+nulls?|time[- ]slide\s+nulls?)\b",
+    r"\b(?:\d+\s+permutation\s+nulls?|permutation[- ]nulls?|permuted\s+residuals?|null\s+distribution\s+of\s+permuted|permuting\s+one\s+variable|monte\s+carlo\s+nulls?|time[- ]slide\s+nulls?)\b",
     re.I,
 )
 _RESIDUAL_CODE_TOKENS = (
@@ -362,8 +362,8 @@ def _detect_unprinted_holdout_claim(title_hyp: str, code: str, out: str) -> Opti
         return None
     if "holdout" not in c_low:
         return "uncomputed_claimed_holdout: title/hypothesis claims holdout replication, but code never loads `cat['holdout']`"
-    # Check if SEC1_OUT and SEC2_OUT printed the exact same non-trivial float (e.g. both printed discovery!)
-    m1 = re.search(r"SEC1_OUT\s*=\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)", out)
+    # Check if SEC_OUT/SEC1_OUT and SEC2_OUT printed the exact same non-trivial float (e.g. both printed discovery!)
+    m1 = re.search(r"SEC1?_OUT\s*=\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)", out)
     m2 = re.search(r"SEC2_OUT\s*=\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)", out)
     if m1 and m2 and m1.group(1) == m2.group(1):
         try:
@@ -373,7 +373,79 @@ def _detect_unprinted_holdout_claim(title_hyp: str, code: str, out: str) -> Opti
         if abs(v) > 1e-9 and abs(v - 1.0) > 1e-9:
             return (
                 f"duplicate_discovery_instead_of_holdout: title/hypothesis claims holdout replication, "
-                f"but SEC1_OUT and SEC2_OUT printed identical value `{m1.group(1)}` (discovery evaluated twice)"
+                f"but Section 1 and Section 2 printed identical value `{m1.group(1)}` (discovery evaluated twice)"
+            )
+    return None
+
+
+def _detect_null_pvalue_contradiction(title_hyp: str, code: str, out: str) -> Optional[str]:
+    """Catch claims of statistical significance (`p < 0.01`, `significantly different`, `VERDICT=CONFIRMED`) contradicted by p > 0.05."""
+    claims_sig = bool(
+        re.search(
+            r"\b(?:p\s*<\s*0?\.\d+|statistically\s+significant|significantly\s+(?:different|higher|lower|greater|stronger|correlates?)|correlates?\s+significantly)\b",
+            title_hyp,
+            re.I,
+        )
+        or "VERDICT=CONFIRMED" in out
+    )
+    if not claims_sig:
+        return None
+    pvals: List[float] = []
+    # Explicit `(p=6.4799e-01)` or `p_val=0.708` or `p-value=0.65` in stdout
+    for m in re.finditer(r"(?:\bp(?:_?val(?:ue)?|-?value)?\s*=\s*)([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)", out, re.I):
+        try:
+            pv = float(m.group(1))
+            if 0.0 <= pv <= 1.0:
+                pvals.append(pv)
+        except ValueError:
+            continue
+    # Only treat `aux=<num>` as a p-value when the script explicitly formatted a p-value variable into `aux={p...}`
+    if re.search(r"aux\s*=\s*\{[^}]*\bp(?:_?val|val|value|erm)?\w*", code, re.I):
+        for m in re.finditer(r"\|\s*aux\s*=\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)", out):
+            try:
+                pv = float(m.group(1))
+                if 0.0 <= pv <= 1.0:
+                    pvals.append(pv)
+            except ValueError:
+                continue
+    if pvals and all(pv > 0.05 for pv in pvals):
+        return (
+            f"null_pvalue_contradicts_significance_claim: claim/verdict asserts statistical significance, "
+            f"but all measured p-values are non-significant ({', '.join(f'{p:.4g}' for p in pvals[:3])} > 0.05)"
+        )
+    return None
+
+
+def _is_pure_random_call(node: ast.AST) -> bool:
+    if not isinstance(node, ast.Call):
+        return False
+    fn = node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else "")
+    return fn in {"rand", "randn", "normal", "uniform", "randint", "random"}
+
+
+def _detect_random_vs_random_test_ast(tree: ast.AST, uses_real_loader: bool) -> Optional[str]:
+    """Catch fake `ttest_ind(np.random.rand(10), np.random.rand(10))` comparing two pure RNG draws with no data/model."""
+    if uses_real_loader:
+        return None
+    rng_vars: Set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and _is_pure_random_call(node.value):
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Name):
+                    rng_vars.add(tgt.id)
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        fn = node.func.id if isinstance(node.func, ast.Name) else (node.func.attr if isinstance(node.func, ast.Attribute) else "")
+        if fn not in _TWO_SAMPLE_TESTS or len(node.args) < 2:
+            continue
+        a0, a1 = node.args[0], node.args[1]
+        is_rng0 = _is_pure_random_call(a0) or (isinstance(a0, ast.Name) and a0.id in rng_vars)
+        is_rng1 = _is_pure_random_call(a1) or (isinstance(a1, ast.Name) and a1.id in rng_vars)
+        if is_rng0 and is_rng1:
+            return (
+                f"fake_random_vs_random_test: `{fn}` compares two raw `np.random.*` noise draws "
+                "with no real catalog or physical model"
             )
     return None
 
@@ -483,6 +555,7 @@ def check_scientific_validity(
         tree = ast.parse(code_s)
     except SyntaxError:
         tree = None
+    uses_real_loader = any(tok in code_s for tok in _REAL_LOADER_TOKENS)
     if tree is not None:
         zn_err = _detect_zero_null_ast(tree)
         if zn_err:
@@ -499,6 +572,9 @@ def check_scientific_validity(
         dup_err = _detect_duplicate_sections_ast(tree)
         if dup_err:
             return dup_err
+        rvr_err = _detect_random_vs_random_test_ast(tree, uses_real_loader)
+        if rvr_err:
+            return rvr_err
 
     # 3b. Definitional catalog tautology pairs (e.g., CHIME dm_fitb vs dm_exc_ne2001)
     taut_err = _detect_definitional_tautology(code_s, claim_blob)
@@ -506,7 +582,6 @@ def check_scientific_validity(
         return taut_err
 
     # 4. Synthetic fake data masquerading as observational catalog analysis
-    uses_real_loader = any(tok in code_s for tok in _REAL_LOADER_TOKENS)
     has_synth_rng = bool(_SYNTH_DATA_RE.search(code_s))
     claims_obs = bool(data_first or _OBS_CLAIM_RE.search(f"{title or ''} {hypothesis or ''}"))
     if claims_obs and has_synth_rng and not uses_real_loader:
@@ -540,6 +615,13 @@ def check_scientific_validity(
                     f"uncomputed_claimed_control: hypothesis claims partialing/controlling for `{raw_ctrl[:40]}`, "
                     "but code performs no regression residualization or stratification"
                 )
+            # If every `load_catalog(..., [col1, col2])` call only loads <=2 columns, a 3rd control variable was never loaded!
+            lc_lists = re.findall(r"load_catalog\s*\([^,]+,\s*\[([^\]]+)\]", code_s)
+            if lc_lists and all(len([c for c in lst.split(",") if c.strip()]) <= 2 for lst in lc_lists):
+                return (
+                    f"uncomputed_claimed_control: hypothesis claims controlling/accounting for `{raw_ctrl[:40]}`, "
+                    "but `load_catalog` only loads 2 columns with no 3rd control variable"
+                )
 
         if _PERM_CLAIM_RE.search(hyp_title):
             if not any(tok in non_import_low for tok in _PERM_CODE_TOKENS):
@@ -559,6 +641,10 @@ def check_scientific_validity(
         hold_err = _detect_unprinted_holdout_claim(hyp_title, code_s, out_s)
         if hold_err:
             return hold_err
+
+        null_p_err = _detect_null_pvalue_contradiction(hyp_title, code_s, out_s)
+        if null_p_err:
+            return null_p_err
 
     # 6. Physical parameter sanity checks (e.g., Hubble constant fit)
     h0_err = _detect_unphysical_hubble(f"{title or ''} {hypothesis or ''}", out_s)

@@ -400,4 +400,97 @@ print(f"SEC1_OUT={r:.6g} | aux={p:.6g}")
     assert e_fb is not None and "definitional_catalog_tautology" in e_fb
 
 
+def test_rejects_null_pvalue_confirmed_two_col_control_sec_out_dup_and_random_vs_random():
+    # 1. Replays d8cf0871: VERDICT=CONFIRMED with p=0.648 on p < 0.01 claim
+    c_sdss = """
+from scipy.stats import linregress, pearsonr
+from open_catalog_loader import load_catalog
+cat = load_catalog('smbh_quasars', ['g_minus_i', 'log_edd_ratio', 'z'])
+_h = cat['holdout']['g_minus_i']
+slope, intercept, r_val_d, p_val_d, _ = linregress(cat['discovery']['g_minus_i'], cat['discovery']['log_edd_ratio'])
+print(f"SEC1_OUT={r_val_d:.6g} | aux={p_val_d:.6g}")
+print(f"VERDICT=CONFIRMED | rho_d={r_val_d:.6f} (p={p_val_d:.4e})")
+"""
+    e_sdss = check_scientific_validity(
+        code=c_sdss,
+        out="SEC1_OUT=-0.009135 | aux=0.647993\nVERDICT=CONFIRMED | rho_d=-0.009135 (p=6.4799e-01)",
+        title="SDSS DR7 Quasar SMBH Scan",
+        hypothesis="The observed color index correlates significantly with log_edd_ratio at p < 0.01 across discovery and holdout.",
+        data_first=True,
+    )
+    assert e_sdss is not None and "null_pvalue_contradicts_significance_claim" in e_sdss
+
+    # 2. Replays dcb651f3: 'accounting for number of protein chains' while loading only 2 columns
+    c_pdb = """
+from scipy.stats import linregress
+from open_catalog_loader import load_catalog
+cat = load_catalog('pdb_proteins', ['mw_kda', 'resolution_a'])
+s, i, r, p, _ = linregress(cat['discovery']['mw_kda'], cat['discovery']['resolution_a'])
+print(f"SEC1_OUT={s:.6g} | aux={r:.6g}")
+"""
+    e_pdb = check_scientific_validity(
+        code=c_pdb,
+        out="SEC1_OUT=0.000195 | aux=0.1977",
+        title="Molecular Weight vs Structural Resolution in Protein Data Bank",
+        hypothesis="Molecular weight (mw_kda) scales positively with structural resolution (resolution_a), even after accounting for the number of protein chains.",
+        data_first=True,
+    )
+    assert e_pdb is not None and "uncomputed_claimed_control" in e_pdb
+
+    # 3. Replays ab1244b0: SEC_OUT == SEC2_OUT identical discovery value under holdout claim
+    c_buoy = """
+import numpy as np
+from open_catalog_loader import load_catalog
+cat = load_catalog('ocean_buoys', ['wind_ms', 'wave_steepness'])
+k, c = np.polyfit(cat['discovery']['wind_ms'], cat['discovery']['wave_steepness'], 1)
+h = cat['holdout']['wind_ms']
+print(f"SEC_OUT={k:.6g}, baseline={c:.6g}")
+print(f"SEC2_OUT={k:.6g} | aux={c:.6g}")
+"""
+    e_buoy = check_scientific_validity(
+        code=c_buoy,
+        out="SEC_OUT=0.00224948, baseline=0.0013438\nSEC2_OUT=0.00224948 | aux=0.0013438",
+        title="Wind Speed vs Wave Steepness Scaling in Offshore Buoy Data",
+        hypothesis="Linear regression of wind_ms against wave_steepness holds across both discovery/holdout splits.",
+        data_first=True,
+    )
+    assert e_buoy is not None and "duplicate_discovery_instead_of_holdout" in e_buoy
+
+    # 4. Replays 02d03cd1: 'permuted residuals' uncomputed + p=0.708 null contradiction
+    c_gaia = """
+from scipy import stats
+from open_catalog_loader import load_catalog
+cat = load_catalog('gaia_stars', ['parallax_mas', 'abs_mg'])
+r, p_val_d = stats.spearmanr(cat['discovery']['parallax_mas'], cat['discovery']['abs_mg'])
+print(f"SEC1_OUT={r:.6g} | aux={p_val_d:.6g}")
+"""
+    e_gaia = check_scientific_validity(
+        code=c_gaia,
+        out="SEC1_OUT=0.0168 | aux=0.7077",
+        title="ESA Gaia DR3 Stellar Kinematics & HR-Diagram Scan",
+        hypothesis="The Spearman correlation between parallax_mas and abs_mg will be significantly different from zero compared to a null distribution of permuted residuals.",
+        data_first=True,
+    )
+    assert e_gaia is not None and ("uncomputed_claimed_permutation_null" in e_gaia or "null_pvalue_contradicts_significance_claim" in e_gaia)
+
+    # 5. Replays 17a60420: pure random-vs-random ttest_ind(np.random.rand(10), np.random.rand(10))
+    c_rng = """
+import numpy as np
+from scipy.stats import ttest_ind
+g1 = np.random.rand(10)
+g2 = np.random.rand(10)
+t, p_value = ttest_ind(g1, g2)
+print(f"SEC1_OUT={t:.6g} | aux={p_value:.6g}")
+"""
+    e_rng = check_scientific_validity(
+        code=c_rng,
+        out="SEC1_OUT=-0.348 | aux=0.731",
+        title="Fusion of Molecular Experts",
+        hypothesis="Coupled LLMs outperform individual models by 20%.",
+        data_first=False,
+    )
+    assert e_rng is not None and "fake_random_vs_random_test" in e_rng
+
+
+
 
