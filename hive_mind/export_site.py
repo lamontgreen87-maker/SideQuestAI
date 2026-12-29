@@ -1805,9 +1805,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <div class="sb-stat-sub"><strong>${Number(law.equations_count || 0).toLocaleString()}</strong> Rosetta equations · <strong>${Number(law.classroom_lessons || 0)}</strong> Classroom lessons &amp; visuals · <strong>${Number(law.episodes_total || 0).toLocaleString()}</strong> brain decisions</div>
           </div>
           <div class="sb-stat-card mathwhiz">
-            <div class="sb-stat-kicker"><span style="color:#e9d5ff;">📐 MathWhiz Arena</span><span>Stage 8/8</span></div>
-            <div class="sb-stat-big">${Number(mw.lean4_verified || 0).toLocaleString()} <span style="font-size:0.9rem;color:var(--muted);font-weight:500;">Lean 4 proofs</span></div>
-            <div class="sb-stat-sub"><strong>${Number(mw.theorems_proved || 0).toLocaleString()}</strong> theorems proved · <strong>${Number(mw.verified_equations || 0).toLocaleString()}</strong> verified eqs · <strong>${Number(mw.open_frontier_proved || 0)}</strong> open frontier · <strong>#${Number(mw.latest_checkpoint_id || 0)}</strong> brain</div>
+            <div class="sb-stat-kicker"><span style="color:#e9d5ff;">📐 MathWhiz Arena</span><span>${escapeHtml(mw.prover_model || "goedel-prover-8b")} · 2×4W</span></div>
+            <div class="sb-stat-big">${Number(mw.real_benchmark_proved || mw.open_frontier_proved || 0).toLocaleString()} <span style="font-size:0.9rem;color:var(--muted);font-weight:500;">Real Benchmark Proofs</span></div>
+            <div class="sb-stat-sub"><strong>${Number(mw.minif2f_proved || 0).toLocaleString()}</strong> MiniF2F · <strong>${Number(mw.curated_pack_proved || 0).toLocaleString()}</strong> Curated Packs · <strong>${Number(mw.lean4_verified || 0).toLocaleString()}</strong> total Lean 4 · <strong>${Number(mw.theorems_proved || 0).toLocaleString()}</strong> theorems · <strong>#${Number(mw.latest_checkpoint_id || 0)}</strong> brain</div>
           </div>
         </div>
         ${(() => {
@@ -3759,15 +3759,38 @@ CLASSROOM_HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div id="scratchBox" class="ruled-paper"></div>
       </div>
 
-      <!-- Interactive Practice Drills -->
+      <!-- Interactive Practice Drills & Guided Graphing Scratch Pad -->
       <div class="card">
         <div class="card-hdr">
           <div>
-            <h2>🎯 Practice Problems &amp; Instant Check</h2>
-            <div class="sub">Grades locally against verified truth or via Lawrence bridge when connected</div>
+            <h2>🎯 Practice Problems &amp; Guided Graphing Scratch Pad</h2>
+            <div class="sub">Numbered scratch paper calculates &amp; graphs live as you type (SymPy via local bridge or built-in offline engine)</div>
+          </div>
+          <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+            <button id="siteScratchEvalBtn" type="button" class="btn primary" style="font-size:0.74rem;padding:4px 9px;">⚡ Calculate</button>
+            <button id="siteScratchClearBtn" type="button" class="btn" style="font-size:0.74rem;padding:4px 9px;">✕ Clear Pad</button>
           </div>
         </div>
         <div id="problemsBox"></div>
+        <div id="siteScratchWrap" style="margin-top:0.85rem;border:1px solid rgba(56,189,248,0.28);border-radius:10px;background:rgba(15,23,42,0.72);overflow:hidden;">
+          <div id="siteScratchGuideStrip" style="padding:6px 10px;font-size:0.74rem;color:#bae6fd;background:rgba(56,189,248,0.08);border-bottom:1px solid rgba(56,189,248,0.16);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span>🧮 Numbered Scratch Calculator · Type variables (`m = 10`, `v = 5`), expressions (`0.5*m*v^2`), or functions (`y = x^2 - 4`)</span>
+            <span id="siteScratchModeTag" style="color:#94a3b8;">Offline JS</span>
+          </div>
+          <div style="display:grid;grid-template-columns:34px 1fr minmax(110px,32%);min-height:132px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:0.82rem;line-height:1.55;">
+            <pre id="siteScratchNums" style="margin:0;padding:8px 6px;text-align:right;color:#64748b;background:rgba(2,6,23,0.45);border-right:1px solid rgba(148,163,184,0.14);user-select:none;overflow:hidden;">1</pre>
+            <textarea id="siteScratchInput" spellcheck="false" rows="6" placeholder="1) Write values or formulas, one per line&#10;m = 12&#10;a = 3.5&#10;F = m * a&#10;y = x^2 - 4" style="width:100%;height:100%;resize:vertical;border:0;outline:0;background:transparent;color:#f8fafc;padding:8px 10px;font-family:inherit;font-size:inherit;line-height:inherit;"></textarea>
+            <pre id="siteScratchVals" style="margin:0;padding:8px 10px;color:#4ade80;background:rgba(2,6,23,0.32);border-left:1px solid rgba(148,163,184,0.14);overflow:hidden;white-space:pre;"></pre>
+          </div>
+          <div id="siteScratchBar" style="padding:7px 10px;background:rgba(15,23,42,0.92);border-top:1px solid rgba(148,163,184,0.18);cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:0.78rem;color:#cbd5e1;" title="Click to expand notes &amp; graphing calculator">
+            <span id="siteScratchOneLine" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">💡 Ready — type any equation, variable, or `y = f(x)` to plot &amp; check your work.</span>
+            <span id="siteScratchChev" style="color:#38bdf8;font-weight:700;flex-shrink:0;">▾ Notes &amp; Graph</span>
+          </div>
+          <div id="siteScratchDrawer" style="display:none;padding:10px;border-top:1px solid rgba(148,163,184,0.15);background:rgba(2,6,23,0.55);">
+            <div id="siteScratchNotes" style="font-size:0.78rem;color:#cbd5e1;margin-bottom:8px;"></div>
+            <canvas id="siteScratchGraph" width="640" height="220" style="display:none;width:100%;height:220px;border-radius:8px;background:#020617;border:1px solid rgba(56,189,248,0.22);"></canvas>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -3777,7 +3800,7 @@ CLASSROOM_HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div style="display:flex;align-items:center;gap:0.45rem;min-width:0;">
           <span style="width:8px;height:8px;border-radius:999px;background:#4ade80;display:inline-block;flex-shrink:0;"></span>
           <strong style="font-size:0.92rem;white-space:nowrap;">Lawrence</strong>
-          <span id="tutorModelSub" class="pill sky" style="font-size:0.68rem;padding:2px 7px;">sciencebot-mk5-8b</span>
+          <span id="tutorModelSub" class="pill sky" style="font-size:0.68rem;padding:2px 7px;">sciencebot-mk8-8b</span>
         </div>
         <div style="display:flex;gap:0.35rem;align-items:center;flex-shrink:0;">
           <button id="toggleSiteQueueBtn" type="button" class="btn" style="padding:3px 8px;font-size:0.72rem;" title="Show/hide scheduled Lawrence queue">🗓️ Queue</button>
@@ -4334,6 +4357,167 @@ CLASSROOM_HTML_TEMPLATE = r"""<!DOCTYPE html>
       `).join("") || `<div class="sub">Ask Lawrence in chat for a custom quiz problem on this lesson!</div>`;
 
       renderMath(document.body);
+      if (typeof initSiteScratchPad === "function") initSiteScratchPad();
+    }
+
+    let _siteScratchInited = false;
+    let _siteScratchTimer = null;
+    function _evalOfflineScratch(rawText) {
+      const lines = (rawText || "").split("\n");
+      const env = { pi: Math.PI, e: Math.E, g: 9.81, c: 299792458, sqrt: Math.sqrt, sin: Math.sin, cos: Math.cos, tan: Math.tan, abs: Math.abs, log: Math.log, log10: Math.log10, exp: Math.exp };
+      let ans = null;
+      const results = [];
+      let graphSpec = null;
+      const prep = (expr) => expr.replace(/\^/g, "**").replace(/(\d)([a-zA-Z(])/g, "$1*$2").replace(/\b(sin|cos|tan|sqrt|abs|log10|log|exp)\b/g, "env.$1");
+      lines.forEach((raw, idx) => {
+        const s = raw.trim();
+        if (!s || s.startsWith("#")) { results.push({ line: idx + 1, value: "", note: "" }); return; }
+        const mFn = s.match(/^(?:y|f\s*\(\s*x\s*\))\s*=\s*(.+)$/i);
+        if (mFn) {
+          const rhs = mFn[1].trim();
+          try {
+            const fn = new Function("x", "env", `with(env){ return (${prep(rhs)}); }`);
+            const pts = [];
+            for (let x = -10; x <= 10.001; x += 0.25) {
+              const yv = Number(fn(x, env));
+              if (Number.isFinite(yv) && Math.abs(yv) < 1e6) pts.push([Number(x.toFixed(3)), Number(yv.toFixed(4))]);
+            }
+            if (pts.length >= 2) {
+              graphSpec = { label: s, points: pts };
+              results.push({ line: idx + 1, value: "📈 graphed", note: `Line ${idx + 1}: Plotted ${s} (${pts.length} pts)` });
+              return;
+            }
+          } catch (_) {}
+        }
+        const mAssign = s.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$/);
+        let expr = mAssign ? mAssign[2].trim() : s.replace(/=\s*$/, "").trim();
+        if (ans !== null && /^[+\-*/]/.test(expr)) expr = `(${ans}) ${expr}`;
+        try {
+          const fn = new Function("env", `with(env){ return (${prep(expr)}); }`);
+          const v = Number(fn(env));
+          if (Number.isFinite(v)) {
+            ans = v;
+            env.ans = v;
+            env[`L${idx + 1}`] = v;
+            if (mAssign) env[mAssign[1]] = v;
+            const fmt = Math.abs(v) >= 1e6 || (Math.abs(v) > 0 && Math.abs(v) < 1e-3) ? v.toExponential(4) : Number(v.toPrecision(6)).toString();
+            results.push({ line: idx + 1, value: `= ${fmt}`, note: `Line ${idx + 1}: ${mAssign ? `${mAssign[1]} = ${fmt}` : `${expr} = ${fmt}`}` });
+          } else {
+            results.push({ line: idx + 1, value: "⚠", note: `Line ${idx + 1}: Non-finite result` });
+          }
+        } catch (err) {
+          results.push({ line: idx + 1, value: "", note: `Line ${idx + 1}: ${s}` });
+        }
+      });
+      return { results, graph: graphSpec };
+    }
+
+    function _drawSiteScratchGraph(graphSpec) {
+      const cvs = document.getElementById("siteScratchGraph");
+      if (!cvs) return;
+      if (!graphSpec || !graphSpec.points || graphSpec.points.length < 2) {
+        cvs.style.display = "none";
+        return;
+      }
+      cvs.style.display = "block";
+      const ctx = cvs.getContext("2d");
+      const W = cvs.width, H = cvs.height, pad = 30;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#020617";
+      ctx.fillRect(0, 0, W, H);
+      const pts = graphSpec.points;
+      let minX = Math.min(...pts.map(p => p[0])), maxX = Math.max(...pts.map(p => p[0]));
+      let minY = Math.min(...pts.map(p => p[1])), maxY = Math.max(...pts.map(p => p[1]));
+      if (maxX === minX) { minX -= 1; maxX += 1; }
+      if (maxY === minY) { minY -= 1; maxY += 1; }
+      const sx = x => pad + ((x - minX) / (maxX - minX)) * (W - 2 * pad);
+      const sy = y => H - pad - ((y - minY) / (maxY - minY)) * (H - 2 * pad);
+      ctx.strokeStyle = "rgba(148,163,184,0.22)";
+      ctx.lineWidth = 1;
+      if (minY <= 0 && maxY >= 0) { ctx.beginPath(); ctx.moveTo(pad, sy(0)); ctx.lineTo(W - pad, sy(0)); ctx.stroke(); }
+      if (minX <= 0 && maxX >= 0) { ctx.beginPath(); ctx.moveTo(sx(0), pad); ctx.lineTo(sx(0), H - pad); ctx.stroke(); }
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      pts.forEach((p, i) => { if (i === 0) ctx.moveTo(sx(p[0]), sy(p[1])); else ctx.lineTo(sx(p[0]), sy(p[1])); });
+      ctx.stroke();
+      ctx.fillStyle = "#bae6fd";
+      ctx.font = "12px ui-monospace, monospace";
+      ctx.fillText(graphSpec.label || "y = f(x)", pad + 6, 18);
+    }
+
+    async function runSiteScratchEval() {
+      const inp = document.getElementById("siteScratchInput");
+      const nums = document.getElementById("siteScratchNums");
+      const vals = document.getElementById("siteScratchVals");
+      const oneLine = document.getElementById("siteScratchOneLine");
+      const notesEl = document.getElementById("siteScratchNotes");
+      const modeTag = document.getElementById("siteScratchModeTag");
+      if (!inp || !nums || !vals) return;
+      const raw = inp.value || "";
+      const nLines = Math.max(1, raw.split("\n").length);
+      nums.textContent = Array.from({ length: nLines }, (_, i) => String(i + 1)).join("\n");
+
+      let data = null;
+      if (bridgeConnected) {
+        try {
+          const r = await fetch(`${getBridgeUrl()}/api/classroom/scratch/evaluate`, {
+            method: "POST",
+            mode: "cors",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ lesson_id: activeLessonId || "", scratch_text: raw }),
+          });
+          if (r.ok) {
+            data = await r.json();
+            if (modeTag) modeTag.textContent = "SymPy Live Bridge";
+          }
+        } catch (_) {}
+      }
+      if (data && Array.isArray(data.lines)) {
+        vals.textContent = data.lines.map(l => l.display || l.result || "").join("\n");
+        const notes = data.lines.map(l => l.note).filter(Boolean);
+        if (oneLine) oneLine.textContent = data.summary_line || notes[notes.length - 1] || "💡 Scratch paper evaluated with SymPy.";
+        if (notesEl) notesEl.innerHTML = notes.map(n => `<div style="padding:2px 0;">• ${esc(n)}</div>`).join("") || "No notes yet.";
+        const g = (data.graphs && data.graphs[0]) || null;
+        if (g && Array.isArray(g.xs) && Array.isArray(g.ys)) {
+          _drawSiteScratchGraph({ label: g.label || g.expr || "y = f(x)", points: g.xs.map((x, i) => [x, g.ys[i]]) });
+        } else {
+          _drawSiteScratchGraph(null);
+        }
+        return;
+      }
+      if (modeTag) modeTag.textContent = "Offline JS";
+      const off = _evalOfflineScratch(raw);
+      vals.textContent = off.results.map(r => r.value).join("\n");
+      const notes = off.results.map(r => r.note).filter(Boolean);
+      if (oneLine) oneLine.textContent = notes[notes.length - 1] || "💡 Ready — type any equation, variable, or `y = f(x)` to plot & check your work.";
+      if (notesEl) notesEl.innerHTML = notes.map(n => `<div style="padding:2px 0;">• ${esc(n)}</div>`).join("") || "No notes yet.";
+      _drawSiteScratchGraph(off.graph);
+    }
+
+    function initSiteScratchPad() {
+      if (_siteScratchInited) return;
+      const inp = document.getElementById("siteScratchInput");
+      const bar = document.getElementById("siteScratchBar");
+      const drawer = document.getElementById("siteScratchDrawer");
+      const chev = document.getElementById("siteScratchChev");
+      const evalBtn = document.getElementById("siteScratchEvalBtn");
+      const clrBtn = document.getElementById("siteScratchClearBtn");
+      if (!inp) return;
+      _siteScratchInited = true;
+      inp.addEventListener("input", () => {
+        clearTimeout(_siteScratchTimer);
+        _siteScratchTimer = setTimeout(runSiteScratchEval, 220);
+      });
+      if (evalBtn) evalBtn.onclick = () => runSiteScratchEval();
+      if (clrBtn) clrBtn.onclick = () => { inp.value = ""; runSiteScratchEval(); };
+      if (bar && drawer) {
+        bar.onclick = () => {
+          const open = drawer.style.display !== "none";
+          drawer.style.display = open ? "none" : "block";
+          if (chev) chev.textContent = open ? "▾ Notes & Graph" : "▴ Hide";
+        };
+      }
     }
 
     window.checkPractice = async function(probId) {
@@ -5337,6 +5521,8 @@ def _build_sciencebot_stats_snapshot(
         "verified_equations": 0, "theorems_proved": 0, "lean4_verified": 0,
         "frontier_proved": 0, "open_frontier_proved": 0, "latest_checkpoint_id": 0,
         "lean4_last_24h": 0, "theorems_last_24h": 0,
+        "real_benchmark_proved": 0, "minif2f_proved": 0, "curated_pack_proved": 0,
+        "putnam_proved": 0, "compfiles_proved": 0, "prover_model": "goedel-prover-8b",
     }
     mw_db = BASE_DIR.parent / "mathwhiz" / "data" / "math_whiz.db"
     mw_src = BASE_DIR.parent / "mathwhiz" / "src"
@@ -5348,6 +5534,31 @@ def _build_sciencebot_stats_snapshot(
 
             mw_s = ExperienceStore(mw_db).get_stats() or {}
             ck = mw_s.get("active_checkpoint") or {}
+            # Read active prover model from mathwhiz/.env if present
+            prover_model = "goedel-prover-8b"
+            mw_env = BASE_DIR.parent / "mathwhiz" / ".env"
+            if mw_env.is_file():
+                for _ln in mw_env.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if _ln.startswith("MATH_WHIZ_PROVER_MODEL="):
+                        prover_model = _ln.split("=", 1)[1].strip() or prover_model
+                        break
+            # Exact real-benchmark breakdown from stage8_queue
+            real_b = {"minif2f": 0, "packs": 0, "putnam": 0, "compfiles": 0}
+            try:
+                with sqlite3.connect(mw_db) as mconn:
+                    row_b = mconn.execute(
+                        "SELECT "
+                        "COALESCE(SUM(CASE WHEN source LIKE 'comp9:minif2f%' THEN 1 ELSE 0 END), 0), "
+                        "COALESCE(SUM(CASE WHEN source LIKE 'pack:%' THEN 1 ELSE 0 END), 0), "
+                        "COALESCE(SUM(CASE WHEN source LIKE 'comp9:putnam%' THEN 1 ELSE 0 END), 0), "
+                        "COALESCE(SUM(CASE WHEN source LIKE 'comp9:compfiles%' THEN 1 ELSE 0 END), 0) "
+                        "FROM stage8_queue WHERE status='PROVED'"
+                    ).fetchone()
+                    if row_b:
+                        real_b = {"minif2f": int(row_b[0]), "packs": int(row_b[1]), "putnam": int(row_b[2]), "compfiles": int(row_b[3])}
+            except Exception:
+                pass
+            real_total = real_b["minif2f"] + real_b["packs"] + real_b["putnam"] + real_b["compfiles"]
             mathwhiz_stats = {
                 "verified_equations": int(mw_s.get("completed_equations") or 0),
                 "theorems_proved": int(mw_s.get("theorems_proved") or 0),
@@ -5357,6 +5568,12 @@ def _build_sciencebot_stats_snapshot(
                 "latest_checkpoint_id": int(ck.get("id") or 0),
                 "lean4_last_24h": int(mw_s.get("lean4_last_24h") or 0),
                 "theorems_last_24h": int(mw_s.get("theorems_last_24h") or 0),
+                "real_benchmark_proved": real_total,
+                "minif2f_proved": real_b["minif2f"],
+                "curated_pack_proved": real_b["packs"],
+                "putnam_proved": real_b["putnam"],
+                "compfiles_proved": real_b["compfiles"],
+                "prover_model": prover_model,
             }
         except Exception:
             pass
