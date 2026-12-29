@@ -1567,7 +1567,7 @@ def _repair_lemma_hints_from_error(
 
 
 def _extract_lean4_proof_body(raw_text: str) -> str:
-    """Extract the Lean 4 tactic proof body after `:= by` from a Goedel-Prover-V2 / DeepSeek-Prover response."""
+    """Extract the full Lean 4 tactic proof body after the theorem's `:= by` (preserving nested `have ... := by` blocks!)."""
     if not raw_text:
         return ""
     # Strip <think>...</think> chain-of-thought (handles both closed and truncated think tags)
@@ -1577,9 +1577,13 @@ def _extract_lean4_proof_body(raw_text: str) -> str:
     # Grab the last ```lean4 / ```lean / ``` code fence if present
     blocks = re.findall(r"```(?:lean4|lean)?\s*\n(.*?)```", cleaned, flags=re.DOTALL | re.IGNORECASE)
     candidate = blocks[-1].strip() if blocks else cleaned
-    # Isolate the tactic body after the final `:= by`
-    parts = re.split(r":=\s*by\b", candidate)
-    body_raw = parts[-1] if len(parts) >= 2 else candidate
+    # Anchor at the final top-level `theorem`/`lemma` declaration so we split on ITS `:= by`,
+    # NOT on an inner `have h_n : ... := by` inside the proof!
+    m_decls = list(re.finditer(r"^\s*(?:private\s+)?(?:theorem|lemma)\b", candidate, flags=re.MULTILINE))
+    slice_from = m_decls[-1].start() if m_decls else 0
+    tail = candidate[slice_from:]
+    parts = re.split(r":=\s*by\b", tail, maxsplit=1)
+    body_raw = parts[1] if len(parts) >= 2 else tail
     # Reject cheat placeholders
     if re.search(r"\b(?:sorry|admit|axiom)\b", body_raw):
         return ""
