@@ -379,10 +379,10 @@ def _detect_unprinted_holdout_claim(title_hyp: str, code: str, out: str) -> Opti
 
 
 def _detect_null_pvalue_contradiction(title_hyp: str, code: str, out: str) -> Optional[str]:
-    """Catch claims of statistical significance (`p < 0.01`, `significantly different`, `VERDICT=CONFIRMED`) contradicted by p > 0.05."""
+    """Catch claims of statistical significance (`p < 0.01`, `significantly different`, `deviates significantly`, `VERDICT=CONFIRMED`) contradicted by p > 0.05."""
     claims_sig = bool(
         re.search(
-            r"\b(?:p\s*<\s*0?\.\d+|statistically\s+significant|significantly\s+(?:different|higher|lower|greater|stronger|correlates?)|correlates?\s+significantly)\b",
+            r"\b(?:p\s*<\s*0?\.\d+|statistically\s+significant|significantly\s+(?:different|higher|lower|greater|stronger|correlates?)|(?:correlates?|deviates?|differs?|exceeds?)\s+significantly|at\s+9[59]%\s+confidence|exceed(?:s|ing)?\s+the\s+null\s+baseline)\b",
             title_hyp,
             re.I,
         )
@@ -421,6 +421,64 @@ def _is_pure_random_call(node: ast.AST) -> bool:
         return False
     fn = node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else "")
     return fn in {"rand", "randn", "normal", "uniform", "randint", "random"}
+
+
+def _is_numeric_literal(node: ast.AST) -> bool:
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+        return True
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        return _is_numeric_literal(node.operand)
+    return False
+
+
+def _is_hardcoded_small_num_list(node: ast.AST, max_len: int = 10) -> bool:
+    """True if AST node is a small hardcoded list/tuple of numeric literals (or list of such lists)."""
+    if isinstance(node, ast.Call):
+        fn = node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else "")
+        if fn in {"array", "asarray"} and node.args:
+            return _is_hardcoded_small_num_list(node.args[0], max_len=max_len)
+        return False
+    if isinstance(node, (ast.List, ast.Tuple)) and 1 <= len(node.elts) <= max_len:
+        if all(_is_numeric_literal(e) for e in node.elts):
+            return True
+        if all(isinstance(e, (ast.List, ast.Tuple)) and 1 <= len(e.elts) <= max_len and all(_is_numeric_literal(sub) for sub in e.elts) for e in node.elts):
+            return True
+    return False
+
+
+_ALL_STAT_TESTS = _TWO_SAMPLE_TESTS | {"ttest_1samp", "spearmanr", "pearsonr"}
+
+
+def _detect_hardcoded_toy_stat_test_ast(tree: ast.AST) -> Optional[str]:
+    """Catch statistical tests (`ttest_1samp`, `ttest_ind`, etc.) run on small hardcoded toy number lists (e.g. `[0.8, 0.75, 0.9]`)."""
+    toy_vars: Set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and _is_hardcoded_small_num_list(node.value):
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Name):
+                    toy_vars.add(tgt.id)
+
+    def _is_toy_arg(arg: ast.AST) -> bool:
+        if _is_hardcoded_small_num_list(arg):
+            return True
+        if isinstance(arg, ast.Name) and arg.id in toy_vars:
+            return True
+        if isinstance(arg, ast.Subscript) and isinstance(arg.value, ast.Name) and arg.value.id in toy_vars:
+            return True
+        return False
+
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        fn = node.func.id if isinstance(node.func, ast.Name) else (node.func.attr if isinstance(node.func, ast.Attribute) else "")
+        if fn not in _ALL_STAT_TESTS or not node.args:
+            continue
+        if any(_is_toy_arg(a) for a in node.args[:2]):
+            return (
+                f"hardcoded_toy_stat_test: `{fn}` is called on a small hardcoded literal list of numbers "
+                "instead of real observational or simulated arrays"
+            )
+    return None
 
 
 def _detect_random_vs_random_test_ast(tree: ast.AST, uses_real_loader: bool) -> Optional[str]:
@@ -575,6 +633,9 @@ def check_scientific_validity(
         rvr_err = _detect_random_vs_random_test_ast(tree, uses_real_loader)
         if rvr_err:
             return rvr_err
+        toy_err = _detect_hardcoded_toy_stat_test_ast(tree)
+        if toy_err:
+            return toy_err
 
     # 3b. Definitional catalog tautology pairs (e.g., CHIME dm_fitb vs dm_exc_ne2001)
     taut_err = _detect_definitional_tautology(code_s, claim_blob)

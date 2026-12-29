@@ -492,5 +492,57 @@ print(f"SEC1_OUT={t:.6g} | aux={p_value:.6g}")
     assert e_rng is not None and "fake_random_vs_random_test" in e_rng
 
 
+def test_rejects_hardcoded_toy_ttest_and_deviates_significantly_null_p():
+    # 1. Replays 2c9e2f7d: hardcoded 3-element list [0.8, 0.75, 0.9] with ttest_1samp & p=0.742
+    c_gwtc_toy = """
+from scipy import stats
+observed_radiated_mass_fraction = [0.8, 0.75, 0.9]
+t_statistic, p_value = stats.ttest_1samp(observed_radiated_mass_fraction, 0.8)
+print(f"SEC2_OUT={t_statistic:.6g} | aux={p_value:.6g}")
+"""
+    e1 = check_scientific_validity(
+        code=c_gwtc_toy,
+        out="SEC2_OUT=0.377964 | aux=0.741801",
+        title="Quantitative Ringdown Consistency Test for GWTC Black Hole Mergers",
+        hypothesis="Observed radiated mass fraction deviates significantly from theoretical prediction at 95% confidence.",
+        data_first=False,
+    )
+    assert e1 is not None and "hardcoded_toy_stat_test" in e1
+
+    # 2. Replays fd423ec6: hardcoded nested list [[10.5, 11.8], [9.7, 13.4]] with ttest_ind
+    c_bd = """
+from scipy import stats
+delta_t_depth = [[10.5, 11.8], [9.7, 13.4]]
+t_stat, p_val = stats.ttest_ind(delta_t_depth[0], delta_t_depth[1])
+print(f"SEC2_OUT={t_stat:.6g} | aux={p_val:.6g}")
+"""
+    e2 = check_scientific_validity(
+        code=c_bd,
+        out="SEC2_OUT=-0.203991 | aux=0.857234",
+        title="Pair of Transiting Brown Dwarfs on Eccentric 100-Day Orbits",
+        hypothesis="Observed transit depth variation will exceed the null baseline by at least 5%.",
+        data_first=False,
+    )
+    assert e2 is not None and "hardcoded_toy_stat_test" in e2
+
+    # 3. Real loaded arrays with 'deviates significantly at 95% confidence' but p=0.742 -> null_pvalue_contradicts_significance_claim
+    c_real_null = """
+from scipy import stats
+from open_catalog_loader import load_gwtc_events
+gw = load_gwtc_events(['mass_1_source'])
+t_statistic, p_value = stats.ttest_1samp(gw['mass_1_source'], 30.0)
+print(f"SEC2_OUT={t_statistic:.6g} | aux={p_value:.6g}")
+"""
+    e3 = check_scientific_validity(
+        code=c_real_null,
+        out="SEC2_OUT=0.377964 | aux=0.741801",
+        title="GWTC Black Hole Mass Test",
+        hypothesis="Observed mass deviates significantly from theoretical prediction at 95% confidence.",
+        data_first=True,
+    )
+    assert e3 is not None and "null_pvalue_contradicts_significance_claim" in e3
+
+
+
 
 
