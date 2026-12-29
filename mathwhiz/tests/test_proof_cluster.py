@@ -574,6 +574,42 @@ def test_fleet_worker_control_and_universal_cluster_key(tmp_path: Path) -> None:
     assert st8["max_clusters"] == 2
 
 
+def test_real_math_tautology_filter_and_benchmark_requeue(tmp_path: Path) -> None:
+    from math_whiz.stage8_curriculum import requeue_real_benchmark_targets
+
+    main = "import Mathlib\n\ntheorem hard_sum (n : ℕ) (x : Fin n → ℝ) : 0 ≤ ∑ i : Fin n, (x i) ^ 2 := by"
+    # 1. Reflexive Finset sum tautology (`∑ i, x i = ∑ i, x i`) MUST be rejected!
+    refl_lem = "import Mathlib\n\nlemma cluster_1650_r2_a (n : ℕ) (npos : n > 0) (x : Fin n → ℝ) : ∑ i : Fin n, x i = ∑ i : Fin n, x i := by\n  norm_num"
+    v_refl = critic_audit_bridge_lemma(main, {"lean_target": refl_lem, "full_code": refl_lem})
+    assert v_refl["ok"] is False
+
+    # 2. Hypothesis-projection tautology (`0 ≤ x ∧ x ≤ 2π ∧ ... → x ≤ 2π`) MUST be rejected!
+    proj_lem = "import Mathlib\n\nlemma cluster_895_r2_b (x : ℝ) : 0 ≤ x ∧ x ≤ 2 * Real.pi ∧ Real.tan (2 * x) = Real.cos (x / 2) → x ≤ 2 * Real.pi := by\n  simp_all"
+    v_proj = critic_audit_bridge_lemma(main, {"lean_target": proj_lem, "full_code": proj_lem})
+    assert v_proj["ok"] is False
+
+    # 3. requeue_real_benchmark_targets pulls comp9:minif2f & pack:* ONLY, ignoring toy 1.5b / bridge / practice!
+    store = ExperienceStore(tmp_path / "real_math.db")
+    t_real = store.enqueue_stage8_target(
+        signature="sig_m2f_1", title="MiniF2F amc12a_2002_p1", track="putnam_algebra", domain="algebra",
+        difficulty=3, statement="real m2f", lean_target="import Mathlib\ntheorem t1 (x : ℝ) : x^2 ≥ 0 := by",
+        is_external_open=True, source="comp9:minif2f",
+    )
+    t_toy = store.enqueue_stage8_target(
+        signature="sig_toy_1", title="Toy 1.5B drill", track="putnam_algebra", domain="algebra",
+        difficulty=1, statement="toy", lean_target="import Mathlib\ntheorem t2 (x : ℝ) : x^2 ≥ 0 := by",
+        is_external_open=False, source="llm_proposer:mathwhiz-distill:1.5b",
+    )
+    store.update_stage8_target(t_real, status="DEFERRED", error_summary="linarith failed")
+    store.update_stage8_target(t_toy, status="DEFERRED", error_summary="linarith failed")
+
+    n_req = requeue_real_benchmark_targets(store, max_requeue=10)
+    assert n_req == 1
+    assert store.get_stage8_target(t_real)["status"] == "QUEUED"
+    assert store.get_stage8_target(t_toy)["status"] == "DEFERRED"
+
+
+
 
 
 

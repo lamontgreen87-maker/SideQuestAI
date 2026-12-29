@@ -737,11 +737,55 @@ def _math_tokens(lean_text: str) -> set[str]:
     return words | ops
 
 
+def _split_top_level_op(expr: str, ops: tuple[str, ...]) -> tuple[str, str, str] | None:
+    """Split `expr` on the first top-level operator in `ops` (ignoring nested (), [], {})."""
+    depth = 0
+    i = 0
+    n = len(expr)
+    while i < n:
+        ch = expr[i]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            for op in ops:
+                if expr.startswith(op, i):
+                    # Avoid matching `=` inside `<=`, `>=`, `:=`, `!=`, `≠`, `==`
+                    if op == "=" and ((i > 0 and expr[i - 1] in "<>:!=") or (i + 1 < n and expr[i + 1] == "=")):
+                        continue
+                    return expr[:i].strip(), op, expr[i + len(op) :].strip()
+        i += 1
+    return None
+
+
+def _norm_math_expr(s: str) -> str:
+    s2 = re.sub(r"\s+", " ", (s or "").strip())
+    while s2.startswith("(") and s2.endswith(")"):
+        # Strip redundant outer parens only if balanced
+        depth = 0
+        balanced = True
+        for idx, ch in enumerate(s2):
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0 and idx < len(s2) - 1:
+                    balanced = False
+                    break
+        if balanced and depth == 0:
+            s2 = s2[1:-1].strip()
+        else:
+            break
+    return s2
+
+
 def _is_trivial_goal(lean_header: str) -> bool:
     _, norm = _extract_last_decl_header(lean_header)
     if not norm or ":" not in norm:
         return True
-    # Find final top-level `:` separating binders from conclusion
+    # Find FIRST top-level `:` (depth == 0) separating binders from conclusion
+    # (binders like `(n : ℕ)` or `{x : ℝ}` are at depth >= 1; unparenthesized `∑ i : Fin n` comes after!)
     depth = 0
     col_i = -1
     for i, ch in enumerate(norm):
@@ -751,13 +795,42 @@ def _is_trivial_goal(lean_header: str) -> bool:
             depth = max(0, depth - 1)
         elif ch == ":" and depth == 0:
             col_i = i
+            break
     if col_i < 0:
         return True
-    conc = norm[col_i + 1 :].strip()
+    binders = norm[:col_i].strip()
+    conc = _norm_math_expr(norm[col_i + 1 :])
     if not conc or conc in ("True", "0 = 0", "1 = 1", "0 ≤ 0", "0 <= 0", "0 ≥ 0", "0 >= 0"):
         return True
-    m_eq = re.fullmatch(r"([A-Za-z0-9_]+)\s*(=|≤|<=|≥|>=)\s*\1", conc)
-    return bool(m_eq)
+
+    # 1. Reflexive tautology on ANY expression: `LHS = LHS`, `LHS ≤ LHS`, `LHS ≥ LHS`
+    #    (e.g., `∑ i : Fin n, x i = ∑ i : Fin n, x i`)
+    sp_rel = _split_top_level_op(conc, ("<=", ">=", "≤", "≥", "="))
+    if sp_rel is not None:
+        lhs, _op, rhs = sp_rel
+        if lhs and _norm_math_expr(lhs) == _norm_math_expr(rhs):
+            return True
+
+    # 2. Hypothesis-projection tautology: `A ∧ B ∧ ... → B` or `(h : P) : P`
+    sp_imp = _split_top_level_op(conc, ("→", "->"))
+    if sp_imp is not None:
+        ant, _op, conseq = sp_imp
+        conseq_n = _norm_math_expr(conseq)
+        # Split antecedent by ∧ / /\
+        ant_parts = [_norm_math_expr(p) for p in re.split(r"∧|/\\", ant)]
+        if conseq_n and conseq_n in ant_parts:
+            return True
+        # Also check if conclusion after → is itself reflexive (`A → X = X`)
+        sp_c = _split_top_level_op(conseq_n, ("<=", ">=", "≤", "≥", "="))
+        if sp_c is not None and sp_c[0] and _norm_math_expr(sp_c[0]) == _norm_math_expr(sp_c[2]):
+            return True
+
+    # 3. Direct binder-copy tautology: `(h : P) : P`
+    for bm in re.finditer(r"\([^():]+:\s*([^()]+)\)", binders):
+        if _norm_math_expr(bm.group(1)) == conc:
+            return True
+
+    return False
 
 
 def critic_audit_subgoal(
@@ -850,6 +923,12 @@ def critic_audit_bridge_lemma(main_lean_target: str, lemma_dict: dict[str, Any])
         return {"ok": False, "reason": f"Helper lemma contains `{m_forb.group(0).strip()}`", "stage": "bridge"}
     if _is_trivial_goal(target):
         return {"ok": False, "reason": "Helper lemma is a trivial tautology", "stage": "bridge"}
+    # Block bare 1-line trivial tactics (`rfl`, `trivial`, `simp_all`, `assumption`, `decide`) from polluting stage8_queue
+    tactic_parts = re.split(r":=\s*by\b", clean)
+    if len(tactic_parts) >= 2:
+        t_lines = [ln.strip() for ln in tactic_parts[-1].splitlines() if ln.strip()]
+        if len(t_lines) == 1 and t_lines[0] in ("rfl", "trivial", "assumption", "simp_all", "decide", "tauto", "exact rfl"):
+            return {"ok": False, "reason": f"Helper lemma is a 1-line trivial `{t_lines[0]}` step", "stage": "bridge"}
     main_toks = _math_tokens(main_lean_target)
     sub_toks = _math_tokens(target)
     if main_toks and not (main_toks & sub_toks):

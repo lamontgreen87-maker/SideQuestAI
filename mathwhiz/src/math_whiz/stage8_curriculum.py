@@ -711,6 +711,9 @@ def _select_rotated_queue_items(
     for row in pool:
         trk = str(row.get("track") or "open_conjecture_queue")
         by_track.setdefault(trk, []).append(row)
+    # Within every track, ALWAYS prioritize real benchmarks (`pack:*`, `comp9:minif2f`, `comp9:*`) over toy/synthetic practice!
+    for trk, rows_t in by_track.items():
+        rows_t.sort(key=lambda r: (_stage8_pack_priority(r), int(r.get("difficulty") or 3), int(r.get("id") or 0)))
 
     stats_by_track = store.get_stage8_queue_stats().get("by_track") or {}
     preferred_order = (
@@ -897,6 +900,51 @@ def remediate_deferred_stage8_targets(
         "bridges_spawned": len(spawned_ids),
         "bridge_ids": spawned_ids,
     }
+
+
+def _is_real_benchmark_source(source: str) -> bool:
+    src = str(source or "").strip().lower()
+    return src.startswith("comp9:") or src.startswith("pack:") or src.startswith("blind:")
+
+
+def requeue_real_benchmark_targets(
+    store: ExperienceStore,
+    *,
+    max_requeue: int = 24,
+    retry_tag: str = "[cluster_4w_real]",
+) -> int:
+    """Requeue DEFERRED real formal benchmarks (MiniF2F, Curated Packs, CompFiles, PutnamBench)
+    for the 4-Worker Cooperative Proof Cluster instead of generating toy 1.5B practice drills."""
+    all_rows = store.fetch_stage8_queue(status="DEFERRED", limit=2500)
+    real_rows = [
+        r for r in all_rows
+        if _is_real_benchmark_source(str(r.get("source") or ""))
+        and retry_tag not in str(r.get("error_summary") or "")
+        and "numerical falsifier" not in str(r.get("error_summary") or "").lower()
+    ]
+    ordered = sorted(
+        real_rows,
+        key=lambda r: (
+            _stage8_pack_priority(r),
+            int(r.get("difficulty") or 3),
+            int(r.get("attempts") or 0),
+            int(r.get("id") or 0),
+        ),
+    )
+    requeued = 0
+    for row in ordered:
+        if requeued >= max(1, int(max_requeue)):
+            break
+        err = str(row.get("error_summary") or "")
+        clean_err = err.split("| Avoid", 1)[0].strip()
+        store.update_stage8_target(
+            int(row["id"]),
+            status="QUEUED",
+            bump_attempts=False,
+            error_summary=f"{retry_tag} {clean_err[:160]}".strip(),
+        )
+        requeued += 1
+    return requeued
 
 
 def requeue_recoverable_deferred_targets(

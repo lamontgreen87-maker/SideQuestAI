@@ -31,6 +31,7 @@ from math_whiz.olympiad_battery import run_olympiad_battery_session
 from math_whiz.stage7_frontier import run_frontier_session
 from math_whiz.stage8_curriculum import (
     _select_rotated_queue_items,
+    requeue_real_benchmark_targets,
     requeue_recoverable_deferred_targets,
     run_stage8_queue_batch,
     run_stage8_single_target,
@@ -1777,18 +1778,28 @@ class EngineCoordinator:
                 qstats_now = store.get_stage8_queue_stats()
                 open_cnt = int(qstats_now.get("external_open_queued", 0) or 0)
                 gen_enq = 0
-                if int(qstats_now.get("queued", 0) or 0) <= 2 or (self._idle_cycle % 3 == 0):
-                    gen = generate_stage8_practice_batch(
-                        store,
-                        count=2 if open_cnt > 0 else max(3, min(5, batch_size)),
-                        use_llm=not self._rookie_mode,
-                    )
-                    gen_enq = int(gen.get("enqueued", 0) or 0)
-                    if gen_enq > 0:
+                if int(qstats_now.get("queued", 0) or 0) <= 4:
+                    # Prioritize REAL deferred benchmarks (MiniF2F, Curated Packs, CompFiles, PutnamBench)
+                    # instead of generating synthetic toy practice drills!
+                    re_real = requeue_real_benchmark_targets(store, max_requeue=24)
+                    if re_real > 0:
+                        gen_enq = re_real
                         self._log_event(
                             "autopilot",
-                            f"Auto-Stage8 Generator: +{gen_enq} practice conjecture(s) ({gen['falsified_count']} falsified)",
+                            f"Real-Math Priority: re-queued {re_real} real benchmark target(s) (MiniF2F/Packs/Putnam) for 4W Cluster",
                         )
+                    elif int(qstats_now.get("queued", 0) or 0) == 0:
+                        gen = generate_stage8_practice_batch(
+                            store,
+                            count=2 if open_cnt > 0 else max(3, min(5, batch_size)),
+                            use_llm=not self._rookie_mode,
+                        )
+                        gen_enq = int(gen.get("enqueued", 0) or 0)
+                        if gen_enq > 0:
+                            self._log_event(
+                                "autopilot",
+                                f"Auto-Stage8 Generator: +{gen_enq} practice conjecture(s) ({gen['falsified_count']} falsified)",
+                            )
                 drill_limit = min(4, max(2, batch_size)) if open_cnt > 0 else min(2, batch_size)
                 res = run_stage8_queue_batch(
                     store,
@@ -2192,12 +2203,14 @@ class EngineCoordinator:
             )
             s8_summ = curriculum_summary.get("stage8_queue") or {}
             s8_queued_cnt = int(s8_summ.get("queued", 0) or 0)
-            if s8_queued_cnt == 0 and curriculum_mode == "stage8_drill":
+            if s8_queued_cnt <= 2 and curriculum_mode == "stage8_drill":
                 try:
-                    req_n = requeue_recoverable_deferred_targets(store, max_requeue=12)
+                    req_n = requeue_real_benchmark_targets(store, max_requeue=24)
+                    if req_n == 0:
+                        req_n = requeue_recoverable_deferred_targets(store, max_requeue=12)
                     if req_n > 0:
-                        s8_queued_cnt = req_n
-                        self._log_event("autopilot", f"Auto-Requeued {req_n} recoverable deferred Stage 8/9 target(s)")
+                        s8_queued_cnt += req_n
+                        self._log_event("autopilot", f"Real-Math Priority: re-queued {req_n} deferred benchmark target(s) for 4W Cluster")
                 except Exception:
                     pass
             stage8_candidates = (

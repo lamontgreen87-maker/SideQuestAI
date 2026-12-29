@@ -2839,6 +2839,18 @@ class ExperienceStore:
             open_row = conn.execute(
                 "SELECT COUNT(*) AS cnt FROM stage8_queue WHERE status = 'QUEUED' AND is_external_open = 1"
             ).fetchone()
+            bench_row = conn.execute(
+                """
+                SELECT
+                    SUM(CASE WHEN status = 'PROVED' AND (source LIKE 'comp9:%' OR source LIKE 'pack:%' OR source LIKE 'blind:%') THEN 1 ELSE 0 END) AS real_proved,
+                    SUM(CASE WHEN status = 'QUEUED' AND (source LIKE 'comp9:%' OR source LIKE 'pack:%' OR source LIKE 'blind:%') THEN 1 ELSE 0 END) AS real_queued,
+                    SUM(CASE WHEN status = 'PROVED' AND source = 'comp9:minif2f' THEN 1 ELSE 0 END) AS minif2f_proved,
+                    SUM(CASE WHEN status = 'PROVED' AND source LIKE 'pack:%' THEN 1 ELSE 0 END) AS pack_proved,
+                    SUM(CASE WHEN status = 'PROVED' AND source = 'comp9:putnambench' THEN 1 ELSE 0 END) AS putnam_proved,
+                    SUM(CASE WHEN status = 'PROVED' AND source = 'comp9:compfiles' THEN 1 ELSE 0 END) AS compfiles_proved
+                FROM stage8_queue
+                """
+            ).fetchone()
         by_status = {str(r["status"]): int(r["cnt"]) for r in st_rows}
         by_track: dict[str, dict[str, int]] = {}
         for r in tr_rows:
@@ -2850,6 +2862,12 @@ class ExperienceStore:
             "proved": by_status.get("PROVED", 0),
             "deferred": by_status.get("DEFERRED", 0),
             "external_open_queued": int(open_row["cnt"] if open_row is not None else 0),
+            "real_benchmark_proved": int((bench_row["real_proved"] or 0) if bench_row is not None else 0),
+            "real_benchmark_queued": int((bench_row["real_queued"] or 0) if bench_row is not None else 0),
+            "minif2f_proved": int((bench_row["minif2f_proved"] or 0) if bench_row is not None else 0),
+            "curated_pack_proved": int((bench_row["pack_proved"] or 0) if bench_row is not None else 0),
+            "putnam_proved": int((bench_row["putnam_proved"] or 0) if bench_row is not None else 0),
+            "compfiles_proved": int((bench_row["compfiles_proved"] or 0) if bench_row is not None else 0),
             "total": sum(by_status.values()),
             "by_track": by_track,
         }

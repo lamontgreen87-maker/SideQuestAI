@@ -4847,11 +4847,15 @@ async function loadFleetWorkers(force = false) {
         if (!n.online) {
           bodyHtml = `<div class="step-meta" style="font-size:0.75rem;margin-bottom:8px;color:var(--amber);">Unreachable (${esc(n.error || 'offline')})</div>`;
         } else {
+          const realProved = Number(st.real_benchmark_proved || 0);
+          const m2f = Number(st.minif2f_proved || 0);
+          const packs = Number(st.curated_pack_proved || 0);
+          const realLbl = realProved ? `${realProved} (${m2f} M2F • ${packs} Pk)` : `${Number(st.stage8_proved || 0).toLocaleString()}P`;
           const statPills = [
-            ['Equations', Number(st.completed_equations || 0).toLocaleString()],
+            ['Real Proofs', realLbl],
+            ['Stage 8 Q', `${Number(st.real_benchmark_queued || 0)} Real / ${Number(st.stage8_queued || 0)}Q`],
             ['Lean 4', `${Number(st.lean4_verified || 0).toLocaleString()}${st.lean4_last_24h ? ` (+${Number(st.lean4_last_24h).toLocaleString()})` : ''}`],
-            ['Stage 8', `${Number(st.stage8_proved || 0).toLocaleString()}P / ${Number(st.stage8_queued || 0)}Q`],
-            ['Patterns', Number(st.solved_patterns || 0).toLocaleString()],
+            ['Equations', Number(st.completed_equations || 0).toLocaleString()],
             ['Brain Ckpt', `#${st.checkpoint_id ?? '--'} (${Number(st.checkpoint_score || 0).toFixed(2)})`],
             ['4W / Critic', `${Number(n.cluster_proved || 0)}P • ${Number(n.critic_passed_total || 0)}✓/${Number(n.critic_rejected_total || 0)}✗`],
           ];
@@ -6699,6 +6703,10 @@ def create_app(
                 "stage8_proved": int(s8q.get("proved") or 0),
                 "stage8_queued": int(s8q.get("queued") or 0),
                 "stage8_deferred": int(s8q.get("deferred") or 0),
+                "real_benchmark_proved": int(s8q.get("real_benchmark_proved") or 0),
+                "real_benchmark_queued": int(s8q.get("real_benchmark_queued") or 0),
+                "minif2f_proved": int(s8q.get("minif2f_proved") or 0),
+                "curated_pack_proved": int(s8q.get("curated_pack_proved") or 0),
             },
             "activity": {
                 "focus_mode": str(cf.get("mode") or ""),
