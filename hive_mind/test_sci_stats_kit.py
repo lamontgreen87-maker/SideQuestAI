@@ -108,3 +108,23 @@ def test_real_catalog_iaea_and_gwtc():
     assert asym["ok"] is True
     assert asym["n_pos"] > asym["n_neg"]
     assert abs(asym["z_score"] - (asym["n_pos"] - asym["n_neg"]) / math.sqrt(asym["n_total"])) < 1e-6
+
+
+def test_two_array_shorthand_and_catalog_aliases():
+    rng = np.random.default_rng(77)
+    x = rng.uniform(1.0, 20.0, size=200)
+    z = rng.normal(size=200)
+    y = 2.0 * x + 0.5 * z + rng.normal(scale=0.3, size=200)
+
+    s2 = spearman_holdout_test(x, y, n_perm=100)
+    p2 = partial_ols_test(x, y, controls=[z], n_perm=100)
+    assert s2["verdict"] == "CONFIRMED"
+    assert p2["verdict"] == "CONFIRMED"
+    assert abs(p2["beta_disc"] - 2.0) < 0.15
+
+    # Catalog aliases: GWTC & solar_indices
+    g_alias = load_catalog("GWTC", ["chi_eff"])
+    assert len(g_alias) > 100
+    sol_alias = load_catalog("solar_indices")
+    assert len(sol_alias) > 50
+

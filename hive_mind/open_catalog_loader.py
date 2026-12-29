@@ -116,6 +116,74 @@ def list_open_catalogs() -> List[str]:
     return sorted((data.get("catalogs") or {}).keys())
 
 
+_CATALOG_ALIASES: Dict[str, str] = {
+    "solar_indices": "noaa_solar",
+    "solar": "noaa_solar",
+    "solar_cycle": "noaa_solar",
+    "sunspots": "noaa_solar",
+    "sunspot": "noaa_solar",
+    "f107": "noaa_solar",
+    "fireball": "nasa_fireballs",
+    "fireballs": "nasa_fireballs",
+    "cneos": "nasa_fireballs",
+    "cneos_fireballs": "nasa_fireballs",
+    "neo": "nasa_neos",
+    "neos": "nasa_neos",
+    "asteroids": "nasa_neos",
+    "sbdb": "nasa_neos",
+    "exoplanet": "exoplanets",
+    "nasa_exoplanets": "exoplanets",
+    "planets": "exoplanets",
+    "pantheon": "pantheon_sne",
+    "pantheon_shoes": "pantheon_sne",
+    "supernovae": "pantheon_sne",
+    "supernova": "pantheon_sne",
+    "gaia": "gaia_stars",
+    "gaia_dr3": "gaia_stars",
+    "stars": "gaia_stars",
+    "chime": "chime_frb",
+    "frb": "chime_frb",
+    "frbs": "chime_frb",
+    "elements": "chem_elements",
+    "pubchem": "chem_elements",
+    "periodic_table": "chem_elements",
+    "quake": "earthquakes",
+    "quakes": "earthquakes",
+    "usgs": "earthquakes",
+    "usgs_earthquakes": "earthquakes",
+    "cern": "cern_dimuon",
+    "dimuon": "cern_dimuon",
+    "lhc": "cern_dimuon",
+    "iaea": "iaea_nuclides",
+    "nuclides": "iaea_nuclides",
+    "isotopes": "iaea_nuclides",
+    "ame2020": "iaea_nuclides",
+    "supercon": "superconductors",
+    "superconductor": "superconductors",
+    "uci_supercon": "superconductors",
+    "climate": "climate_co2_enso",
+    "co2": "climate_co2_enso",
+    "enso": "climate_co2_enso",
+    "gistemp": "climate_co2_enso",
+    "mauna_loa": "climate_co2_enso",
+    "quasars": "smbh_quasars",
+    "sdss": "smbh_quasars",
+    "sdss_quasars": "smbh_quasars",
+    "msigma": "smbh_msigma",
+    "smbh": "smbh_msigma",
+    "xrb": "xray_binary_bhs",
+    "blackcat": "xray_binary_bhs",
+    "xray_binaries": "xray_binary_bhs",
+    "pdb": "pdb_proteins",
+    "proteins": "pdb_proteins",
+    "rcsb": "pdb_proteins",
+    "buoy": "ocean_buoys",
+    "buoys": "ocean_buoys",
+    "ndbc": "ocean_buoys",
+    "ocean": "ocean_buoys",
+}
+
+
 def load_catalog(
     name: str,
     cols: Optional[Sequence[str]] = None,
@@ -123,11 +191,27 @@ def load_catalog(
     positive_cols: Optional[Sequence[str]] = None,
     split: Optional[str] = None,
 ) -> CatalogResult:
-    """Load a real open catalog by manifest key with sparse-None filtering and ergonomic access."""
+    """Load a real open catalog by manifest key (or common alias, including GWTC) with sparse-None filtering."""
+    norm = str(name or "").strip().lower().replace("-", "_").replace(" ", "_")
+    if norm in ("gwtc", "gwtc_catalog", "gwtc3", "gwtc4", "ligo", "ligo_gwtc", "gravitational_waves"):
+        return load_gwtc_events(cols, split=split)
+
     man_path = Path(os.environ.get("OPEN_CATALOGS_MANIFEST") or DEFAULT_OPEN_MANIFEST)
     man = json.loads(man_path.read_text(encoding="utf-8")).get("catalogs") or {}
     if name not in man:
-        raise KeyError(f"Unknown catalog '{name}'. Available: {sorted(man.keys())}")
+        resolved = _CATALOG_ALIASES.get(norm)
+        if resolved and resolved in man:
+            name = resolved
+        else:
+            # Fuzzy fallback: match case-insensitively or by shared token against manifest keys
+            toks = [t for t in norm.split("_") if len(t) >= 3]
+            cand = next((k for k in man if k.lower() == norm), None)
+            if cand is None and toks:
+                cand = next((k for k in man if any(t in k.lower() for t in toks)), None)
+            if cand is not None:
+                name = cand
+            else:
+                raise KeyError(f"Unknown catalog '{name}'. Available: {sorted(man.keys())}")
     cat_file = Path(man[name]["file"])
     raw_rows = json.loads(cat_file.read_text(encoding="utf-8"))
     if isinstance(raw_rows, dict) and "rows" in raw_rows:

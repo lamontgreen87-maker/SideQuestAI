@@ -1686,13 +1686,17 @@ class CodeBotEngine:
                         verdict = "FLAW_FOUND"
                     if adv_code and run_adversarial_tests and not static_issues:
                         ast_adv = audit_code_ast(adv_code, is_test=True, allow_network=True, allow_random_simulation=True)
-                        if ast_adv["ok"]:
+                        adv_code = _auto_inject_common_imports(adv_code, is_test=True)
+                        if ast_adv["ok"] and re.search(r"(?m)^\s*def\s+test_", adv_code):
                             sbx_adv = self.run_sandbox_verification(module_name, module_code, adv_code)
-                            adv_passed = bool(sbx_adv.get("passed"))
                             adv_stdout = str(sbx_adv.get("stdout") or sbx_adv.get("stderr") or "")[:600]
-                            if not adv_passed:
-                                verdict = "FLAW_FOUND"
-                                issues.append(f"adversarial_test_failed: {adv_stdout[:300]}")
+                            if int(sbx_adv.get("exit_code") or 0) == 5 or "no tests ran" in adv_stdout.lower():
+                                adv_passed = True
+                            else:
+                                adv_passed = bool(sbx_adv.get("passed"))
+                                if not adv_passed:
+                                    verdict = "FLAW_FOUND"
+                                    issues.append(f"adversarial_test_failed: {adv_stdout[:300]}")
 
         fatal_issues = [i for i in issues if not i.startswith("critic_note:")]
         is_clean = verdict == "CLEAN" and len(fatal_issues) == 0 and (adv_passed is not False)

@@ -94,6 +94,41 @@ def safe_transform(
     raise ValueError(f"Unsupported transform '{transform}'")
 
 
+def _is_numeric_1d(obj: Any) -> bool:
+    """Return True if obj looks like a 1D numeric array/sequence (not a dict, str, or list of row dicts)."""
+    if isinstance(obj, np.ndarray):
+        return obj.ndim == 1
+    if isinstance(obj, (list, tuple)):
+        if not obj:
+            return True
+        return not isinstance(obj[0], dict)
+    return False
+
+
+def _coerce_two_array_call(
+    first: Any,
+    second: Any,
+    controls: Sequence[Any] = (),
+) -> Tuple[List[Dict[str, float]], str, str, List[str]]:
+    """Pack `(x_arr, y_arr, controls=[z_arr, ...])` into row dicts so 2-array calls work identically to catalog calls."""
+    x_arr = _to_1d_float(first)
+    y_arr = _to_1d_float(second)
+    ctrl_arrs: List[np.ndarray] = []
+    ctrl_names: List[str] = []
+    for idx, c in enumerate(controls):
+        if _is_numeric_1d(c):
+            ctrl_arrs.append(_to_1d_float(c))
+            ctrl_names.append(f"_ctrl_{idx}")
+    n = min([len(x_arr), len(y_arr), *(len(a) for a in ctrl_arrs)])
+    rows: List[Dict[str, float]] = []
+    for i in range(n):
+        row = {"_x": float(x_arr[i]), "_y": float(y_arr[i])}
+        for name, arr in zip(ctrl_names, ctrl_arrs):
+            row[name] = float(arr[i])
+        rows.append(row)
+    return rows, "_y", "_x", ctrl_names
+
+
 def _col_from_split(split_obj: Any, col: str) -> np.ndarray:
     if isinstance(split_obj, dict):
         if "cols" in split_obj and isinstance(split_obj["cols"], dict) and col in split_obj["cols"]:
@@ -228,10 +263,10 @@ def _freedman_lane_perm_p(
 
 def partial_ols_test(
     cat: Any,
-    y_col: str,
-    x_col: str,
+    y_col: Any,
+    x_col: Optional[str] = None,
     *,
-    controls: Sequence[str] = (),
+    controls: Sequence[Any] = (),
     x_transform: Optional[Union[str, Callable[[np.ndarray], np.ndarray]]] = None,
     y_transform: Optional[Union[str, Callable[[np.ndarray], np.ndarray]]] = None,
     control_transforms: Optional[Dict[str, Union[str, Callable[[np.ndarray], np.ndarray]]]] = None,
@@ -240,7 +275,14 @@ def partial_ols_test(
     min_samples: int = 20,
     seed: int = 42,
 ) -> Dict[str, Any]:
-    """Run paired discovery/holdout multivariate OLS with covariate controls & Freedman-Lane permutation null."""
+    """Run paired discovery/holdout multivariate OLS with covariate controls & Freedman-Lane permutation null.
+
+    Supports both `(cat, y_col, x_col, controls=['c1'])` AND 2-array `(x_arr, y_arr, controls=[c1_arr])`.
+    """
+    if x_col is None and _is_numeric_1d(cat) and _is_numeric_1d(y_col):
+        cat, y_col, x_col, controls = _coerce_two_array_call(cat, y_col, controls)
+    elif x_col is None:
+        raise TypeError("partial_ols_test() requires `(cat, y_col, x_col)` or two 1D numeric arrays `(x_arr, y_arr)`")
     disc_s, hold_s = extract_splits(cat)
     ctrl_list = [str(c) for c in controls if str(c) and str(c) not in (y_col, x_col)]
     ctrl_tf = dict(control_transforms or {})
@@ -320,10 +362,10 @@ def partial_ols_test(
 
 def power_law_test(
     cat: Any,
-    y_col: str,
-    x_col: str,
+    y_col: Any,
+    x_col: Optional[str] = None,
     *,
-    controls: Sequence[str] = (),
+    controls: Sequence[Any] = (),
     n_perm: int = 400,
     alpha: float = 0.01,
     min_samples: int = 20,
@@ -350,16 +392,23 @@ def power_law_test(
 
 def spearman_holdout_test(
     cat: Any,
-    y_col: str,
-    x_col: str,
+    y_col: Any,
+    x_col: Optional[str] = None,
     *,
-    controls: Sequence[str] = (),
+    controls: Sequence[Any] = (),
     n_perm: int = 400,
     alpha: float = 0.01,
     min_samples: int = 20,
     seed: int = 42,
 ) -> Dict[str, Any]:
-    """Discovery + holdout Spearman rank correlation (or partial Spearman when controls given) + permutation null."""
+    """Discovery + holdout Spearman rank correlation (or partial Spearman when controls given) + permutation null.
+
+    Supports both `(cat, y_col, x_col)` AND 2-array `(x_arr, y_arr)` calls.
+    """
+    if x_col is None and _is_numeric_1d(cat) and _is_numeric_1d(y_col):
+        cat, y_col, x_col, controls = _coerce_two_array_call(cat, y_col, controls)
+    elif x_col is None:
+        raise TypeError("spearman_holdout_test() requires `(cat, y_col, x_col)` or two 1D numeric arrays `(x_arr, y_arr)`")
     disc_s, hold_s = extract_splits(cat)
     ctrl_list = [str(c) for c in controls if str(c) and str(c) not in (y_col, x_col)]
 
@@ -492,8 +541,8 @@ def sign_asymmetry_test(
 
 def group_comparison_test(
     cat: Any,
-    y_col: str,
-    group_col: str,
+    y_col: Any,
+    group_col: Optional[str] = None,
     *,
     split_value: Optional[float] = None,
     n_perm: int = 400,
@@ -502,6 +551,10 @@ def group_comparison_test(
     seed: int = 42,
 ) -> Dict[str, Any]:
     """Compare y across two groups (group_col > split_value vs <= split_value) on discovery & holdout + permutation null."""
+    if group_col is None and _is_numeric_1d(cat) and _is_numeric_1d(y_col):
+        cat, y_col, group_col, _ = _coerce_two_array_call(y_col, cat)
+    elif group_col is None:
+        raise TypeError("group_comparison_test() requires `(cat, y_col, group_col)` or two 1D numeric arrays `(y_arr, group_arr)`")
     disc_s, hold_s = extract_splits(cat)
     yd, gd = finite_arrays(_col_from_split(disc_s, y_col), _col_from_split(disc_s, group_col))
     yh, gh = finite_arrays(_col_from_split(hold_s, y_col), _col_from_split(hold_s, group_col))
