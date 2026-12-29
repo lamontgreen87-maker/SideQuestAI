@@ -136,7 +136,7 @@ def test_two_array_shorthand_and_catalog_aliases():
     assert p2["r_value"] == p2["partial_r_disc"]
     assert s2["rho"] == s2["rho_disc"]
     assert s2["p_value"] == s2["p_disc"]
-    assert spearman_rank_correlation(x, y, n_perm=50)["verdict"] == "CONFIRMED"
-    assert partial_correlation_test(x, y, controls=[z], n_perm=50)["verdict"] == "CONFIRMED"
+    assert spearman_rank_correlation(x, y, n_perm=100)["verdict"] == "CONFIRMED"
+    assert partial_correlation_test(x, y, controls=[z], n_perm=100)["verdict"] == "CONFIRMED"
 
 
