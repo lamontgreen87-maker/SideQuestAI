@@ -5545,7 +5545,8 @@ def _build_sciencebot_stats_snapshot(
             # Exact real-benchmark breakdown from stage8_queue
             real_b = {"minif2f": 0, "packs": 0, "putnam": 0, "compfiles": 0}
             try:
-                with sqlite3.connect(mw_db) as mconn:
+                import sqlite3 as _sq_mw
+                with _sq_mw.connect(mw_db) as mconn:
                     row_b = mconn.execute(
                         "SELECT "
                         "COALESCE(SUM(CASE WHEN source LIKE 'comp9:minif2f%' THEN 1 ELSE 0 END), 0), "
