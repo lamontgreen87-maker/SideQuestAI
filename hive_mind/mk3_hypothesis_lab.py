@@ -1976,7 +1976,7 @@ def _ollama_chat(ollama_base: str, model: str, system: str, user: str, temperatu
         "model": model,
         "stream": False,
         "think": True,
-        "options": {"temperature": temperature, "num_predict": 3200, "num_ctx": 8192},
+        "options": {"temperature": temperature, "num_predict": 3200, "num_ctx": int(os.getenv("OLLAMA_NUM_CTX", "4096"))},
         "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": user},

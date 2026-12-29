@@ -346,7 +346,7 @@ def _call_decomposer_llm(model: str, system_prompt: str, user_prompt: str, timeo
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            "options": {"temperature": 0.25, "num_predict": 700, "num_ctx": 3072},
+            "options": {"temperature": 0.25, "num_predict": 700},
         }
     ).encode("utf-8")
     req = urllib.request.Request(
@@ -509,7 +509,11 @@ def decompose_theorem_into_subgoals(
     model = (
         os.environ.get("MATH_WHIZ_RESEARCHER_MODEL", "sciencebot-mk8-8b")
         if is_phys
-        else os.environ.get("MATH_WHIZ_PROVER_MODEL", "codebot-3.0-8b")
+        else (
+            os.environ.get("MATH_WHIZ_AUDIT_MODEL")
+            or os.environ.get("MATH_WHIZ_CODEBOT_MODEL")
+            or "codebot-3.0-8b"
+        )
     ).strip()
 
     rp = rival_profile or {}
@@ -533,7 +537,11 @@ def decompose_theorem_into_subgoals(
     )
     caller = llm_fn or _call_decomposer_llm
     parsed = caller(model, sys_prompt, user_prompt) or {}
-    fallback_model = os.environ.get("MATH_WHIZ_PROVER_MODEL", "codebot-3.0-8b").strip()
+    fallback_model = (
+        os.environ.get("MATH_WHIZ_AUDIT_MODEL")
+        or os.environ.get("MATH_WHIZ_CODEBOT_MODEL")
+        or "codebot-3.0-8b"
+    ).strip()
     if not parsed and llm_fn is None and fallback_model and fallback_model != model:
         parsed = caller(fallback_model, sys_prompt, user_prompt) or {}
         if parsed:
@@ -601,7 +609,11 @@ def call_specialist_lifeline(
     sci_hint = str(sci_parsed.get("hint") or "").strip()
 
     # 2. CodeBot 3.0 Lean 4 compiler repair & Round-2 bridge lemma synthesis
-    code_model = os.environ.get("MATH_WHIZ_PROVER_MODEL", "codebot-3.0-8b").strip()
+    code_model = (
+        os.environ.get("MATH_WHIZ_AUDIT_MODEL")
+        or os.environ.get("MATH_WHIZ_CODEBOT_MODEL")
+        or "codebot-3.0-8b"
+    ).strip()
     code_parsed = caller(
         code_model,
         "You are CodeBot 3.0, an expert Lean 4 / Mathlib repair architect helping a 4-worker proving cluster in Round 2. "

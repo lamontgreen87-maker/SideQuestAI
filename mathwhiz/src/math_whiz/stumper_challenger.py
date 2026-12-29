@@ -74,7 +74,6 @@ def _call_local_ollama_json(
             "options": {
                 "temperature": temperature,
                 "num_predict": num_predict,
-                "num_ctx": 3072,
             },
         }
     ).encode("utf-8")

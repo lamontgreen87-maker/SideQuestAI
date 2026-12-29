@@ -35,6 +35,8 @@ _REMOTE_DAILY_COUNT = 0
 _OLLAMA_TAGS_LOCK = threading.Lock()
 _OLLAMA_TAGS_CACHE: dict[str, tuple[float, tuple[str, ...]]] = {}
 _MATH_MODEL_PRIORITY: tuple[str, ...] = (
+    "goedel-prover-8b",
+    "codebot-3.0-8b",
     "mathwhiz-distill:1.5b",
     "qwen2.5-coder:14b",
     "qwen2.5-coder:32b",

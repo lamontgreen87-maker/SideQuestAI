@@ -1505,27 +1505,35 @@ def _extract_json_object(text: str) -> dict[str, Any] | None:
 
 
 def _clean_tactic_item(item: Any) -> str:
-    """Normalize a string or `{code/tactic/step}` dict tactic entry and reject `sorry`/`admit`."""
+    """Normalize a string or `{code/tactic/step}` dict tactic entry, preserving relative indentation, and reject `sorry`/`admit`."""
     if isinstance(item, dict):
-        raw = str(item.get("code") or item.get("tactic") or item.get("step") or "").strip("\n")
+        raw = str(item.get("code") or item.get("tactic") or item.get("step") or "").strip("\r\n")
     else:
-        raw = str(item or "").strip("\n")
+        raw = str(item or "").strip("\r\n")
     if not raw.strip():
         return ""
-    raw = re.sub(r"^```(?:lean4?|tactic)?\s*\n?", "", raw.strip(), flags=re.IGNORECASE)
-    raw = re.sub(r"\n?```$", "", raw).strip("\n")
+    if raw.lstrip().startswith("```"):
+        raw = re.sub(r"^\s*```(?:lean4?|tactic)?\s*\r?\n?", "", raw, flags=re.IGNORECASE)
+        raw = re.sub(r"\r?\n?```\s*$", "", raw).strip("\r\n")
     # If model echoed full `theorem ... := by ...` preamble, strip header & extract body only.
-    m_thm = re.search(r"\b(?:theorem|lemma)\b[\s\S]*?:=\s*by\b\s*\n?([\s\S]*)$", raw)
-    if m_thm:
-        raw = m_thm.group(1)
-    cleaned_lines: list[str] = []
+    m_decls = list(re.finditer(r"^\s*(?:private\s+)?(?:theorem|lemma)\b", raw, flags=re.MULTILINE))
+    if m_decls:
+        tail = raw[m_decls[-1].start() :]
+        parts = re.split(r":=\s*by\b", tail, maxsplit=1)
+        if len(parts) >= 2:
+            raw = parts[1].strip("\r\n")
+    kept: list[str] = []
     for ln in raw.splitlines():
         s = ln.strip()
         if not s:
             continue
         if re.match(r"^(?:import|open|variable|set_option|section|universe|end)\b", s):
             continue
-        cleaned_lines.append("  " + ln.lstrip())
+        kept.append(ln.replace("\t", "  ").rstrip())
+    if not kept:
+        return ""
+    min_indent = min(len(ln) - len(ln.lstrip(" ")) for ln in kept)
+    cleaned_lines = ["  " + ln[min_indent:] for ln in kept]
     body = "\n".join(cleaned_lines)
     if not body.strip() or re.search(r"\b(sorry|admit|axiom|opaque)\b", body):
         return ""
@@ -1755,10 +1763,10 @@ class OpenAICompatTacticProposer:
                 )
             )
             content = self._call_chat(
-                "You are an expert Lean 4 formal theorem prover.",
+                "You are an expert Lean 4 formal theorem prover. Keep thoughts concise and output the complete Lean 4 proof quickly.",
                 spec_prompt,
-                temperature=0.25 if prior_error else 0.35,
-                max_tokens=2048,
+                temperature=0.2 if prior_error else 0.25,
+                max_tokens=900,
                 json_mode=False,
             )
             body = _extract_lean4_proof_body(content)

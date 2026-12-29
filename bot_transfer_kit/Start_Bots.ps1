@@ -124,6 +124,7 @@ if ($already8000) {
     $env:CODEBOT_FORGE_MODEL = "codebot-3.0-8b"
     $env:CODEBOT_REPAIR_MODEL = "codebot-3.0-8b"
     $env:MOLTBOOK_CRITIC_MODEL = "codebot-3.0-8b"
+    $env:OLLAMA_NUM_CTX = "4096"
     Write-Host "[2/5] Starting Lawrence + ScienceBot Mk8 + CodeBot 3.0 (:8000)..." -ForegroundColor Yellow
     Start-Process -FilePath $pythonExe -WorkingDirectory $HiveDir `
         -ArgumentList @("-u", "-m", "uvicorn", "api_server:app", "--host", "0.0.0.0", "--port", "8000") `
