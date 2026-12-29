@@ -184,7 +184,8 @@ def critic_audit_breakthrough(
                     {"role": "user", "content": user_prompt},
                 ],
                 "stream": False,
-                "options": {"temperature": 0.0, "num_ctx": 3072, "num_predict": 200},
+                "think": False,
+                "options": {"temperature": 0.0, "num_predict": 420},
             },
             timeout=(10, 45),
         )
@@ -194,6 +195,12 @@ def critic_audit_breakthrough(
             raw = raw.split("</think>", 1)[1].strip()
         m = re.search(r"\{.*\}", raw, re.S)
         if not m:
+            m_app = re.search(r'"approved"\s*:\s*(true|false)', raw, re.I)
+            if m_app:
+                approved = m_app.group(1).lower() == "true"
+                m_rsn = re.search(r'"reason"\s*:\s*"([^"]*)', raw)
+                reason = (m_rsn.group(1).strip() if m_rsn else ("approved" if approved else "rejected_by_critic"))[:220]
+                return {"approved": approved, "reason": reason, "critic_model": model}
             return {"approved": False, "reason": f"critic_unparseable_response: {raw[:120]}"}
         obj = json.loads(m.group(0))
         approved = bool(obj.get("approved") is True)
