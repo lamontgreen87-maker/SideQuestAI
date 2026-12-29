@@ -782,8 +782,10 @@ def _fast_mechanical_repair(broken_code: str, error_output: str) -> Optional[str
         "load_gwosc_strain": "from open_catalog_loader import load_gwosc_strain",
         "load_gwtc_events": "from open_catalog_loader import load_gwtc_events",
         "partial_ols_test": "from sci_stats_kit import partial_ols_test",
+        "partial_correlation_test": "from sci_stats_kit import partial_correlation_test",
         "power_law_test": "from sci_stats_kit import power_law_test",
         "spearman_holdout_test": "from sci_stats_kit import spearman_holdout_test",
+        "spearman_rank_correlation": "from sci_stats_kit import spearman_rank_correlation",
         "sign_asymmetry_test": "from sci_stats_kit import sign_asymmetry_test",
         "group_comparison_test": "from sci_stats_kit import group_comparison_test",
         "finite_arrays": "from sci_stats_kit import finite_arrays",
@@ -827,8 +829,10 @@ def _auto_inject_common_imports(code: str, *, is_test: bool = False) -> str:
         (r"\bjson\.", "import json", r"(?m)^\s*import\s+json\b"),
         (r"\bos\.environ\b", "import os", r"(?m)^\s*import\s+os\b"),
         (r"\bpartial_ols_test\s*\(", "from sci_stats_kit import partial_ols_test", r"partial_ols_test"),
+        (r"\bpartial_correlation_test\s*\(", "from sci_stats_kit import partial_correlation_test", r"partial_correlation_test"),
         (r"\bpower_law_test\s*\(", "from sci_stats_kit import power_law_test", r"power_law_test"),
         (r"\bspearman_holdout_test\s*\(", "from sci_stats_kit import spearman_holdout_test", r"spearman_holdout_test"),
+        (r"\bspearman_rank_correlation\s*\(", "from sci_stats_kit import spearman_rank_correlation", r"spearman_rank_correlation"),
         (r"\bsign_asymmetry_test\s*\(", "from sci_stats_kit import sign_asymmetry_test", r"sign_asymmetry_test"),
         (r"\bgroup_comparison_test\s*\(", "from sci_stats_kit import group_comparison_test", r"group_comparison_test"),
         (r"\bfinite_arrays\s*\(", "from sci_stats_kit import finite_arrays", r"finite_arrays"),
@@ -1263,11 +1267,11 @@ class CodeBotEngine:
                 extra_notes.append(
                     "COHORT/PRINT FIX: Ensure filtered arrays are non-empty and print >=25 chars of labeled finite metrics before `PASS`."
                 )
-            if any(k in err_low for k in ("nan", "inf", "constantinput", "divide by zero", "invalid value encountered", "aux=0")):
+            if any(k in err_low for k in ("nan", "inf", "constantinput", "divide by zero", "invalid value encountered", "aux=0", "keyerror")):
                 extra_notes.append(
                     "NAN/STATS TOOLKIT FIX: Replace hand-coded NaN filtering, log10, OLS, and permutation loops with verified helpers from `sci_stats_kit`: "
                     "`from sci_stats_kit import partial_ols_test, power_law_test, spearman_holdout_test, sign_asymmetry_test, group_comparison_test, finite_arrays` "
-                    "(e.g. `res = partial_ols_test(cat, y_col, x_col, controls=[...], n_perm=400)` or `x, y = finite_arrays(x, y, positive_indices=(0, 1))`)."
+                    "(e.g. `res = partial_ols_test(cat, y_col, x_col, controls=[...], n_perm=400)` — returns keys `beta_disc`/`slope`, `partial_r_disc`/`rho_disc`, `p_disc`/`p_val_discovery`, `p_hold`/`p_val_holdout`, `p_perm_disc`, `r2_hold_oos`, `verdict`)."
                 )
             extra_guidance = ("\n".join(extra_notes) + "\n") if extra_notes else ""
             u_prompt = (

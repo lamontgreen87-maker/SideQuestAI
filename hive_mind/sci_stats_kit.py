@@ -16,15 +16,85 @@ import numpy as np
 from scipy import stats
 
 __all__ = [
+    "StatsResult",
     "finite_arrays",
     "safe_transform",
     "partial_ols_test",
+    "partial_correlation_test",
     "power_law_test",
     "spearman_holdout_test",
+    "spearman_rank_correlation",
     "sign_asymmetry_test",
     "group_comparison_test",
     "extract_splits",
 ]
+
+
+_STATS_KEY_ALIASES: Dict[str, Tuple[str, ...]] = {
+    "slope": ("beta_disc", "exponent_disc", "partial_r_disc", "rho_disc", "diff_median_disc"),
+    "slope_disc": ("beta_disc", "exponent_disc"),
+    "slope_hold": ("beta_hold", "exponent_hold"),
+    "slope_discovery": ("beta_disc", "exponent_disc"),
+    "slope_holdout": ("beta_hold", "exponent_hold"),
+    "beta": ("beta_disc", "exponent_disc"),
+    "exponent": ("exponent_disc", "beta_disc"),
+    "r": ("partial_r_disc", "rho_disc"),
+    "r_value": ("partial_r_disc", "rho_disc"),
+    "r_disc": ("partial_r_disc", "rho_disc"),
+    "r_hold": ("partial_r_hold", "rho_hold"),
+    "rho": ("rho_disc", "partial_r_disc"),
+    "rho_discovery": ("rho_disc", "partial_r_disc"),
+    "rho_holdout": ("rho_hold", "partial_r_hold"),
+    "r2": ("r2_disc", "r2_hold_oos"),
+    "r_squared": ("r2_disc", "r2_hold_oos"),
+    "p": ("p_disc", "p_binom", "p_mwu_disc"),
+    "p_val": ("p_disc", "p_binom", "p_mwu_disc"),
+    "p_value": ("p_disc", "p_binom", "p_mwu_disc"),
+    "p_val_discovery": ("p_disc", "p_mwu_disc"),
+    "discovery_p_value": ("p_disc", "p_mwu_disc"),
+    "p_discovery": ("p_disc", "p_mwu_disc"),
+    "p_val_holdout": ("p_hold", "p_mwu_hold"),
+    "holdout_p_value": ("p_hold", "p_mwu_hold"),
+    "p_holdout": ("p_hold", "p_mwu_hold"),
+    "p_perm": ("p_perm_disc", "p_sign_flip"),
+    "p_perm_discovery": ("p_perm_disc", "p_sign_flip"),
+    "p_perm_holdout": ("p_perm_hold", "p_sign_flip"),
+    "z": ("z_score",),
+    "n": ("n_disc", "n_total"),
+    "count": ("n_disc", "n_total"),
+    "passed": ("ok",),
+}
+
+
+class StatsResult(dict):
+    """JSON-serializable dict subclass that resolves natural alias keys without KeyError."""
+
+    def __getitem__(self, key: str) -> Any:
+        if super().__contains__(key):
+            return super().__getitem__(key)
+        k_low = str(key).strip().lower()
+        if super().__contains__(k_low):
+            return super().__getitem__(k_low)
+        for target in _STATS_KEY_ALIASES.get(k_low, ()):
+            if super().__contains__(target):
+                return super().__getitem__(target)
+        return super().__getitem__(key)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        try:
+            return self[key]
+        except KeyError:
+            return default
+
+    def __contains__(self, key: object) -> bool:
+        if super().__contains__(key):
+            return True
+        if isinstance(key, str):
+            k_low = key.strip().lower()
+            if super().__contains__(k_low):
+                return True
+            return any(super().__contains__(t) for t in _STATS_KEY_ALIASES.get(k_low, ()))
+        return False
 
 
 def _to_1d_float(arr: Any) -> np.ndarray:
@@ -301,14 +371,14 @@ def partial_ols_test(
     fit_h = _fit_ols_core(yh, xh, ch)
 
     if not fit_d.get("ok") or not fit_h.get("ok"):
-        return {
+        return StatsResult({
             "ok": False,
             "verdict": "HONEST_NULL",
             "reason": fit_d.get("reason") or fit_h.get("reason") or "fit_failed",
             "n_disc": int(len(yd)),
             "n_hold": int(len(yh)),
             "controls_used": ctrl_list,
-        }
+        })
 
     # Out-of-sample holdout R^2 using discovery-fitted parameters
     X_hold = np.column_stack([np.ones(len(yh), dtype=np.float64), xh, *ch])
@@ -333,7 +403,7 @@ def partial_ols_test(
         and p_perm_disc < alpha
         and p_perm_hold < alpha
     )
-    return {
+    return StatsResult({
         "ok": True,
         "verdict": "CONFIRMED" if confirmed else "HONEST_NULL",
         "y_col": y_col,
@@ -357,7 +427,7 @@ def partial_ols_test(
         "r2_hold": fit_h["r2"],
         "r2_hold_oos": float(r2_hold_oos),
         "same_sign": same_sign,
-    }
+    })
 
 
 def power_law_test(
@@ -452,14 +522,14 @@ def spearman_holdout_test(
     d_res = _run_split(disc_s, seed)
     h_res = _run_split(hold_s, seed + 1)
     if not d_res.get("ok") or not h_res.get("ok"):
-        return {
+        return StatsResult({
             "ok": False,
             "verdict": "HONEST_NULL",
             "reason": d_res.get("reason") or h_res.get("reason") or "failed",
             "n_disc": d_res.get("n", 0),
             "n_hold": h_res.get("n", 0),
             "controls_used": ctrl_list,
-        }
+        })
     same_sign = bool((d_res["rho"] > 0 and h_res["rho"] > 0) or (d_res["rho"] < 0 and h_res["rho"] < 0))
     confirmed = bool(
         same_sign
@@ -470,7 +540,7 @@ def spearman_holdout_test(
         and d_res["p_perm"] < alpha
         and h_res["p_perm"] < alpha
     )
-    return {
+    return StatsResult({
         "ok": True,
         "verdict": "CONFIRMED" if confirmed else "HONEST_NULL",
         "controls_used": ctrl_list,
@@ -483,7 +553,7 @@ def spearman_holdout_test(
         "p_perm_disc": d_res["p_perm"],
         "p_perm_hold": h_res["p_perm"],
         "same_sign": same_sign,
-    }
+    })
 
 
 def sign_asymmetry_test(
@@ -524,7 +594,7 @@ def sign_asymmetry_test(
     p_sign_flip = float((int(np.sum(flipped_diffs >= obs_diff)) + 1) / (int(n_perm) + 1))
 
     confirmed = bool(n_total >= 10 and p_binom < alpha and p_sign_flip < alpha)
-    return {
+    return StatsResult({
         "ok": True,
         "verdict": "CONFIRMED" if confirmed else "HONEST_NULL",
         "n_input": int(len(vals)),
@@ -536,7 +606,7 @@ def sign_asymmetry_test(
         "z_score": z_score,
         "p_binom": p_binom,
         "p_sign_flip": p_sign_flip,
-    }
+    })
 
 
 def group_comparison_test(
@@ -608,7 +678,7 @@ def group_comparison_test(
         and d_res["p_perm"] < alpha
         and h_res["p_perm"] < alpha
     )
-    return {
+    return StatsResult({
         "ok": True,
         "verdict": "CONFIRMED" if confirmed else "HONEST_NULL",
         "split_value": thr,
@@ -619,4 +689,9 @@ def group_comparison_test(
         "p_perm_disc": d_res["p_perm"],
         "p_perm_hold": h_res["p_perm"],
         "same_sign": same_sign,
-    }
+    })
+
+
+# Convenient function aliases for LLM-generated scripts
+spearman_rank_correlation = spearman_holdout_test
+partial_correlation_test = partial_ols_test

@@ -128,3 +128,15 @@ def test_two_array_shorthand_and_catalog_aliases():
     sol_alias = load_catalog("solar_indices")
     assert len(sol_alias) > 50
 
+    # Natural return-dict key aliases (StatsResult) + function aliases
+    from sci_stats_kit import spearman_rank_correlation, partial_correlation_test
+    assert p2["slope"] == p2["beta_disc"]
+    assert p2["p_val_discovery"] == p2["p_disc"]
+    assert p2["p_val_holdout"] == p2["p_hold"]
+    assert p2["r_value"] == p2["partial_r_disc"]
+    assert s2["rho"] == s2["rho_disc"]
+    assert s2["p_value"] == s2["p_disc"]
+    assert spearman_rank_correlation(x, y, n_perm=50)["verdict"] == "CONFIRMED"
+    assert partial_correlation_test(x, y, controls=[z], n_perm=50)["verdict"] == "CONFIRMED"
+
+
