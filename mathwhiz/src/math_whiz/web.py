@@ -5167,13 +5167,13 @@ def create_app(
         return val
 
     def _cached_stats(store: ExperienceStore) -> dict[str, Any]:
-        return dict(_cached("stats", 2.5, store.get_stats))
+        return dict(_cached("stats", 8.0, store.get_stats))
 
     def _cached_evolution(store: ExperienceStore) -> dict[str, Any]:
-        return _cached("evolution", 4.0, lambda: compute_evolution_ladder(store))
+        return _cached("evolution", 15.0, lambda: compute_evolution_ladder(store, stats=_cached_stats(store)))
 
     def _cached_stage8(store: ExperienceStore) -> dict[str, Any]:
-        return _cached("stage8", 4.0, lambda: get_stage8_curriculum_status(store))
+        return _cached("stage8", 12.0, lambda: get_stage8_curriculum_status(store))
 
     def _cached_toolchain() -> dict[str, Any]:
         return _cached("toolchain", 60.0, get_defi_toolchain_status)
@@ -5240,6 +5240,15 @@ def create_app(
     def index() -> HTMLResponse:
         html = _INDEX_HTML.replace("__AUTH_REQUIRED__", "true" if resolved_token else "false")
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/health")
+    def api_health() -> dict[str, Any]:
+        """Lock-free, zero-DB liveness probe for the watchdog and load checks."""
+        return {
+            "ok": True,
+            "engine_running": bool(engine._thread is not None and engine._thread.is_alive()),
+            "ts": round(time.time(), 2),
+        }
 
     @app.get("/api/status")
     def api_status() -> dict[str, Any]:

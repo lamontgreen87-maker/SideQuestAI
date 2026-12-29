@@ -1566,6 +1566,26 @@ def _repair_lemma_hints_from_error(
     return tuple(out)
 
 
+def _extract_lean4_proof_body(raw_text: str) -> str:
+    """Extract the Lean 4 tactic proof body after `:= by` from a Goedel-Prover-V2 / DeepSeek-Prover response."""
+    if not raw_text:
+        return ""
+    # Strip <think>...</think> chain-of-thought (handles both closed and truncated think tags)
+    cleaned = re.sub(r"<think>.*?</think>", "", raw_text, flags=re.DOTALL | re.IGNORECASE).strip()
+    if "<think>" in cleaned.lower():
+        cleaned = cleaned.split("</think>")[-1].strip()
+    # Grab the last ```lean4 / ```lean / ``` code fence if present
+    blocks = re.findall(r"```(?:lean4|lean)?\s*\n(.*?)```", cleaned, flags=re.DOTALL | re.IGNORECASE)
+    candidate = blocks[-1].strip() if blocks else cleaned
+    # Isolate the tactic body after the final `:= by`
+    parts = re.split(r":=\s*by\b", candidate)
+    body_raw = parts[-1] if len(parts) >= 2 else candidate
+    # Reject cheat placeholders
+    if re.search(r"\b(?:sorry|admit|axiom)\b", body_raw):
+        return ""
+    return _clean_tactic_item(body_raw)
+
+
 class OpenAICompatTacticProposer:
     """Optional external/Ollama LLM tactic proposer guided by Mathlib hints & compiler errors."""
 
@@ -1631,6 +1651,10 @@ class OpenAICompatTacticProposer:
         )
         self.last_usage: dict[str, Any] = {}
         self.last_cost: float | None = None
+        self._is_lean_specialist = any(
+            tok in self.model.lower()
+            for tok in ("goedel", "deepseek-prover", "kimina-prover", "prover-v2")
+        )
 
     @property
     def is_configured(self) -> bool:
@@ -1640,7 +1664,15 @@ class OpenAICompatTacticProposer:
             return False
         return True
 
-    def _call_chat(self, system: str, prompt: str, *, temperature: float = 0.2, max_tokens: int = 420) -> str:
+    def _call_chat(
+        self,
+        system: str,
+        prompt: str,
+        *,
+        temperature: float = 0.2,
+        max_tokens: int = 420,
+        json_mode: bool = True,
+    ) -> str:
         if not self.is_configured:
             return ""
         eff_max_tokens = (
@@ -1654,7 +1686,7 @@ class OpenAICompatTacticProposer:
             api_key=self.api_key,
             temperature=temperature,
             max_tokens=eff_max_tokens,
-            json_mode=True,
+            json_mode=json_mode,
             reasoning_effort=self.reasoning_effort if not self._is_local else "",
             timeout_s=self.timeout_s,
             messages=[
@@ -1702,6 +1734,42 @@ class OpenAICompatTacticProposer:
             if hint_items
             else ""
         )
+
+        if self._is_lean_specialist:
+            # Native whole-proof & Lean-compiler self-correction prompt for Goedel-Prover-V2 / DeepSeek-Prover-V2!
+            lean_stub = header.rstrip()
+            if not re.search(r":=\s*by\s*$", lean_stub):
+                lean_stub = lean_stub + " := by"
+            spec_prompt = (
+                "Complete the following Lean 4 code:\n\n"
+                f"```lean4\n{lean_stub}\n  sorry\n```\n\n"
+                + (hint_block + "\n" if hint_block else "")
+                + (
+                    f"The previous attempt failed with this Lean 4 compiler error. Fix the error and output the complete corrected Lean 4 proof (no `sorry`) in a ```lean4 code block:\n{prior_error[:900]}\n"
+                    if prior_error
+                    else "Output the complete valid Lean 4 proof (no `sorry`, no `admit`, no `axiom`) inside a ```lean4 code block."
+                )
+            )
+            content = self._call_chat(
+                "You are an expert Lean 4 formal theorem prover.",
+                spec_prompt,
+                temperature=0.25 if prior_error else 0.35,
+                max_tokens=2048,
+                json_mode=False,
+            )
+            body = _extract_lean4_proof_body(content)
+            if body:
+                return (("goedel_prover_1", body),)
+            # Fallback if it returned JSON anyway
+            obj_fb = _extract_json_object(content)
+            if obj_fb:
+                out_fb: list[tuple[str, str]] = []
+                for idx, tac in enumerate(obj_fb.get("tactics") or []):
+                    indented = _clean_tactic_item(tac)
+                    if indented:
+                        out_fb.append((f"goedel_prop_{idx + 1}", indented))
+                return tuple(out_fb)
+            return ()
 
         prompt = (
             "Write 3 distinct COMPLETE Lean 4.36 Mathlib tactic proof bodies (WITHOUT sorry/admit/axiom, indented by 2 spaces, "

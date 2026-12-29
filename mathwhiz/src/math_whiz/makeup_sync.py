@@ -19,12 +19,16 @@ import os
 from pathlib import Path, PurePosixPath
 import shutil
 import sys
+import threading
 import time
 import tomllib
 import urllib.parse
 from typing import Any
 
 _MAX_MAKEUP_FILE_BYTES = 2 * 1024 * 1024
+_MANIFEST_CACHE_LOCK = threading.Lock()
+_MANIFEST_CACHE: dict[tuple[str, str], tuple[tuple[tuple[str, int, int], ...], int | None, float, dict[str, Any]]] = {}
+_PIPELINE_CACHE_TTL_SEC = 15.0
 _EXCLUDED_DIR_PARTS: frozenset[str] = frozenset({
     "__pycache__",
     ".pytest_cache",
@@ -253,16 +257,52 @@ def build_makeup_manifest(
     *,
     store: Any | None = None,
     checkpoints_dir: str | Path | None = None,
+    use_cache: bool = True,
 ) -> dict[str, Any]:
     """Build manifest of all tracked source/pipeline files, SHA-256 hashes, and piping snapshot."""
     root = resolve_project_root(project_root)
+    ckpt_key = str(checkpoints_dir or "")
+    entries = iter_makeup_files(root)
+    stat_list: list[tuple[str, Path, Any]] = []
+    stat_sig_items: list[tuple[str, int, int]] = []
+    for rel_path, abs_path in entries:
+        try:
+            st = abs_path.stat()
+        except OSError:
+            continue
+        stat_list.append((rel_path, abs_path, st))
+        stat_sig_items.append((rel_path, int(getattr(st, "st_mtime_ns", int(st.st_mtime * 1e9))), int(st.st_size)))
+    stat_sig = tuple(stat_sig_items)
+
+    ck_id: int | None = None
+    if store is not None and use_cache:
+        try:
+            ck = store.get_active_checkpoint()
+            if isinstance(ck, dict) and ck.get("id") is not None:
+                ck_id = int(ck["id"])
+        except Exception:
+            ck_id = None
+
+    cache_key = (str(root), ckpt_key)
+    now_m = time.monotonic()
+    if use_cache:
+        with _MANIFEST_CACHE_LOCK:
+            hit = _MANIFEST_CACHE.get(cache_key)
+            if hit is not None:
+                cached_sig, cached_ck_id, cached_at, cached_man = hit
+                if (
+                    cached_sig == stat_sig
+                    and cached_ck_id == ck_id
+                    and (now_m - cached_at) < _PIPELINE_CACHE_TTL_SEC
+                ):
+                    return dict(cached_man)
+
     files: list[dict[str, Any]] = []
     hash_acc = hashlib.sha256()
 
-    for rel_path, abs_path in iter_makeup_files(root):
+    for rel_path, abs_path, st in stat_list:
         try:
             data = abs_path.read_bytes()
-            st = abs_path.stat()
         except OSError:
             continue
         f_sha = _sha256_bytes(data)
@@ -275,7 +315,7 @@ def build_makeup_manifest(
         hash_acc.update(f"{rel_path}:{f_sha}\n".encode("utf-8"))
 
     pipeline = build_pipeline_makeup(store=store, checkpoints_dir=checkpoints_dir, project_root=root)
-    return {
+    result = {
         "project_root": str(root),
         "makeup_fingerprint": hash_acc.hexdigest()[:16],
         "file_count": len(files),
@@ -284,6 +324,10 @@ def build_makeup_manifest(
         "files": files,
         "generated_at": round(time.time(), 2),
     }
+    if use_cache:
+        with _MANIFEST_CACHE_LOCK:
+            _MANIFEST_CACHE[cache_key] = (stat_sig, ck_id, time.monotonic(), result)
+    return dict(result)
 
 
 def read_makeup_file(rel_path: str, project_root: str | Path | None = None) -> dict[str, Any]:
@@ -364,6 +408,8 @@ def receive_makeup_file(
             except OSError:
                 pass
         _clear_module_pycache(root, norm)
+        with _MANIFEST_CACHE_LOCK:
+            _MANIFEST_CACHE.clear()
     finally:
         if tmp.exists():
             try:
@@ -414,7 +460,7 @@ def sync_makeup_with_peer(
 ) -> dict[str, Any]:
     """Two-way reflect MathBot source code & pipeline state against one remote peer."""
     root = resolve_project_root(project_root)
-    local_man = build_makeup_manifest(root, store=store, checkpoints_dir=checkpoints_dir)
+    local_man = build_makeup_manifest(root, store=store, checkpoints_dir=checkpoints_dir, use_cache=False)
     peer_man = transport.get_json("/api/peer/makeup")
     peer_id = str(peer_man.get("node_id") or "")
     peer_host = str(peer_man.get("hostname") or peer_url)
@@ -519,7 +565,7 @@ def sync_makeup_with_peer(
 
     # Refresh both manifests when files changed so fingerprints & pipeline snapshots reflect settled state
     final_local = (
-        build_makeup_manifest(root, store=store, checkpoints_dir=checkpoints_dir)
+        build_makeup_manifest(root, store=store, checkpoints_dir=checkpoints_dir, use_cache=False)
         if pulled_files
         else local_man
     )

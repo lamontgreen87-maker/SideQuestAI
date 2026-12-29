@@ -967,9 +967,13 @@ def compute_millennium_struggle(
     }
 
 
-def compute_evolution_ladder(store: ExperienceStore) -> dict[str, Any]:
+def compute_evolution_ladder(
+    store: ExperienceStore,
+    *,
+    stats: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Compute real metric-backed progress across the 8-stage Millennium Evolution Ladder."""
-    stats = store.get_stats()
+    stats = stats if stats is not None else store.get_stats()
     tiers = store.get_curriculum_tiers()
     hist = store.list_checkpoint_history(limit=24)
     lean = get_lean_status()

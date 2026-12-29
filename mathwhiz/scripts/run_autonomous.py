@@ -20,6 +20,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -205,11 +206,22 @@ def _cleanup_orphaned_spawn_zombies(log_path: Path) -> int:
 
 
 def _probe_ui_health(port: int, timeout_s: float = 8.0) -> bool:
-    try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{int(port)}/api/alerts?limit=1", timeout=timeout_s) as resp:
-            return 200 <= int(getattr(resp, "status", 200)) < 500
-    except Exception:
-        return False
+    base = f"http://127.0.0.1:{int(port)}"
+    for path in ("/api/health", "/api/alerts?limit=1"):
+        try:
+            with urllib.request.urlopen(f"{base}{path}", timeout=timeout_s) as resp:
+                code = int(getattr(resp, "status", 200))
+                if 200 <= code < 500 and code != 404:
+                    return True
+                if code != 404:
+                    return False
+        except urllib.error.HTTPError as he:
+            if he.code == 404 and path == "/api/health":
+                continue
+            return False
+        except Exception:
+            return False
+    return False
 
 
 def _collect_recovery_peers(db_path: Path) -> tuple[list[str], str]:

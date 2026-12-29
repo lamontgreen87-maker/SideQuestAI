@@ -182,6 +182,10 @@ class EngineCoordinator:
         self._rounds_since_lesson: int = 0
         self._consecutive_rejects: int = 0
         self._lesson_cadence: dict[str, Any] = {}
+        self._cached_stage_level: int | None = None
+        self._stage_level_cached_at: float = 0.0
+        self._last_autopilot_scan_at: float = 0.0
+        self._autopilot_scan_cooldown_sec: float = 3.0
         self._mode_last_cycle: dict[str, int] = {}
         self._curriculum_focus: dict[str, Any] = {
             "mode": "brainstorm",
@@ -229,7 +233,7 @@ class EngineCoordinator:
                 elif self._last_peer_sync_at == 0.0:
                     if int(get_peer_config(store).get("interval_sec") or 0) >= 3600:
                         self._last_peer_sync_at = self._started_at or now
-            self._lesson_cadence = self._compute_lesson_cadence(store, stats=stats)
+            self._lesson_cadence = self._compute_lesson_cadence(store, stats=stats, force_refresh=True)
         except Exception:
             pass
 
@@ -237,11 +241,24 @@ class EngineCoordinator:
         self,
         store: ExperienceStore,
         stats: dict[str, Any] | None = None,
+        *,
+        force_refresh: bool = False,
     ) -> dict[str, Any]:
         """Scale Sleep lesson cooldown & trace threshold to current Evolution stage and round speed."""
+        now_m = time.monotonic()
+        with self._lock:
+            cached_stage = self._cached_stage_level
+            stage_age = now_m - self._stage_level_cached_at
+
         stats_obj = stats if stats is not None else store.get_stats()
-        evo = compute_evolution_ladder(store)
-        stage = int(evo.get("highest_verified_stage", 0) or 0)
+        if not force_refresh and cached_stage is not None and stage_age < 60.0:
+            stage = int(cached_stage)
+        else:
+            evo = compute_evolution_ladder(store, stats=stats_obj)
+            stage = int(evo.get("highest_verified_stage", 0) or 0)
+            with self._lock:
+                self._cached_stage_level = stage
+                self._stage_level_cached_at = time.monotonic()
 
         with self._lock:
             durs = list(self._recent_round_durations)
@@ -479,6 +496,7 @@ class EngineCoordinator:
             cfg_path.write_text(json.dumps(snap, indent=2), encoding="utf-8")
         except Exception:
             pass
+        self._last_autopilot_scan_at = 0.0
         self._wake_event.set()
         return self.get_status()
 
@@ -612,7 +630,13 @@ class EngineCoordinator:
         with self._lock:
             return dict(self._curriculum_focus)
 
-    def _choose_curriculum_mode(self, store: ExperienceStore, cycle_idx: int) -> tuple[str, str, dict[str, Any]]:
+    def _choose_curriculum_mode(
+        self,
+        store: ExperienceStore,
+        cycle_idx: int,
+        *,
+        stats: dict[str, Any] | None = None,
+    ) -> tuple[str, str, dict[str, Any]]:
         """Steer between-lesson Auto-Pilot across tiers, weak rungs, Pure-NN contrast, and failure refinement."""
         summary = store.get_between_lesson_summary()
         tiers = store.get_curriculum_tiers()
@@ -640,7 +664,7 @@ class EngineCoordinator:
         target_r1 = 5 if nn_lagging else 3
         target_r2 = 5 if r2_weak else 3
         target_r3 = 5 if r3_weak else 3
-        stats_now = store.get_stats()
+        stats_now = stats if stats is not None else store.get_stats()
         mathlib_cnt = int(stats_now.get("mathlib_proved", 0) or 0)
         mathlib_ok = bool(mathlib_cnt < 25)
         target_grad = 4 if mathlib_ok else 2
@@ -1453,7 +1477,7 @@ class EngineCoordinator:
                 self._last_sleep_at = time.time()
                 self._rounds_since_lesson = 0
                 self._consecutive_rejects = 0 if srep.promoted else min(3, self._consecutive_rejects + 1)
-            self._compute_lesson_cadence(store)
+            self._compute_lesson_cadence(store, force_refresh=True)
             self._set_learning_progress(
                 active=False,
                 stage="done",
@@ -2063,6 +2087,8 @@ class EngineCoordinator:
     def _reap_finished_futures(self) -> None:
         with self._lock:
             done = [f for f in self._active_futures if f.done()]
+            if done:
+                self._last_autopilot_scan_at = 0.0
             for f in done:
                 meta = self._active_futures.pop(f)
                 job = meta.get("job")
@@ -2143,9 +2169,19 @@ class EngineCoordinator:
 
         dispatched = False
         need_autopilot_scan = False
+        need_deferred_reload_check = False
         fetch_limit = 16
 
         with self._lock:
+            effective_slots_used_pre = sum(
+                4 if meta.get("kind") == "autopilot_stage8_cluster" else 1
+                for meta in self._active_futures.values()
+            )
+            now_m_tick = time.monotonic()
+            scan_cooldown_ok = (
+                self._last_autopilot_scan_at == 0.0
+                or (now_m_tick - self._last_autopilot_scan_at) >= self._autopilot_scan_cooldown_sec
+            )
             if self._exclusive_running:
                 pass
             elif self._interrupt_queue:
@@ -2182,17 +2218,31 @@ class EngineCoordinator:
                 self._wake_event.wait(timeout=0.35)
                 self._wake_event.clear()
                 return
-            elif self.config.auto_pilot and (len(self._active_futures) < self.config.parallel_workers or self._sleep_draining):
+            elif self.config.auto_pilot and self._sleep_draining:
                 need_autopilot_scan = True
                 fetch_limit = max(16, self.config.parallel_workers * 3)
                 queued_retest_ids = list(self._frontier_retest_queue)
                 in_flight_s8_snapshot = set(self._in_flight_stage8_ids)
                 scan_cycle = self._idle_cycle
+            elif self.config.auto_pilot and effective_slots_used_pre < self.config.parallel_workers and scan_cooldown_ok:
+                need_autopilot_scan = True
+                fetch_limit = max(16, self.config.parallel_workers * 3)
+                queued_retest_ids = list(self._frontier_retest_queue)
+                in_flight_s8_snapshot = set(self._in_flight_stage8_ids)
+                scan_cycle = self._idle_cycle
+            elif self._deferred_reload_pending:
+                need_deferred_reload_check = True
 
         if dispatched:
             return
 
+        if need_deferred_reload_check:
+            store_rl = ExperienceStore(self.db_path)
+            if self.request_reload_if_enabled(store_rl, reason="deferred makeup reload"):
+                return
+
         if need_autopilot_scan:
+            self._last_autopilot_scan_at = time.monotonic()
             # Perform SQLite lookups outside self._lock so status polls never stall behind DB I/O
             store = ExperienceStore(self.db_path)
             stats = store.get_stats()
@@ -2200,6 +2250,7 @@ class EngineCoordinator:
             curriculum_mode, curriculum_reason, curriculum_summary = self._choose_curriculum_mode(
                 store,
                 scan_cycle,
+                stats=stats,
             )
             s8_summ = curriculum_summary.get("stage8_queue") or {}
             s8_queued_cnt = int(s8_summ.get("queued", 0) or 0)

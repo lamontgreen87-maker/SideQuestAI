@@ -34,6 +34,10 @@ from math_whiz.model import FourMindBrain
 
 DEFAULT_DISCOVERY_PORT = 8766
 _SYNC_LOCK = threading.RLock()
+_TS_CACHE_LOCK = threading.Lock()
+_TS_CACHE_DATA: dict[str, Any] | None = None
+_TS_CACHE_TS: float = 0.0
+_TS_CACHE_TTL_SEC = 30.0
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -587,27 +591,39 @@ def discover_lan_peers(
 
 
 def _read_tailscale_status_json() -> dict[str, Any] | None:
+    global _TS_CACHE_DATA, _TS_CACHE_TS
+    use_cache = "PYTEST_CURRENT_TEST" not in os.environ
+    if use_cache:
+        now_m = time.monotonic()
+        with _TS_CACHE_LOCK:
+            if _TS_CACHE_TS > 0.0 and (now_m - _TS_CACHE_TS) < _TS_CACHE_TTL_SEC:
+                return _TS_CACHE_DATA
     ts_bin = shutil.which("tailscale")
     if not ts_bin:
         cand = Path(r"C:\Program Files\Tailscale\tailscale.exe")
         if cand.is_file():
             ts_bin = str(cand)
-    if not ts_bin:
-        return None
-    try:
-        proc = subprocess.run(
-            [ts_bin, "status", "--json"],
-            capture_output=True,
-            text=True,
-            timeout=2.5,
-            check=False,
-        )
-        if proc.returncode != 0 or not proc.stdout.strip():
-            return None
-        data = json.loads(proc.stdout)
-        return data if isinstance(data, dict) else None
-    except Exception:
-        return None
+    result: dict[str, Any] | None = None
+    if ts_bin:
+        try:
+            proc = subprocess.run(
+                [ts_bin, "status", "--json"],
+                capture_output=True,
+                text=True,
+                timeout=2.5,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                data = json.loads(proc.stdout)
+                if isinstance(data, dict):
+                    result = data
+        except Exception:
+            result = None
+    if use_cache:
+        with _TS_CACHE_LOCK:
+            _TS_CACHE_DATA = result
+            _TS_CACHE_TS = time.monotonic()
+    return result
 
 
 def detect_tailscale_info(http_port: int = 8765) -> dict[str, Any]:
