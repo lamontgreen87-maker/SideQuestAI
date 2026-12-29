@@ -563,3 +563,37 @@ def test_codebot_sanitizes_indent_unescaped_docstrings_and_missing_pytest_import
     assert res["passed"] is True, res
 
 
+def test_forge_fenced_python_fallback_and_auto_imports(tmp_path: Path) -> None:
+    """Forge cleanly rescues multi-fence Python responses and auto-injects missing math/pytest/sci_stats_kit imports."""
+    from codebot import CodeBotEngine, _auto_inject_common_imports, _extract_json_block
+
+    fenced_resp = (
+        "Here is the module and test suite:\n\n"
+        "```python\n"
+        "def hyp_len(a: float, b: float) -> float:\n"
+        "    return math.hypot(a, b)\n"
+        "```\n\n"
+        "```python\n"
+        "def test_hyp_len():\n"
+        "    assert math.isclose(hyp_len(3.0, 4.0), 5.0)\n"
+        "    assert pytest.approx(5.0) == hyp_len(3.0, 4.0)\n"
+        "```\n"
+    )
+    obj = _extract_json_block(fenced_resp)
+    assert isinstance(obj, dict) and "module_code" in obj and "test_code" in obj
+    assert "from sci_stats_kit import partial_ols_test" in _auto_inject_common_imports("r = partial_ols_test(cat, 'y', 'x')")
+
+    eng = CodeBotEngine(db_path=tmp_path / "cb_fence.db", tools_dir=tmp_path / "tools_fence")
+    res = eng.forge_tool(
+        name="hyp_helper",
+        description="Compute Euclidean hypotenuse cleanly",
+        source="user",
+        auto_promote=False,
+        self_review=False,
+        llm_call=lambda s, u: fenced_resp,
+        max_repairs=1,
+    )
+    assert res["passed"] is True, res
+
+
+

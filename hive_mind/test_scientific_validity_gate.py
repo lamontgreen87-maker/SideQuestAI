@@ -543,6 +543,69 @@ print(f"SEC2_OUT={t_statistic:.6g} | aux={p_value:.6g}")
     assert e3 is not None and "null_pvalue_contradicts_significance_claim" in e3
 
 
+def test_blocks_unused_control_self_subtraction_and_1d_order_perm():
+    # 1. Replays b8f82b12: loads n_over_z in load_catalog but never uses it
+    c_unused = """
+import scipy.stats
+from open_catalog_loader import load_catalog
+cat = load_catalog('iaea_nuclides', ['z', 'n_over_z', 'charge_radius_fm'])
+xd, yd = cat['discovery']['z'], cat['discovery']['charge_radius_fm']
+slope, _, _, p, _ = scipy.stats.linregress(xd, yd)
+print(f"SEC1_OUT={slope:.6g} | aux={p:.6g}")
+"""
+    e1 = check_scientific_validity(
+        code=c_unused,
+        out="SEC1_OUT=0.0342447 | aux=0.000000",
+        title="Charge Radius Scales with Atomic Number Raised to 1/3, Adjusted by Neutron-to-Proton Ratio",
+        hypothesis="Charge radius scales linearly with atomic number raised to 1/3, adjusted for neutron-to-proton ratio.",
+        data_first=True,
+    )
+    assert e1 is not None and "unused_control_variable" in e1
+
+    # 2. Clean sci_stats_kit version using all 3 columns -> PASSES
+    c_clean = """
+from open_catalog_loader import load_catalog
+from sci_stats_kit import partial_ols_test
+cat = load_catalog('iaea_nuclides', ['z', 'n_over_z', 'charge_radius_fm'])
+res = partial_ols_test(cat, 'charge_radius_fm', 'z', controls=['n_over_z'], x_transform='cbrt', n_perm=400)
+print(f"SEC1_OUT={res['beta_disc']:.6g} | p_hold={res['p_hold']:.3e} | VERDICT={res['verdict']}")
+"""
+    e_ok = check_scientific_validity(
+        code=c_clean,
+        out="SEC1_OUT=1.18 | p_hold=1.0e-20 | VERDICT=CONFIRMED",
+        title="Charge Radius Scales with Atomic Number Raised to 1/3, Adjusted by Neutron-to-Proton Ratio",
+        hypothesis="Charge radius scales linearly with atomic number raised to 1/3, adjusted for neutron-to-proton ratio.",
+        data_first=True,
+    )
+    assert e_ok is None
+
+    # 3. Replays lab_0ee6fb16132a: self-subtraction tautology X - X
+    c_sub = """
+m1, m2 = 85.0, 66.0
+res = abs((m1 * m2) ** (3 / 5) * (m1 + m2) ** (1 / 5) - (m1 * m2) ** (3 / 5) * (m1 + m2) ** (1 / 5))
+print(f"SEC1_OUT={res:.6g}")
+"""
+    e2 = check_scientific_validity(code=c_sub, out="SEC1_OUT=0")
+    assert e2 is not None and "self_subtraction_tautology" in e2
+
+    # 4. Replays lab_2d133de62282: 1D order-permutation control on threshold counts
+    c_perm1d = """
+import numpy as np
+from open_catalog_loader import load_gwtc_events
+g = load_gwtc_events(['chi_eff'])
+chi_eff = g['chi_eff']
+rng = np.random.default_rng(42)
+for _ in range(100):
+    perm = rng.permutation(chi_eff)
+    na = int(np.sum(perm > 0.05))
+    nb = int(np.sum(perm < -0.05))
+print(f"SEC1_OUT={na - nb}")
+"""
+    e3 = check_scientific_validity(code=c_perm1d, out="SEC1_OUT=90")
+    assert e3 is not None and "broken_1d_order_permutation_control" in e3
+
+
+
 
 
 

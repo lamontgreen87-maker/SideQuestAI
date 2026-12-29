@@ -216,9 +216,28 @@ def _extract_json_block(raw: str) -> Optional[Dict[str, Any]]:
             out[key] = _unescape_json_string_fragment(mk.group(1))
     if out:
         return out
-    m_py = re.search(r"```python\s*\n(.*?)```", txt, flags=re.DOTALL | re.IGNORECASE)
-    if m_py and "{" not in txt[: txt.find("```python")]:
-        return {"experiment_code": m_py.group(1).strip()}
+    py_blocks = [m.strip() for m in re.findall(r"```python\s*\n(.*?)```", txt, flags=re.DOTALL | re.IGNORECASE) if m.strip()]
+    if len(py_blocks) >= 2:
+        test_idx = next((i for i, b in enumerate(py_blocks) if re.search(r"(?m)^\s*def\s+test_", b)), -1)
+        if test_idx != -1:
+            mod_idx = next((i for i in range(len(py_blocks)) if i != test_idx), 0)
+            return {
+                "module_code": py_blocks[mod_idx],
+                "test_code": py_blocks[test_idx],
+                "summary": "Extracted module and test suites from fenced Python blocks",
+            }
+    if py_blocks:
+        # Single Python block containing both module and `def test_` functions -> split cleanly
+        blk = py_blocks[0]
+        m_t = re.search(r"(?m)^(?:#[^\n]*test[^\n]*\n)?def\s+test_", blk)
+        if m_t and m_t.start() > 20 and "def " in blk[: m_t.start()]:
+            return {
+                "module_code": blk[: m_t.start()].strip(),
+                "test_code": blk[m_t.start() :].strip(),
+                "summary": "Split module and pytest functions from fenced Python block",
+            }
+        if "{" not in txt[: txt.find("```python")]:
+            return {"experiment_code": blk}
     # Salvage truncated JSON `"experiment_code": "..."` up to last parseable line
     m_trunc = re.search(r'"experiment_code"\s*:\s*"((?:\\.|[^"\\])*)', txt, flags=re.DOTALL)
     if m_trunc:
@@ -762,8 +781,15 @@ def _fast_mechanical_repair(broken_code: str, error_output: str) -> Optional[str
         "load_catalog": "from open_catalog_loader import load_catalog",
         "load_gwosc_strain": "from open_catalog_loader import load_gwosc_strain",
         "load_gwtc_events": "from open_catalog_loader import load_gwtc_events",
+        "partial_ols_test": "from sci_stats_kit import partial_ols_test",
+        "power_law_test": "from sci_stats_kit import power_law_test",
+        "spearman_holdout_test": "from sci_stats_kit import spearman_holdout_test",
+        "sign_asymmetry_test": "from sci_stats_kit import sign_asymmetry_test",
+        "group_comparison_test": "from sci_stats_kit import group_comparison_test",
+        "finite_arrays": "from sci_stats_kit import finite_arrays",
         "kgl": "import kerr_gpu_lab as kgl",
         "stats": "from scipy import stats",
+        "pytest": "import pytest",
         "re": "import re",
     }
     if missing_name in import_map:
@@ -789,6 +815,47 @@ def _fast_mechanical_repair(broken_code: str, error_output: str) -> Optional[str
         lines[insert_idx:insert_idx] = prefix_imports
         updated = "\n".join(lines)
     return updated if updated != code else None
+
+
+def _auto_inject_common_imports(code: str, *, is_test: bool = False) -> str:
+    """Deterministically inject missing standard/toolkit imports referenced in generated code."""
+    if not code or not code.strip():
+        return code
+    checks = [
+        (r"\bmath\.", "import math", r"(?m)^\s*(?:import\s+math\b|from\s+math\s+import\b)"),
+        (r"\bnp\.", "import numpy as np", r"(?m)^\s*import\s+numpy\s+as\s+np\b"),
+        (r"\bjson\.", "import json", r"(?m)^\s*import\s+json\b"),
+        (r"\bos\.environ\b", "import os", r"(?m)^\s*import\s+os\b"),
+        (r"\bpartial_ols_test\s*\(", "from sci_stats_kit import partial_ols_test", r"partial_ols_test"),
+        (r"\bpower_law_test\s*\(", "from sci_stats_kit import power_law_test", r"power_law_test"),
+        (r"\bspearman_holdout_test\s*\(", "from sci_stats_kit import spearman_holdout_test", r"spearman_holdout_test"),
+        (r"\bsign_asymmetry_test\s*\(", "from sci_stats_kit import sign_asymmetry_test", r"sign_asymmetry_test"),
+        (r"\bgroup_comparison_test\s*\(", "from sci_stats_kit import group_comparison_test", r"group_comparison_test"),
+        (r"\bfinite_arrays\s*\(", "from sci_stats_kit import finite_arrays", r"finite_arrays"),
+    ]
+    if is_test:
+        checks.append((r"\bpytest\.", "import pytest", r"(?m)^\s*import\s+pytest\b"))
+    to_add: List[str] = []
+    for use_pat, stmt, imp_pat in checks:
+        if re.search(use_pat, code):
+            # For sci_stats_kit names, check specifically for an import statement mentioning the name
+            if stmt.startswith("from sci_stats_kit"):
+                if not re.search(rf"(?m)^\s*from\s+sci_stats_kit\s+import\b.*\b{imp_pat}\b", code):
+                    to_add.append(stmt)
+            elif not re.search(imp_pat, code):
+                to_add.append(stmt)
+    if not to_add:
+        return code
+    lines = code.splitlines()
+    idx = 0
+    while idx < len(lines) and (
+        not lines[idx].strip()
+        or lines[idx].lstrip().startswith("#")
+        or lines[idx].lstrip().startswith("from __future__ import")
+    ):
+        idx += 1
+    lines[idx:idx] = to_add
+    return "\n".join(lines)
 
 
 _EMPIRICAL_CATALOG_MARKERS = (
@@ -1196,6 +1263,12 @@ class CodeBotEngine:
                 extra_notes.append(
                     "COHORT/PRINT FIX: Ensure filtered arrays are non-empty and print >=25 chars of labeled finite metrics before `PASS`."
                 )
+            if any(k in err_low for k in ("nan", "inf", "constantinput", "divide by zero", "invalid value encountered", "aux=0")):
+                extra_notes.append(
+                    "NAN/STATS TOOLKIT FIX: Replace hand-coded NaN filtering, log10, OLS, and permutation loops with verified helpers from `sci_stats_kit`: "
+                    "`from sci_stats_kit import partial_ols_test, power_law_test, spearman_holdout_test, sign_asymmetry_test, group_comparison_test, finite_arrays` "
+                    "(e.g. `res = partial_ols_test(cat, y_col, x_col, controls=[...], n_perm=400)` or `x, y = finite_arrays(x, y, positive_indices=(0, 1))`)."
+                )
             extra_guidance = ("\n".join(extra_notes) + "\n") if extra_notes else ""
             u_prompt = (
                 f"Mission Context:\n{mission_context[:900]}\n"
@@ -1353,8 +1426,8 @@ class CodeBotEngine:
                 last_err = "Response was not valid JSON with module_code and test_code."
                 continue
 
-            mod_code = _sanitize_python_code(str(obj.get("module_code") or ""))
-            test_code = _sanitize_python_code(str(obj.get("test_code") or ""))
+            mod_code = _auto_inject_common_imports(_sanitize_python_code(str(obj.get("module_code") or "")), is_test=False)
+            test_code = _auto_inject_common_imports(_sanitize_python_code(str(obj.get("test_code") or "")), is_test=True)
             if not mod_code or not test_code:
                 last_err = "Both non-empty `module_code` and `test_code` are required."
                 if mod_code and not first_bad_mod:

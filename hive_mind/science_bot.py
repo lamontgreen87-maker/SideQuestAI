@@ -405,9 +405,9 @@ def _build_open_catalog_tool_note(probe_low: str) -> str:
         sample_cols = list(spec["cols"][:2])
         c0, c1 = sample_cols[0], sample_cols[1] if len(sample_cols) > 1 else sample_cols[0]
         return (
-            "CRITICAL CATALOG MISSION: Copy this exact 3-line real-data loader (NEVER open `OPEN_CATALOGS_MANIFEST` directly or read `.json` line-by-line!):\n"
-            f"`from open_catalog_loader import load_catalog; cat = load_catalog('{mkey}', ['{c0}', '{c1}']); xd, yd = cat['discovery']['{c0}'], cat['discovery']['{c1}']` "
-            f"(and `cat['holdout']['{c0}']`; or fallback `man['{mkey}']['file']` via `OPEN_CATALOGS_MANIFEST`; valid columns: {cols_preview}) — NEVER mock data with RNG or hardcode prompt summary counts! "
+            "CRITICAL CATALOG MISSION: Copy this exact 2-line real-data loader & verified stats kit (NEVER open `OPEN_CATALOGS_MANIFEST` directly or hand-code NaN/OLS/permutation loops!):\n"
+            f"`from open_catalog_loader import load_catalog; from sci_stats_kit import partial_ols_test, power_law_test, spearman_holdout_test, group_comparison_test; cat = load_catalog('{mkey}', ['{c0}', '{c1}'])` "
+            f"(then e.g. `res = partial_ols_test(cat, '{c1}', '{c0}', controls=[...], n_perm=400)` or `spearman_holdout_test(cat, '{c1}', '{c0}', controls=[...])` — auto-handles discovery/holdout, finite masking, real covariate controls, and Freedman-Lane permutation nulls; valid columns: {cols_preview}) — NEVER mock data with RNG or hardcode prompt summary counts! "
         )
     if "gwosc" in probe_low or ".hdf5" in probe_low:
         return (
@@ -2249,6 +2249,17 @@ def _run_experiment_code(code: str, timeout_s: int = 25) -> Dict[str, Any]:
             preamble.extend([
                 "try:",
                 "    from open_catalog_loader import load_catalog, load_gwosc_strain, load_gwtc_events",
+                "except Exception:",
+                "    pass",
+            ])
+        needs_stats_kit = any(
+            tok in clean_code
+            for tok in ("sci_stats_kit", "partial_ols_test", "power_law_test", "spearman_holdout_test", "sign_asymmetry_test", "group_comparison_test", "finite_arrays")
+        )
+        if needs_stats_kit:
+            preamble.extend([
+                "try:",
+                "    from sci_stats_kit import partial_ols_test, power_law_test, spearman_holdout_test, sign_asymmetry_test, group_comparison_test, finite_arrays",
                 "except Exception:",
                 "    pass",
             ])

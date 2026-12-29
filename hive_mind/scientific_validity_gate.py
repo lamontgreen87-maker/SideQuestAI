@@ -48,7 +48,7 @@ _ZERO_NULL_RE = re.compile(
     re.I,
 )
 _CONTROL_CLAIM_RE = re.compile(
-    r"(?:controlling\s+for|partialing\s+out|after\s+controlling\s+for|accounting\s+for|holding\s+fixed|holding\s+constant|partial\s+residual|partial\s+correlation)\s+([a-zA-Z_][a-zA-Z0-9_\s-]{1,36})",
+    r"(?:controlling\s+for|partialing\s+out|after\s+controlling\s+for|accounting\s+for|adjusted\s+(?:by|for)|holding\s+fixed|holding\s+constant|partial\s+residual|partial\s+correlation)\s+([a-zA-Z_][a-zA-Z0-9_\s-]{1,36})",
     re.I,
 )
 _PERM_CLAIM_RE = re.compile(
@@ -62,6 +62,9 @@ _RESIDUAL_CODE_TOKENS = (
     "ols",
     "resid",
     "partial",
+    "partial_ols_test",
+    "power_law_test",
+    "spearman_holdout_test",
     "linalg.solve",
     "linalg.pinv",
     "qr(",
@@ -77,6 +80,11 @@ _PERM_CODE_TOKENS = (
     "bootstrap",
     "rng.choice",
     "random.choice",
+    "partial_ols_test",
+    "power_law_test",
+    "spearman_holdout_test",
+    "sign_asymmetry_test",
+    "group_comparison_test",
 )
 
 
@@ -557,6 +565,87 @@ def _detect_duplicate_sections_ast(tree: ast.AST) -> Optional[str]:
     return None
 
 
+def _detect_unused_loaded_control_ast(tree: ast.AST, hyp_title: str) -> Optional[str]:
+    """Catch claims of controlling/adjusting for a 3rd column when `load_catalog` loads 3+ columns but code only accesses <=2."""
+    if not _CONTROL_CLAIM_RE.search(hyp_title or ""):
+        return None
+    loaded_cols: List[str] = []
+    load_nodes: Set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            fn = node.func.id if isinstance(node.func, ast.Name) else (node.func.attr if isinstance(node.func, ast.Attribute) else "")
+            if fn == "load_catalog" and len(node.args) >= 2 and isinstance(node.args[1], (ast.List, ast.Tuple)):
+                load_nodes.add(id(node))
+                for elt in node.args[1].elts:
+                    if isinstance(elt, ast.Constant) and isinstance(elt.value, str) and elt.value not in loaded_cols:
+                        loaded_cols.append(elt.value)
+    if len(loaded_cols) < 3:
+        return None
+    # Collect string constants used OUTSIDE load_catalog(...) calls
+    outside_strs: Set[str] = set()
+    def _walk_outside(n: ast.AST) -> None:
+        if id(n) in load_nodes:
+            return
+        if isinstance(n, ast.Constant) and isinstance(n.value, str):
+            outside_strs.add(n.value)
+        for ch in ast.iter_child_nodes(n):
+            _walk_outside(ch)
+    _walk_outside(tree)
+    used_cols = [c for c in loaded_cols if c in outside_strs]
+    if len(used_cols) < 3:
+        unused = [c for c in loaded_cols if c not in outside_strs]
+        return (
+            f"unused_control_variable: hypothesis claims controlling/adjusting for a covariate and loaded "
+            f"{loaded_cols}, but never accessed `{unused[0]}` outside `load_catalog(...)` (only used {used_cols})"
+        )
+    return None
+
+
+def _detect_self_subtraction_ast(tree: ast.AST) -> Optional[str]:
+    """Catch trivial self-subtraction tautologies `expr - expr` on non-trivial expressions."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Sub):
+            if isinstance(node.left, (ast.BinOp, ast.Call)) and ast.dump(node.left, include_attributes=False) == ast.dump(node.right, include_attributes=False):
+                return (
+                    "self_subtraction_tautology: script subtracts an expression from itself (`X - X == 0`), "
+                    "producing a guaranteed zero residual instead of comparing two distinct quantities"
+                )
+    return None
+
+
+def _detect_1d_order_permutation_control_ast(tree: ast.AST) -> Optional[str]:
+    """Catch broken 1D order-permutation controls where `perm = rng.permutation(x)` is only threshold-counted."""
+    perm_vars: Set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            val = node.value
+            if isinstance(val, ast.Call):
+                fn = val.func.attr if isinstance(val.func, ast.Attribute) else (val.func.id if isinstance(val.func, ast.Name) else "")
+                if fn == "permutation" and len(val.args) == 1:
+                    perm_vars.add(node.targets[0].id)
+    if not perm_vars:
+        return None
+    for pv in perm_vars:
+        has_threshold_count = False
+        has_paired_or_slice_use = False
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Compare) and pv in _extract_names(node):
+                if any(isinstance(op, (ast.Gt, ast.GtE, ast.Lt, ast.LtE)) for op in node.ops):
+                    has_threshold_count = True
+            if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == pv:
+                has_paired_or_slice_use = True
+            if isinstance(node, ast.Call) and len(node.args) >= 2:
+                arg_names = [_extract_names(a) for a in node.args[:2]]
+                if (pv in arg_names[0] and pv not in arg_names[1]) or (pv in arg_names[1] and pv not in arg_names[0]):
+                    has_paired_or_slice_use = True
+        if has_threshold_count and not has_paired_or_slice_use:
+            return (
+                f"broken_1d_order_permutation_control: `{pv} = rng.permutation(...)` only reorders a 1D array, "
+                "which leaves threshold counts (`perm > thr`, `perm < -thr`) 100% invariant; use sign-flipping or `sci_stats_kit.sign_asymmetry_test`"
+            )
+    return None
+
+
 def _detect_unphysical_hubble(title_hyp: str, out: str) -> Optional[str]:
     """Catch wildly unphysical Hubble constant fits (e.g., H0 = 0.0596 or H0 = 5.16e6 km/s/Mpc)."""
     if not re.search(r"\b(?:hubble\s+(?:constant|flow)|standard\s+siren|h[0₀]\s*[≈=~]|h_0\s*[≈=~])\b", title_hyp, re.I):
@@ -636,6 +725,16 @@ def check_scientific_validity(
         toy_err = _detect_hardcoded_toy_stat_test_ast(tree)
         if toy_err:
             return toy_err
+        self_sub_err = _detect_self_subtraction_ast(tree)
+        if self_sub_err:
+            return self_sub_err
+        perm1d_err = _detect_1d_order_permutation_control_ast(tree)
+        if perm1d_err:
+            return perm1d_err
+        if strict_claims:
+            unused_ctrl_err = _detect_unused_loaded_control_ast(tree, f"{title or ''} {hypothesis or ''}")
+            if unused_ctrl_err:
+                return unused_ctrl_err
 
     # 3b. Definitional catalog tautology pairs (e.g., CHIME dm_fitb vs dm_exc_ne2001)
     taut_err = _detect_definitional_tautology(code_s, claim_blob)

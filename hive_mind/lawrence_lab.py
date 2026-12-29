@@ -436,13 +436,17 @@ def audit_real_data_usage(code: str) -> Tuple[bool, List[str]]:
                 if fn_name in _SYNTHETIC_RNG_CALLS:
                     synth_calls.append(fn_name)
 
-    if not any(tok in str_consts for tok in _CATALOG_ENV_TOKENS):
-        reasons.append(
-            "Real-Data Guard: code must read catalog file path from os.environ "
-            "(`GWTC_CATALOG_PATH`, `OPEN_CATALOGS_MANIFEST`, or `GWOSC_STRAIN_MANIFEST`)."
-        )
-    if not any(rn in call_names for rn in ("open", "load", "read_text", "read_bytes", "File")):
-        reasons.append("Real-Data Guard: code must actually open/parse the catalog file on disk (`open`/`json.load`/`h5py.File`).")
+    uses_catalog_helper = any(
+        fn in call_names for fn in ("load_catalog", "load_gwtc_events", "load_gwosc_strain")
+    )
+    if not uses_catalog_helper:
+        if not any(tok in str_consts for tok in _CATALOG_ENV_TOKENS):
+            reasons.append(
+                "Real-Data Guard: code must read catalog data via `open_catalog_loader` (`load_catalog`/`load_gwtc_events`/`load_gwosc_strain`) "
+                "or os.environ (`GWTC_CATALOG_PATH`, `OPEN_CATALOGS_MANIFEST`, or `GWOSC_STRAIN_MANIFEST`)."
+            )
+        if not any(rn in call_names for rn in ("open", "load", "read_text", "read_bytes", "File")):
+            reasons.append("Real-Data Guard: code must actually open/parse the catalog file on disk (`open`/`json.load`/`h5py.File` or `load_catalog`).")
     if synth_calls:
         bad = ", ".join(sorted(set(synth_calls)))
         reasons.append(
@@ -728,7 +732,12 @@ def execute_lab_sandbox(
     with tempfile.TemporaryDirectory(prefix="lawrence_lab_") as tmp_str:
         tmp_dir = Path(tmp_str)
         script_path = tmp_dir / "lab_experiment.py"
-        script_path.write_text(clean_code, encoding="utf-8")
+        sbx_preamble = (
+            "import sys as _ll_sys\n"
+            f"if {repr(str(BASE_DIR))} not in _ll_sys.path:\n"
+            f"    _ll_sys.path.insert(0, {repr(str(BASE_DIR))})\n"
+        )
+        script_path.write_text(sbx_preamble + clean_code, encoding="utf-8")
 
         env: Dict[str, str] = {
             "PATH": os.environ.get("PATH", ""),
@@ -1138,12 +1147,15 @@ class LawrenceInventionLab:
         data_guard_block = ""
         if needs_real_data:
             data_guard_block = (
-                "\n=== REAL-DATA GUARD (STRICTLY ENFORCED FOR OBSERVATIONAL CLAIMS) ===\n"
-                "You MUST load REAL data from disk using `os.environ` — DO NOT use `np.random.normal`, `rng.normal`, `random.gauss`, `np.random.uniform`, or hardcoded mock tables:\n"
-                "- `os.environ['GWTC_CATALOG_PATH']` -> JSON dict `{'events': [...282 LIGO mergers with chi_eff, mass_1_source, mass_2_source, chirp_mass_source, final_mass_source, luminosity_distance, redshift, network_matched_filter_snr, qnm_frequency_hz...]}`\n"
-                "- `os.environ['OPEN_CATALOGS_MANIFEST']` -> JSON dict `{'catalogs': {key: {'file': path, 'fields': [...]}}}`; each file (`exoplanets`, `pantheon_sne`, `gaia_stars`, `chime_frb`, `chem_elements`, `noaa_solar`) loads via `json.load(open(file))` as a `list` of row dicts.\n"
-                "- `os.environ['GWOSC_STRAIN_MANIFEST']` -> JSON dict `{'events': {name: {'gps': ..., 'detectors': {'H1': {'file': path}, 'L1': {'file': path}}}}}`; read `.hdf5` with `h5py.File(path, 'r')['strain']['Strain'][:]`.\n"
-                "- `rng.permutation` / `rng.choice` ARE allowed ONLY on real catalog arrays to build negative/permutation controls.\n"
+                "\n=== REAL-DATA GUARD & VERIFIED STATS TOOLKIT (STRICTLY ENFORCED) ===\n"
+                "You MUST load REAL data from disk — DO NOT use `np.random.normal`, `rng.normal`, `random.gauss`, `np.random.uniform`, or hardcoded mock tables.\n"
+                "PREFER the verified 1-line sandbox libraries `open_catalog_loader` and `sci_stats_kit` (already on `sys.path`!) so you NEVER hit NaN/KeyError/broken-control bugs:\n"
+                "- `from open_catalog_loader import load_catalog, load_gwtc_events, load_gwosc_strain`\n"
+                "- `from sci_stats_kit import partial_ols_test, power_law_test, spearman_holdout_test, sign_asymmetry_test, group_comparison_test, finite_arrays`\n"
+                "- Examples: `cat = load_catalog('iaea_nuclides', ['z', 'n_over_z', 'charge_radius_fm']); res = partial_ols_test(cat, 'charge_radius_fm', 'z', controls=['n_over_z'], x_transform='cbrt', n_perm=400)`\n"
+                "  or `g = load_gwtc_events(['chi_eff', 'mass_1_source', 'mass_2_source']); asym = sign_asymmetry_test(g['chi_eff'], threshold=0.05, n_perm=5000)`\n"
+                "- You may also read `os.environ['GWTC_CATALOG_PATH']`, `os.environ['OPEN_CATALOGS_MANIFEST']`, or `os.environ['GWOSC_STRAIN_MANIFEST']` directly.\n"
+                "- NEVER permute a single 1D array to test sign asymmetry (shuffling order doesn't change counts! Use `sign_asymmetry_test` or sign-flipping) and NEVER write `X - X` self-subtraction checks.\n"
                 "- `LAB_JSON` MUST include `'data_source'` (e.g. `'gwtc_catalog.json'` or `'exoplanets.json'`) and `'catalog_rows'` (int >= 5).\n\n"
             )
 

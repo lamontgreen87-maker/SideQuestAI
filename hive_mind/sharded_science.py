@@ -616,6 +616,13 @@ def combine_verified_shard_scripts(shards: List[Dict[str, Any]], total_planned: 
             "except Exception:",
             "    pass",
         ])
+    if any(tok in all_src for tok in ("sci_stats_kit", "partial_ols_test", "power_law_test", "spearman_holdout_test", "sign_asymmetry_test", "group_comparison_test", "finite_arrays")):
+        blocks.extend([
+            "try:",
+            "    from sci_stats_kit import partial_ols_test, power_law_test, spearman_holdout_test, sign_asymmetry_test, group_comparison_test, finite_arrays",
+            "except Exception:",
+            "    pass",
+        ])
     blocks.append("")
     call_lines = []
     for s in shards:
@@ -1007,7 +1014,7 @@ async def execute_sharded_cycle(
             f"{sweep_req}\n"
             "STRICT MATH-FIRST RULES:\n"
             "1. Define EVERY variable inside THIS standalone section, use plain ASCII names (`rho_c`, `omega_0`—NEVER LaTeX escapes like `\\rho` or `\\tau`!), `rng = np.random.default_rng(42)` + `rng.random(...)` (NEVER `rng.random_sample` or `rng.seed`), and `scipy.integrate.solve_ivp` rather than `odeint`.\n"
-            "2. NEVER copy prompt summary counts/averages as hardcoded constants on catalog missions—prefer the 1-line sandbox helper `from open_catalog_loader import load_catalog, load_gwosc_strain, load_gwtc_events` (e.g. `cat = load_catalog('xray_binary_bhs', ['porb_h', 'dist_kpc'])`; `gw = load_gwosc_strain('GW250114_082203')` -> `gw['h1'], gw['l1']`), or load via `os.environ[...]` filtering ONLY the 2–3 assigned columns with `isinstance(r.get(k), (int, float))`.\n"
+            "2. NEVER copy prompt summary counts/averages as hardcoded constants on catalog missions—prefer the 1-line sandbox helpers `from open_catalog_loader import load_catalog, load_gwosc_strain, load_gwtc_events` AND `from sci_stats_kit import partial_ols_test, power_law_test, spearman_holdout_test, sign_asymmetry_test, group_comparison_test, finite_arrays` (e.g. `cat = load_catalog('iaea_nuclides', ['z', 'n_over_z', 'charge_radius_fm']); res = partial_ols_test(cat, 'charge_radius_fm', 'z', controls=['n_over_z'], x_transform='cbrt', n_perm=400)` — handles finite masking, covariate control, holdout OOS R^2, and Freedman-Lane permutation nulls automatically without NaN/Inf bugs!).\n"
             "3. NEVER guess mental-math numbers in `assert` or `print('PASS' if ... else 'FAIL')`! Let Python compute finite float metrics (`assert np.isfinite(...)`), print a descriptive >=25-char line "
             f"`print(f\"{metric_tag}={{val:.6g}} | aux={{aux_val:.6g}}\")`, and end stdout with `print('PASS')`.\n"
             '4. Return ONLY valid JSON with keys in this exact order: "title", "experiment_code", "math_derivation".'

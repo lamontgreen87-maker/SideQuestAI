@@ -1,0 +1,110 @@
+"""Unit tests for sci_stats_kit.py — verifying real covariate control, nulls, and real catalogs."""
+import math
+import os
+import numpy as np
+import pytest
+
+from open_catalog_loader import load_catalog, load_gwtc_events
+from sci_stats_kit import (
+    finite_arrays,
+    group_comparison_test,
+    partial_ols_test,
+    power_law_test,
+    sign_asymmetry_test,
+    spearman_holdout_test,
+)
+
+
+def test_finite_arrays_filters_nans_bools_and_nonpositive():
+    a, b = finite_arrays([1.0, float("nan"), -2.0, 4.0, True], [10.0, 20.0, 30.0, 40.0, 50.0], positive_indices=(0,))
+    assert list(a) == [1.0, 4.0]
+    assert list(b) == [10.0, 40.0]
+
+
+def test_partial_ols_controls_confounder_and_rejects_spurious():
+    rng = np.random.default_rng(7)
+    n = 400
+    z = rng.normal(size=n)
+    # x and y both driven ONLY by confounder z — no direct x -> y link!
+    x = 2.0 * z + rng.normal(scale=0.5, size=n)
+    y = 3.0 * z + rng.normal(scale=0.5, size=n)
+    rows = [{"x": float(xi), "y": float(yi), "z": float(zi)} for xi, yi, zi in zip(x, y, z)]
+
+    uncontrolled = partial_ols_test(rows, "y", "x", controls=(), n_perm=100)
+    controlled = partial_ols_test(rows, "y", "x", controls=("z",), n_perm=100)
+    assert uncontrolled["verdict"] == "CONFIRMED"
+    assert controlled["verdict"] == "HONEST_NULL"
+    assert abs(controlled["partial_r_disc"]) < 0.25
+
+
+def test_partial_ols_detects_real_effect_with_transform():
+    rng = np.random.default_rng(11)
+    n = 400
+    z = rng.uniform(1.0, 100.0, size=n)
+    nz = rng.uniform(1.0, 1.6, size=n)
+    r = 1.2 * np.cbrt(z) + 0.4 * nz + rng.normal(scale=0.05, size=n)
+    rows = [{"z": float(zi), "n_over_z": float(nzi), "r": float(ri)} for zi, nzi, ri in zip(z, nz, r)]
+
+    res = partial_ols_test(rows, "r", "z", controls=("n_over_z",), x_transform="cbrt", n_perm=150)
+    assert res["ok"] is True
+    assert res["verdict"] == "CONFIRMED"
+    assert abs(res["beta_disc"] - 1.2) < 0.08
+    assert res["r2_hold_oos"] > 0.95
+    assert res["controls_used"] == ["n_over_z"]
+
+
+def test_power_law_test_recovers_exponent():
+    rng = np.random.default_rng(19)
+    n = 300
+    x = rng.uniform(0.5, 50.0, size=n)
+    y = 2.5 * (x ** 1.75) * np.exp(rng.normal(scale=0.05, size=n))
+    rows = [{"x": float(xi), "y": float(yi)} for xi, yi in zip(x, y)]
+
+    res = power_law_test(rows, "y", "x", n_perm=100)
+    assert res["verdict"] == "CONFIRMED"
+    assert abs(res["exponent_disc"] - 1.75) < 0.05
+    assert res["r2_hold_oos"] > 0.98
+
+
+def test_sign_asymmetry_exact_z_and_true_sign_flip_null():
+    # Symmetric values -> HONEST_NULL
+    rng = np.random.default_rng(3)
+    sym = rng.normal(0.0, 0.3, size=200)
+    res_null = sign_asymmetry_test(sym, threshold=0.05, n_perm=1000)
+    assert res_null["verdict"] == "HONEST_NULL"
+
+    # 128 aligned vs 38 anti-aligned -> exact z = 90 / sqrt(166) = 6.9853, NOT 9.88!
+    skewed = [0.2] * 128 + [-0.2] * 38 + [0.01] * 107
+    res_skew = sign_asymmetry_test(skewed, threshold=0.05, n_perm=2000)
+    assert res_skew["verdict"] == "CONFIRMED"
+    assert res_skew["n_pos"] == 128 and res_skew["n_neg"] == 38
+    assert abs(res_skew["z_score"] - (90.0 / math.sqrt(166.0))) < 1e-6
+    assert res_skew["p_sign_flip"] < 0.001
+
+
+def test_spearman_and_group_comparison():
+    rng = np.random.default_rng(29)
+    n = 300
+    g = rng.uniform(0.0, 10.0, size=n)
+    y = np.where(g > 5.0, 3.0, 0.0) + rng.normal(size=n)
+    rows = [{"g": float(gi), "y": float(yi)} for gi, yi in zip(g, y)]
+
+    s_res = spearman_holdout_test(rows, "y", "g", n_perm=100)
+    g_res = group_comparison_test(rows, "y", "g", split_value=5.0, n_perm=100)
+    assert s_res["verdict"] == "CONFIRMED"
+    assert g_res["verdict"] == "CONFIRMED"
+
+
+def test_real_catalog_iaea_and_gwtc():
+    cat = load_catalog("iaea_nuclides", ["z", "n_over_z", "charge_radius_fm"])
+    res = partial_ols_test(cat, "charge_radius_fm", "z", controls=("n_over_z",), x_transform="cbrt", n_perm=100)
+    assert res["ok"] is True
+    assert res["n_disc"] > 100 and res["n_hold"] > 100
+    assert res["r2_hold_oos"] > 0.90
+
+    gwtc = load_gwtc_events()
+    chi = [ev.get("chi_eff") for ev in gwtc]
+    asym = sign_asymmetry_test(chi, threshold=0.05, n_perm=1000)
+    assert asym["ok"] is True
+    assert asym["n_pos"] > asym["n_neg"]
+    assert abs(asym["z_score"] - (asym["n_pos"] - asym["n_neg"]) / math.sqrt(asym["n_total"])) < 1e-6
