@@ -541,7 +541,7 @@ def _detect_duplicate_sections_ast(tree: ast.AST) -> Optional[str]:
             # Keep only non-print, non-pass, non-import statements to compare actual computational AST
             comp_stmts = []
             for st in node.body:
-                if isinstance(st, (ast.Pass, ast.Import, ast.ImportFrom)):
+                if isinstance(st, (ast.Pass, ast.Import, ast.ImportFrom, ast.Assert)):
                     continue
                 if isinstance(st, ast.Expr) and isinstance(st.value, ast.Call):
                     fn = st.value.func
@@ -642,6 +642,26 @@ def _detect_1d_order_permutation_control_ast(tree: ast.AST) -> Optional[str]:
             return (
                 f"broken_1d_order_permutation_control: `{pv} = rng.permutation(...)` only reorders a 1D array, "
                 "which leaves threshold counts (`perm > thr`, `perm < -thr`) 100% invariant; use sign-flipping or `sci_stats_kit.sign_asymmetry_test`"
+            )
+    return None
+
+
+def _detect_invalid_pvalue_out_of_bounds(claim_blob: str, out: str) -> Optional[str]:
+    """Catch impossible reported p-values outside [0, 1] (e.g., `p_val=2.8e+07` from printing std dev as p_val)."""
+    blob = f"{claim_blob or ''}\n{out or ''}"
+    for m in re.finditer(
+        r"\b(?:p_val(?:ue)?|p-value|pval)\s*(?:=|:)\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)",
+        blob,
+        re.I,
+    ):
+        try:
+            pv = float(m.group(1))
+        except ValueError:
+            continue
+        if pv < 0.0 or pv > 1.0001:
+            return (
+                f"invalid_pvalue_out_of_bounds: reported `{m.group(0)}` is outside valid probability bounds [0, 1] "
+                "(likely printed a non-p-value quantity such as std dev or test statistic as p_val)"
             )
     return None
 
@@ -806,7 +826,10 @@ def check_scientific_validity(
         if null_p_err:
             return null_p_err
 
-    # 6. Physical parameter sanity checks (e.g., Hubble constant fit)
+    # 6. Physical & statistical sanity checks (impossible p-value > 1, unphysical Hubble constant)
+    pv_err = _detect_invalid_pvalue_out_of_bounds(claim_blob, out_s)
+    if pv_err:
+        return pv_err
     h0_err = _detect_unphysical_hubble(f"{title or ''} {hypothesis or ''}", out_s)
     if h0_err:
         return h0_err

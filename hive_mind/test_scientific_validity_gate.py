@@ -605,6 +605,31 @@ print(f"SEC1_OUT={na - nb}")
     assert e3 is not None and "broken_1d_order_permutation_control" in e3
 
 
+def test_blocks_out_of_bounds_pvalue_and_assert_only_duplicate_sections():
+    # 1. Replays de9b6748: impossible p_val=2.8e+07 in conclusion/stdout
+    e_pv = check_scientific_validity(
+        code="x = 1\nprint(x)",
+        out="SEC1_OUT=3.73e+07 | aux=2.82e+07",
+        insight="VERDICT=CONFIRMED | N=5800, effect_size=3.7e+07, p_val=2.8e+07",
+    )
+    assert e_pv is not None and "invalid_pvalue_out_of_bounds" in e_pv
+
+    # 2. Replays bffd3b0e: identical Section-1 & Section-2 differing only by `assert np.isfinite(...)`
+    c_dup = """
+import numpy as np
+def run_section_1():
+    x = np.mean([1.0, 2.0, 3.0])
+    assert np.isfinite(x)
+    print(f"SEC1_OUT={x:.4f}")
+def run_section_2():
+    x = np.mean([1.0, 2.0, 3.0])
+    print(f"SEC1_OUT={x:.4f}")
+"""
+    e_dup = check_scientific_validity(code=c_dup, out="SEC1_OUT=2.0000")
+    assert e_dup is not None and "duplicate_section_computation" in e_dup
+
+
+
 
 
 
