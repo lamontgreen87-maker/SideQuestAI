@@ -702,6 +702,37 @@ print(f"SEC1_OUT={r_null:.4f}")
     assert check_scientific_validity(code=c_good, out="SEC1_OUT=0.0123", data_first=True) is None
 
 
+def test_blocks_confirmed_with_nonsignificant_p_and_loads_day2_catalogs():
+    from open_catalog_loader import load_catalog
+
+    # 1. Replays f97f933c: SEC1_OUT printed from p_val = 0.594898 yet claims VERDICT=CONFIRMED
+    c_ns = """
+from open_catalog_loader import load_catalog
+from sci_stats_kit import spearman_holdout_test
+cat = load_catalog('chime_frb', ['dm_fitb', 'scat_time', 'flux'])
+res = spearman_holdout_test(cat, 'flux', 'scat_time', controls=['dm_fitb'])
+print(f"SEC1_OUT={res.get('p_val', 0):.6g} | aux=0")
+"""
+    err = check_scientific_validity(
+        code=c_ns,
+        out="SEC1_OUT=0.594898 | aux=0",
+        insight="VERDICT=CONFIRMED | SEC1_OUT=0.594898 | aux=0",
+        data_first=True,
+    )
+    assert err is not None and "confirmed_with_nonsignificant_p" in err
+
+    # 2. All 4 Day-2 observational catalogs + aliases load cleanly from disk
+    for alias, cols in [
+        ("fermi_4fgl", ["pl_index", "variability_index", "log10_energy_flux"]),
+        ("pulsars", ["abs_bii", "log10_period", "dm"]),
+        ("grbs", ["log10_t90", "log10_epeak", "log10_fluence"]),
+        ("galaxies", ["concentration", "u_r_color", "abs_mag_r"]),
+    ]:
+        rows = load_catalog(alias, cols)
+        assert len(rows) >= 500, f"Catalog {alias} too small: {len(rows)}"
+
+
+
 
 
 

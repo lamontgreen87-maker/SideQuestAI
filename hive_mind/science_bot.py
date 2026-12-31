@@ -1144,11 +1144,15 @@ _TRIVIAL_OR_COUPLED_BLIND_PAIRS: Dict[tuple[str, frozenset[str]], str] = {
     ("SMBH-Quasars", frozenset({"log_bh_msun", "log_edd_ratio"})): "Algebraic definition coupling (log_edd_ratio contains -log_bh_msun)",
     ("SMBH-Quasars", frozenset({"log_lbol", "log_bh_msun"})): "Virial BH mass estimator coupling (M_BH ~ L_bol^0.5 * FWHM^2)",
     ("GaiaDR3", frozenset({"bp_rp", "abs_mg"})): "Textbook main-sequence HR diagram color-magnitude relation",
+    ("GaiaDR3", frozenset({"teff_gspphot", "logg_gspphot"})): "Textbook Kiel diagram (spectroscopic twin of the HR diagram)",
     ("ChemElements", frozenset({"atomic_radius", "ionization_energy"})): "First-year periodic-table Coulomb trend",
     ("NOAA-OceanBuoys", frozenset({"air_temp_c", "water_temp_c"})): "Trivial air-sea surface thermal equilibrium",
     ("NOAA-OceanBuoys", frozenset({"wind_ms", "wave_height_m"})): "Standard Pierson-Moskowitz wind-wave fetch scaling",
     ("Climate-CO2-ENSO", frozenset({"co2_deseasonalized", "temp_anomaly_c"})): "Secular monotonic greenhouse warming trend",
     ("Pantheon+", frozenset({"zhel", "zhd - zhel"})): "Trivial heliocentric dipole velocity subtraction",
+    ("Fermi-GRBs", frozenset({"t50", "t90"})): "Definitional burst-duration quantile coupling (T50 vs T90)",
+    ("ATNF-Pulsars", frozenset({"period", "log10_b_surf"})): "Algebraic dipole formula coupling (B_surf ~ sqrt(P*Pdot))",
+    ("ATNF-Pulsars", frozenset({"period", "log10_edot"})): "Algebraic dipole formula coupling (Edot ~ Pdot/P^3)",
 }
 
 
@@ -1230,7 +1234,7 @@ def _build_blind_discovery_probe(blind_idx: int) -> str:
             gaia_pairs = [
                 ("mh_gspphot", "abs(radial_velocity)", "dist_pc"),
                 ("abs(radial_velocity)", "v_tan_kms", "dist_pc"),
-                ("teff_gspphot", "logg_gspphot", "mh_gspphot"),
+                ("mh_gspphot", "logg_gspphot", "teff_gspphot"),
                 ("mh_gspphot", "v_tan_kms", "teff_gspphot"),
             ]
             for a, b, ctrl in gaia_pairs:
@@ -1453,6 +1457,66 @@ def _build_blind_discovery_probe(blind_idx: int) -> str:
                     "NOAA-OceanBuoys",
                     f"NOAA NDBC Ocean Fluid-Turbulence Scan ({a} vs {b}, controlling for {ctrl}): Load real offshore buoy telemetry via `from open_catalog_loader import load_catalog; load_catalog('ocean_buoys', ['{a}', '{b}', '{ctrl}'])` (N~2,000). "
                     f"Because buoy telemetry is serially autocorrelated, prefer `from sci_stats_kit import autocorrelation_adjusted_test` (chronological block split + Bretherton N_eff + >=1000 circular time-shift nulls).",
+                    a, b, ctrl,
+                ))
+
+        if "fermi_4fgl" in man_cats:
+            fgl_pairs = [
+                ("pl_index", "variability_index", "log10_energy_flux"),
+                ("abs_bii", "lp_beta", "log10_energy_flux"),
+                ("abs_bii", "frac_variability", "detection_significance"),
+                ("pl_index", "lp_beta", "log10_energy_flux"),
+            ]
+            for a, b, ctrl in fgl_pairs:
+                candidates.append((
+                    "Fermi-4FGL",
+                    f"NASA Fermi-LAT 4FGL Gamma-Ray Sky Scan ({a} vs {b}, controlling for {ctrl}): Load real gamma-ray sources via `from open_catalog_loader import load_catalog; load_catalog('fermi_4fgl', ['{a}', '{b}', '{ctrl}'])` (N~4,000). "
+                    f"Use `sci_stats_kit.spearman_holdout_test` or `partial_ols_test` with `controls=['{ctrl}']` and >=400 permutations across Discovery vs Holdout.",
+                    a, b, ctrl,
+                ))
+
+        if "atnf_pulsars" in man_cats:
+            psr_pairs = [
+                ("abs_bii", "log10_period", "dm"),
+                ("radio_sp_idx", "log10_edot", "log10_period"),
+                ("is_msp", "abs_bii", "dm"),
+                ("radio_sp_idx", "log10_b_surf", "dm"),
+            ]
+            for a, b, ctrl in psr_pairs:
+                candidates.append((
+                    "ATNF-Pulsars",
+                    f"ATNF Radio Pulsar Magnetosphere & Kinematics Scan ({a} vs {b}, controlling for {ctrl}): Load real neutron stars via `from open_catalog_loader import load_catalog; load_catalog('atnf_pulsars', ['{a}', '{b}', '{ctrl}'])` (N~3,500). "
+                    f"Use `sci_stats_kit.spearman_holdout_test` or `group_comparison_test` with `controls=['{ctrl}']` and >=400 permutations across Discovery vs Holdout.",
+                    a, b, ctrl,
+                ))
+
+        if "fermi_grbs" in man_cats:
+            grb_pairs = [
+                ("log10_t90", "log10_epeak", "log10_fluence"),
+                ("is_short_grb", "band_alpha", "log10_fluence"),
+                ("log10_epeak", "band_alpha", "log10_t90"),
+                ("log10_fluence", "log10_epeak", "log10_t90"),
+            ]
+            for a, b, ctrl in grb_pairs:
+                candidates.append((
+                    "Fermi-GRBs",
+                    f"NASA Fermi-GBM Gamma-Ray Burst Engine Scan ({a} vs {b}, controlling for {ctrl}): Load real cosmological GRBs via `from open_catalog_loader import load_catalog; load_catalog('fermi_grbs', ['{a}', '{b}', '{ctrl}'])` (N~3,500). "
+                    f"Use `sci_stats_kit.spearman_holdout_test` or `partial_ols_test` with `controls=['{ctrl}']` and >=400 permutations across Discovery vs Holdout.",
+                    a, b, ctrl,
+                ))
+
+        if "sdss_galaxies" in man_cats:
+            gal_pairs = [
+                ("concentration", "u_r_color", "abs_mag_r"),
+                ("log10_vel_disp", "u_r_color", "abs_mag_r"),
+                ("concentration", "log10_vel_disp", "abs_mag_r"),
+                ("z", "g_r_color", "abs_mag_r"),
+            ]
+            for a, b, ctrl in gal_pairs:
+                candidates.append((
+                    "SDSS-Galaxies",
+                    f"SDSS DR17 Galaxy Morphology & Quenching Scan ({a} vs {b}, controlling for {ctrl}): Load real spectroscopic galaxies via `from open_catalog_loader import load_catalog; load_catalog('sdss_galaxies', ['{a}', '{b}', '{ctrl}'])` (N~3,000). "
+                    f"Use `sci_stats_kit.spearman_holdout_test` or `partial_ols_test` with `controls=['{ctrl}']` and >=400 permutations across Discovery vs Holdout.",
                     a, b, ctrl,
                 ))
 

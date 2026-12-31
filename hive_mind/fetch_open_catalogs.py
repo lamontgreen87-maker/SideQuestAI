@@ -790,6 +790,243 @@ def fetch_xray_binary_bhs() -> dict:
     }
 
 
+def _fetch_heasarc_text(adql: str, timeout: int = 45) -> list[dict]:
+    """Fetch rows from NASA HEASARC Xamin TAP in fast pipe-delimited `text` format."""
+    url = "https://heasarc.gsfc.nasa.gov/xamin/vo/tap/sync"
+    resp = requests.get(
+        url,
+        params={"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": "text", "QUERY": adql},
+        headers=UA,
+        timeout=timeout,
+    )
+    resp.raise_for_status()
+    lines = resp.text.splitlines()
+    if not lines or "|" not in lines[0]:
+        raise RuntimeError(f"Unexpected HEASARC response: {resp.text[:200]}")
+    cols = [c.strip() for c in lines[0].split("|")]
+    rows: list[dict] = []
+    for ln in lines[1:]:
+        s = ln.strip()
+        if not s or s.startswith("Number of "):
+            break
+        parts = [p.strip() for p in ln.split("|")]
+        if len(parts) < len(cols):
+            continue
+        rows.append(dict(zip(cols, parts)))
+    return rows
+
+
+def fetch_fermi_4fgl() -> dict:
+    adql = (
+        "SELECT TOP 4000 name, lii, bii, detection_significance, pivot_energy, "
+        "flux_1_100_gev, energy_flux, pl_index, lp_beta, variability_index, frac_variability "
+        "FROM fermilpsc WHERE energy_flux IS NOT NULL AND pl_index IS NOT NULL "
+        "AND detection_significance IS NOT NULL ORDER BY detection_significance DESC"
+    )
+    raw = _fetch_heasarc_text(adql, timeout=60)
+    rows = []
+    for r in raw:
+        ef = _safe_float(r.get("energy_flux"))
+        pi = _safe_float(r.get("pl_index"))
+        if ef is None or ef <= 0 or pi is None:
+            continue
+        rows.append({
+            "name": r.get("name", ""),
+            "lii": _safe_float(r.get("lii")),
+            "bii": _safe_float(r.get("bii")),
+            "abs_bii": abs(_safe_float(r.get("bii"))) if _safe_float(r.get("bii")) is not None else None,
+            "detection_significance": _safe_float(r.get("detection_significance")),
+            "pivot_energy": _safe_float(r.get("pivot_energy")),
+            "flux_1_100_gev": _safe_float(r.get("flux_1_100_gev")),
+            "energy_flux": ef,
+            "log10_energy_flux": round(math.log10(ef), 5),
+            "pl_index": pi,
+            "lp_beta": _safe_float(r.get("lp_beta")),
+            "variability_index": _safe_float(r.get("variability_index")),
+            "frac_variability": _safe_float(r.get("frac_variability")),
+        })
+    out = OUT_DIR / "fermi_4fgl.json"
+    out.write_text(json.dumps(rows, separators=(",", ":")), encoding="utf-8")
+    return {
+        "file": str(out),
+        "count": len(rows),
+        "source": "NASA HEASARC Fermi-LAT 4FGL Gamma-Ray Point Source Catalog (fermilpsc)",
+        "fields": [
+            "name", "lii", "bii", "abs_bii", "detection_significance", "pivot_energy",
+            "flux_1_100_gev", "energy_flux", "log10_energy_flux", "pl_index",
+            "lp_beta", "variability_index", "frac_variability",
+        ],
+    }
+
+
+def fetch_atnf_pulsars() -> dict:
+    adql = (
+        "SELECT TOP 3500 name, lii, bii, period, period_dot, dm, flux_400_mhz, flux_1400_mhz "
+        "FROM atnfpulsar WHERE period IS NOT NULL AND dm IS NOT NULL"
+    )
+    raw = _fetch_heasarc_text(adql, timeout=60)
+    rows = []
+    for r in raw:
+        p = _safe_float(r.get("period"))
+        pdot = _safe_float(r.get("period_dot"))
+        dm = _safe_float(r.get("dm"))
+        s400 = _safe_float(r.get("flux_400_mhz"))
+        s1400 = _safe_float(r.get("flux_1400_mhz"))
+        bii = _safe_float(r.get("bii"))
+        if p is None or p <= 0 or dm is None:
+            continue
+        log10_bsurf = None
+        log10_edot = None
+        if pdot is not None and pdot > 0:
+            # Canonical dipole surface B-field (Gauss) & spin-down power Edot (erg/s)
+            bsurf = 3.2e19 * math.sqrt(p * pdot)
+            edot = 3.95e46 * pdot / (p ** 3)
+            if bsurf > 0 and math.isfinite(bsurf):
+                log10_bsurf = round(math.log10(bsurf), 5)
+            if edot > 0 and math.isfinite(edot):
+                log10_edot = round(math.log10(edot), 5)
+        sp_idx = None
+        if s400 is not None and s400 > 0 and s1400 is not None and s1400 > 0:
+            sp_idx = round(math.log10(s1400 / s400) / math.log10(1400.0 / 400.0), 4)
+        rows.append({
+            "name": r.get("name", ""),
+            "lii": _safe_float(r.get("lii")),
+            "bii": bii,
+            "abs_bii": abs(bii) if bii is not None else None,
+            "period": p,
+            "log10_period": round(math.log10(p), 5),
+            "period_dot": pdot,
+            "dm": dm,
+            "flux_400_mhz": s400,
+            "flux_1400_mhz": s1400,
+            "radio_sp_idx": sp_idx,
+            "log10_b_surf": log10_bsurf,
+            "log10_edot": log10_edot,
+            "is_msp": 1 if p < 0.03 else 0,
+        })
+    out = OUT_DIR / "atnf_pulsars.json"
+    out.write_text(json.dumps(rows, separators=(",", ":")), encoding="utf-8")
+    return {
+        "file": str(out),
+        "count": len(rows),
+        "source": "ATNF Radio Pulsar Catalog via NASA HEASARC (atnfpulsar)",
+        "fields": [
+            "name", "lii", "bii", "abs_bii", "period", "log10_period", "period_dot",
+            "dm", "flux_400_mhz", "flux_1400_mhz", "radio_sp_idx",
+            "log10_b_surf", "log10_edot", "is_msp",
+        ],
+    }
+
+
+def fetch_fermi_grbs() -> dict:
+    adql = (
+        "SELECT TOP 3500 name, lii, bii, t50, t90, fluence, flux_64, flux_1024, "
+        "pflx_comp_epeak, pflx_band_epeak, pflx_band_alpha "
+        "FROM fermigbrst WHERE t90 IS NOT NULL AND fluence IS NOT NULL"
+    )
+    raw = _fetch_heasarc_text(adql, timeout=60)
+    rows = []
+    for r in raw:
+        t90 = _safe_float(r.get("t90"))
+        fl = _safe_float(r.get("fluence"))
+        if t90 is None or t90 <= 0 or fl is None or fl <= 0:
+            continue
+        epeak = _safe_float(r.get("pflx_comp_epeak")) or _safe_float(r.get("pflx_band_epeak"))
+        if epeak is not None and (epeak <= 0 or epeak > 50000):
+            epeak = None
+        rows.append({
+            "name": r.get("name", ""),
+            "lii": _safe_float(r.get("lii")),
+            "bii": _safe_float(r.get("bii")),
+            "t50": _safe_float(r.get("t50")),
+            "t90": t90,
+            "log10_t90": round(math.log10(t90), 5),
+            "fluence": fl,
+            "log10_fluence": round(math.log10(fl), 5),
+            "flux_64": _safe_float(r.get("flux_64")),
+            "flux_1024": _safe_float(r.get("flux_1024")),
+            "epeak_kev": epeak,
+            "log10_epeak": round(math.log10(epeak), 5) if epeak and epeak > 0 else None,
+            "band_alpha": _safe_float(r.get("pflx_band_alpha")),
+            "is_short_grb": 1 if t90 < 2.0 else 0,
+        })
+    out = OUT_DIR / "fermi_grbs.json"
+    out.write_text(json.dumps(rows, separators=(",", ":")), encoding="utf-8")
+    return {
+        "file": str(out),
+        "count": len(rows),
+        "source": "NASA HEASARC Fermi-GBM Gamma-Ray Burst Catalog (fermigbrst)",
+        "fields": [
+            "name", "lii", "bii", "t50", "t90", "log10_t90", "fluence", "log10_fluence",
+            "flux_64", "flux_1024", "epeak_kev", "log10_epeak", "band_alpha", "is_short_grb",
+        ],
+    }
+
+
+def fetch_sdss_galaxies() -> dict:
+    sql = (
+        "SELECT TOP 3000 s.specObjID, s.z, g.petroMag_u, g.petroMag_g, g.petroMag_r, g.petroMag_i, "
+        "g.petroR50_r, g.petroR90_r, s.velDisp "
+        "FROM SpecObj AS s JOIN PhotoObj AS g ON s.bestObjID = g.objID "
+        "WHERE s.class = 'GALAXY' AND s.zWarning = 0 AND s.z BETWEEN 0.02 AND 0.25 "
+        "AND s.velDisp BETWEEN 35 AND 450 AND g.petroR50_r > 0.5 AND g.petroR90_r > 0.5 "
+        "AND g.petroMag_u BETWEEN 12 AND 23 AND g.petroMag_r BETWEEN 12 AND 20"
+    )
+    resp = requests.get(
+        "https://skyserver.sdss.org/dr17/SkyServerWS/SearchTools/SqlSearch",
+        params={"cmd": sql, "format": "json"},
+        headers=UA,
+        timeout=60,
+    )
+    resp.raise_for_status()
+    payload = resp.json()
+    raw = payload[0].get("Rows", []) if isinstance(payload, list) and payload else []
+    rows = []
+    for r in raw:
+        z = _safe_float(r.get("z"))
+        mu = _safe_float(r.get("petroMag_u"))
+        mg = _safe_float(r.get("petroMag_g"))
+        mr = _safe_float(r.get("petroMag_r"))
+        mi = _safe_float(r.get("petroMag_i"))
+        r50 = _safe_float(r.get("petroR50_r"))
+        r90 = _safe_float(r.get("petroR90_r"))
+        vd = _safe_float(r.get("velDisp"))
+        if None in (z, mu, mg, mr, mi, r50, r90, vd) or r50 <= 0:
+            continue
+        conc = r90 / r50
+        if not (1.0 <= conc <= 6.0):
+            continue
+        # Approximate flat-LCDM luminosity distance modulus for absolute r-band magnitude
+        d_mpc = (299792.458 / 70.0) * z * (1.0 + 0.225 * z)
+        abs_mr = mr - (5.0 * math.log10(max(d_mpc, 1e-3)) + 25.0)
+        rows.append({
+            "spec_id": str(r.get("specObjID", "")),
+            "z": round(z, 6),
+            "mag_r": round(mr, 4),
+            "abs_mag_r": round(abs_mr, 4),
+            "u_r_color": round(mu - mr, 4),
+            "g_r_color": round(mg - mr, 4),
+            "r_i_color": round(mr - mi, 4),
+            "petro_r50_r": round(r50, 4),
+            "petro_r90_r": round(r90, 4),
+            "concentration": round(conc, 4),
+            "vel_disp": round(vd, 3),
+            "log10_vel_disp": round(math.log10(vd), 5),
+        })
+    out = OUT_DIR / "sdss_galaxies.json"
+    out.write_text(json.dumps(rows, separators=(",", ":")), encoding="utf-8")
+    return {
+        "file": str(out),
+        "count": len(rows),
+        "source": "SDSS DR17 SkyServer Spectroscopic Galaxy Catalog (SpecObj + PhotoObj)",
+        "fields": [
+            "spec_id", "z", "mag_r", "abs_mag_r", "u_r_color", "g_r_color",
+            "r_i_color", "petro_r50_r", "petro_r90_r", "concentration",
+            "vel_disp", "log10_vel_disp",
+        ],
+    }
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     fetchers = [
@@ -808,6 +1045,10 @@ def main() -> None:
         ("smbh_quasars", fetch_smbh_quasars),
         ("smbh_msigma", fetch_smbh_msigma),
         ("xray_binary_bhs", fetch_xray_binary_bhs),
+        ("fermi_4fgl", fetch_fermi_4fgl),
+        ("atnf_pulsars", fetch_atnf_pulsars),
+        ("fermi_grbs", fetch_fermi_grbs),
+        ("sdss_galaxies", fetch_sdss_galaxies),
     ]
     if os.getenv("SCIENCE_ENABLE_EARTHQUAKES", "1") == "1":
         fetchers.append(("earthquakes", fetch_usgs_earthquakes))

@@ -1176,6 +1176,8 @@ class LawrenceInventionLab:
                 "  * `load_catalog('pantheon_sne', ['zhd','zhel','m_b_corr','mu_sh0es','mu_err'])` | `load_catalog('gaia_stars', ['bp_rp','abs_mg','radial_velocity','v_tan_kms','dist_pc','teff_gspphot','mh_gspphot'])`\n"
                 "  * `load_catalog('ocean_buoys', ['wind_ms','wave_height_m','wave_steepness','dom_period_s','gust_factor','pressure_hpa','air_temp_c','water_temp_c'])` (use `autocorrelation_adjusted_test`!)\n"
                 "  * `load_catalog('pdb_proteins', ['mw_kda','resolution_a','residue_count','atoms_per_residue','protein_chains','ligand_count'])` | `load_catalog('iaea_nuclides', ['z','n','a','n_over_z','binding_per_a_kev','sn_kev','sp_kev','charge_radius_fm'])`\n"
+                "  * `load_catalog('fermi_4fgl', ['abs_bii','detection_significance','pivot_energy','log10_energy_flux','pl_index','lp_beta','variability_index','frac_variability'])` | `load_catalog('atnf_pulsars', ['abs_bii','log10_period','dm','radio_sp_idx','log10_b_surf','log10_edot','is_msp'])`\n"
+                "  * `load_catalog('fermi_grbs', ['log10_t90','log10_fluence','log10_epeak','band_alpha','is_short_grb'])` | `load_catalog('sdss_galaxies', ['z','abs_mag_r','u_r_color','g_r_color','concentration','log10_vel_disp'])`\n"
                 "- Clean 5-line pattern:\n"
                 "  `cat = load_catalog('exoplanets', ['pl_orbeccen','st_age','pl_orbper'])`\n"
                 "  `res = spearman_holdout_test(cat, 'pl_orbeccen', 'st_age', controls=['pl_orbper'], n_perm=400)`\n"

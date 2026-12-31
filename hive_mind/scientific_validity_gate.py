@@ -722,6 +722,45 @@ def _detect_invalid_pvalue_out_of_bounds(claim_blob: str, out: str) -> Optional[
     return None
 
 
+def _detect_confirmed_with_nonsignificant_p(code: str, insight: str, out: str) -> Optional[str]:
+    """Catch false `VERDICT=CONFIRMED` claims when printed p-value is clearly non-significant (>= 0.05)."""
+    verdict_blob = f"{insight or ''}\n{out or ''}"
+    if not re.search(r"\bVERDICT\s*=\s*CONFIRMED\b", verdict_blob, re.I):
+        return None
+    if re.search(r"\bVERDICT\s*=\s*(?:HONEST_NULL|REFUTED)\b", verdict_blob, re.I):
+        return None
+    # 1. Explicit printed p_val / p_disc / p_hold >= 0.05 (unless labeled perm_p / null_p)
+    for m in re.finditer(
+        r"(?<![a-z_])(?:p_val(?:ue)?|p-value|pval|p_disc|p_hold)\s*(?:=|:)\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)",
+        verdict_blob,
+        re.I,
+    ):
+        try:
+            pv = float(m.group(1))
+        except ValueError:
+            continue
+        if 0.05 <= pv <= 1.0:
+            return (
+                f"confirmed_with_nonsignificant_p: claimed VERDICT=CONFIRMED despite non-significant "
+                f"`{m.group(0)}` (>= 0.05); should be VERDICT=HONEST_NULL"
+            )
+    # 2. Code explicitly prints a p_val variable as SEC1_OUT / SEC2_OUT (replays f97f933c: SEC1_OUT=0.594898)
+    for sec_lbl in ("SEC1_OUT", "SEC2_OUT"):
+        if re.search(rf"{sec_lbl}\s*=\s*\{{[^}}]*(?:p_?val|pval|p_disc|p_hold)", code or "", re.I):
+            m_sec = re.search(rf"\b{sec_lbl}\s*=\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)", verdict_blob)
+            if m_sec:
+                try:
+                    pv = float(m_sec.group(1))
+                except ValueError:
+                    continue
+                if 0.05 <= pv <= 1.0:
+                    return (
+                        f"confirmed_with_nonsignificant_p: claimed VERDICT=CONFIRMED while {sec_lbl}={pv:.4g} "
+                        "(printed from p_val) is >= 0.05; should be VERDICT=HONEST_NULL"
+                    )
+    return None
+
+
 def _detect_unphysical_hubble(title_hyp: str, out: str) -> Optional[str]:
     """Catch wildly unphysical Hubble constant fits (e.g., H0 = 0.0596 or H0 = 5.16e6 km/s/Mpc)."""
     if not re.search(r"\b(?:hubble\s+(?:constant|flow)|standard\s+siren|h[0₀]\s*[≈=~]|h_0\s*[≈=~])\b", title_hyp, re.I):
@@ -882,10 +921,13 @@ def check_scientific_validity(
         if null_p_err:
             return null_p_err
 
-    # 6. Physical & statistical sanity checks (impossible p-value > 1, unphysical Hubble constant)
+    # 6. Physical & statistical sanity checks (impossible p-value > 1, false CONFIRMED on p >= 0.05, unphysical H0)
     pv_err = _detect_invalid_pvalue_out_of_bounds(claim_blob, out_s)
     if pv_err:
         return pv_err
+    ns_err = _detect_confirmed_with_nonsignificant_p(code_s, insight, out_s)
+    if ns_err:
+        return ns_err
     h0_err = _detect_unphysical_hubble(f"{title or ''} {hypothesis or ''}", out_s)
     if h0_err:
         return h0_err

@@ -593,6 +593,22 @@ def seed_24x7_mission_queue(db_path: Path = BH_DB) -> int:
     for mu in (-19.5, -19.0, -18.5, -18.0, -17.5):
         jobs.append(("axion_regge", f"axion_regge:mu{mu}", {"log10_mu_ev": mu, "log10_masses": masses_smbh, "spins": spins_ax}))
 
+    # Phase-2 High-Resolution FP64 Sweeps (finer LIGO echo delays + 2x time-slides,
+    # near-extremal Beyond-Kerr EHT grids up to a*=0.998, and IMBH ultralight axion gap!)
+    delays_fine = [0.02, 0.04, 0.08, 0.12, 0.18, 0.24, 0.30, 0.38, 0.46, 0.55, 0.65]
+    for ev in events:
+        jobs.append(("ligo_echo", f"ligo_echo_p2_fine:{ev}", {"event": ev, "delays_s": delays_fine, "n_slides": 500}))
+
+    spins_bk_fine = [0.05, 0.2, 0.4, 0.6, 0.75, 0.85, 0.92, 0.96, 0.985, 0.995, 0.998]
+    alphas_bk_fine = [-1.2, -1.0, -0.7, -0.5, -0.3, -0.1, 0.0, 0.1, 0.3, 0.5, 0.7, 1.0, 1.2]
+    for tgt in ("SgrA*", "M87*", "EdgeOn"):
+        jobs.append(("beyond_kerr", f"beyond_kerr_p2_fine:{tgt}", {"target_label": tgt, "spins": spins_bk_fine, "alphas": alphas_bk_fine}))
+
+    masses_imbh = [2.2, 2.6, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5]
+    spins_ax_fine = [0.15, 0.35, 0.55, 0.70, 0.82, 0.90, 0.95, 0.99, 0.995]
+    for mu in (-17.0, -16.5, -16.0, -15.5, -15.0, -14.5, -14.0, -13.5, -13.0):
+        jobs.append(("axion_regge", f"axion_regge_p2_imbh:mu{mu}", {"log10_mu_ev": mu, "log10_masses": masses_imbh, "spins": spins_ax_fine}))
+
     now = _now_iso()
     inserted = 0
     with _open_db(db_path) as con:
