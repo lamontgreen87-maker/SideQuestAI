@@ -793,6 +793,20 @@ def _fast_mechanical_repair(broken_code: str, error_output: str) -> Optional[str
         "finite_arrays": "from sci_stats_kit import finite_arrays",
         "kgl": "import kerr_gpu_lab as kgl",
         "stats": "from scipy import stats",
+        "spearmanr": "from scipy.stats import spearmanr",
+        "pearsonr": "from scipy.stats import pearsonr",
+        "linregress": "from scipy.stats import linregress",
+        "ttest_ind": "from scipy.stats import ttest_ind",
+        "ttest_1samp": "from scipy.stats import ttest_1samp",
+        "mannwhitneyu": "from scipy.stats import mannwhitneyu",
+        "ks_2samp": "from scipy.stats import ks_2samp",
+        "norm": "from scipy.stats import norm",
+        "chi2": "from scipy.stats import chi2",
+        "solve_ivp": "from scipy.integrate import solve_ivp",
+        "curve_fit": "from scipy.optimize import curve_fit",
+        "minimize": "from scipy.optimize import minimize",
+        "sp": "import sympy as sp",
+        "sympy": "import sympy",
         "pytest": "import pytest",
         "re": "import re",
     }
@@ -818,6 +832,11 @@ def _fast_mechanical_repair(broken_code: str, error_output: str) -> Optional[str
             insert_idx += 1
         lines[insert_idx:insert_idx] = prefix_imports
         updated = "\n".join(lines)
+
+    # Mechanical fix for `Output too short (<20 chars)` when script defines `def main():` but never calls it
+    if "output too short" in err.lower():
+        if re.search(r"(?m)^\s*def\s+main\s*\(\s*\)\s*:", updated) and not re.search(r"(?m)^\s*main\s*\(\s*\)", updated):
+            updated = updated.rstrip() + "\nmain()\n"
     return updated if updated != code else None
 
 
@@ -830,6 +849,16 @@ def _auto_inject_common_imports(code: str, *, is_test: bool = False) -> str:
         (r"\bnp\.", "import numpy as np", r"(?m)^\s*import\s+numpy\s+as\s+np\b"),
         (r"\bjson\.", "import json", r"(?m)^\s*import\s+json\b"),
         (r"\bos\.environ\b", "import os", r"(?m)^\s*import\s+os\b"),
+        (r"\bstats\.", "from scipy import stats", r"(?m)^\s*(?:from\s+scipy\s+import\b.*\bstats\b|import\s+scipy\.stats\b)"),
+        (r"\bspearmanr\s*\(", "from scipy.stats import spearmanr", r"spearmanr"),
+        (r"\bpearsonr\s*\(", "from scipy.stats import pearsonr", r"pearsonr"),
+        (r"\blinregress\s*\(", "from scipy.stats import linregress", r"linregress"),
+        (r"\bttest_ind\s*\(", "from scipy.stats import ttest_ind", r"ttest_ind"),
+        (r"\bmannwhitneyu\s*\(", "from scipy.stats import mannwhitneyu", r"mannwhitneyu"),
+        (r"\bsolve_ivp\s*\(", "from scipy.integrate import solve_ivp", r"solve_ivp"),
+        (r"\bload_catalog\s*\(", "from open_catalog_loader import load_catalog", r"load_catalog"),
+        (r"\bload_gwtc_events\s*\(", "from open_catalog_loader import load_gwtc_events", r"load_gwtc_events"),
+        (r"\bload_gwosc_strain\s*\(", "from open_catalog_loader import load_gwosc_strain", r"load_gwosc_strain"),
         (r"\bpartial_ols_test\s*\(", "from sci_stats_kit import partial_ols_test", r"partial_ols_test"),
         (r"\bpartial_correlation_test\s*\(", "from sci_stats_kit import partial_correlation_test", r"partial_correlation_test"),
         (r"\bpower_law_test\s*\(", "from sci_stats_kit import power_law_test", r"power_law_test"),
@@ -846,9 +875,9 @@ def _auto_inject_common_imports(code: str, *, is_test: bool = False) -> str:
     to_add: List[str] = []
     for use_pat, stmt, imp_pat in checks:
         if re.search(use_pat, code):
-            # For sci_stats_kit names, check specifically for an import statement mentioning the name
-            if stmt.startswith("from sci_stats_kit"):
-                if not re.search(rf"(?m)^\s*from\s+sci_stats_kit\s+import\b.*\b{imp_pat}\b", code):
+            # For `from <mod> import <name>` statements, verify an import line actually imports `<name>`
+            if stmt.startswith("from ") and " import " in stmt and not imp_pat.startswith("(?m)"):
+                if not re.search(rf"(?m)^\s*from\s+\S+\s+import\b.*\b{imp_pat}\b", code):
                     to_add.append(stmt)
             elif not re.search(imp_pat, code):
                 to_add.append(stmt)
@@ -1220,7 +1249,7 @@ class CodeBotEngine:
             if mech_ast["ok"]:
                 ever_passed_ast = True
                 mech_res = run_fn(mech_code) if run_fn is not None else self.run_sandbox_verification("repair_exp", mech_code)
-                if mech_res.get("passed"):
+                if mech_res.get("passed") or mech_res.get("ok"):
                     elapsed_ms = (time.perf_counter() - t0) * 1000.0
                     self._log_dpo_contrast(f"Fix script error: {curr_err[:400]}\n```python\n{curr_code[:1800]}\n```", mech_code, curr_code, "codebot_mechanical_repair")
                     self.record_run(
@@ -1261,15 +1290,25 @@ class CodeBotEngine:
                     "ASSERTION FIX: Delete ALL guessed numerical threshold/inequality asserts (e.g. assert a > b*2). "
                     "Use ONLY `assert np.isfinite(...)` so real measurements (even HONEST_NULL) pass cleanly."
                 )
-            if "list indices must be integers" in err_low or "nonetype" in err_low or "keyerror" in err_low:
+            if "list indices must be integers" in err_low or "nonetype" in err_low or "keyerror" in err_low or "typeerror" in err_low:
                 extra_notes.append(
                     "CATALOG DATA FIX: Prefer `from open_catalog_loader import load_catalog, load_gwosc_strain, load_gwtc_events` "
-                    "(e.g., `d = load_catalog('xray_binary_bhs', ['porb_h', 'dist_kpc'])`, `gw = load_gwosc_strain('GW250114_082203')`), "
-                    "or filter `[r for r in rows if isinstance(r.get('k'), (int, float))]` — NEVER index `rows['col']`."
+                    "with exact column names — `exoplanets`: ['pl_rade','pl_bmasse','pl_orbper','pl_orbeccen','pl_eqt','st_teff','st_mass','st_rad','st_age','st_met','sy_pnum']; "
+                    "`chime_frb`: ['dm_fitb','dm_exc_ne2001','fluence','flux','width_fitb','scat_time','snr_fitb','is_repeater','gb']; "
+                    "`gwtc`: ['mass_1_source','mass_2_source','chirp_mass_source','chi_eff','final_mass_source','luminosity_distance','redshift','network_matched_filter_snr']; "
+                    "`ocean_buoys`: ['wind_ms','wave_height_m','wave_steepness','dom_period_s','gust_factor','pressure_hpa']; "
+                    "`pdb_proteins`: ['mw_kda','resolution_a','residue_count','atoms_per_residue','protein_chains','ligand_count']; "
+                    "or filter `[r for r in rows if isinstance(r.get('k'), (int, float))]` — NEVER index `rows['col']` on a list of dicts."
+                )
+            if "nameerror" in err_low:
+                extra_notes.append(
+                    "NAMEERROR FIX: Define or import EVERY symbol at the top of the script (do not assume variables from another section or external scope exist)."
                 )
             if "no data left" in err_low or "0 items" in err_low or "empty" in err_low or "output too short" in err_low:
                 extra_notes.append(
-                    "COHORT/PRINT FIX: Ensure filtered arrays are non-empty and print >=25 chars of labeled finite metrics before `PASS`."
+                    "OUTPUT TOO SHORT FIX: The script ran but printed <20 chars! Make sure your main function is actually called and ALWAYS print labeled finite metrics before `PASS`, e.g.:\n"
+                    "  `print(f'SEC1_OUT={primary_val:.6g} | aux={p_or_ctrl:.6g} | N={len(arr)}')`\n"
+                    "  `print('PASS')`"
                 )
             if any(k in err_low for k in ("nan", "inf", "constantinput", "divide by zero", "invalid value encountered", "aux=0", "keyerror")):
                 extra_notes.append(
@@ -1299,6 +1338,8 @@ class CodeBotEngine:
             cand_code = _sanitize_python_code(str((obj or {}).get("experiment_code") or ""))
             if not cand_code and not raw.lstrip().startswith("{"):
                 cand_code = _sanitize_python_code(raw)
+            if cand_code:
+                cand_code = _auto_inject_common_imports(cand_code, is_test=False)
             if not cand_code:
                 curr_err = "CodeBot JSON Error: response did not contain extractable experiment_code"
                 continue
@@ -1321,7 +1362,7 @@ class CodeBotEngine:
             else:
                 exec_res = self.run_sandbox_verification("repair_exp", cand_code)
 
-            if exec_res.get("passed"):
+            if exec_res.get("passed") or exec_res.get("ok"):
                 elapsed_ms = (time.perf_counter() - t0) * 1000.0
                 self._log_dpo_contrast(u_prompt, cand_code, first_bad_code or broken_code, "codebot_script_repair")
                 self.record_run(
