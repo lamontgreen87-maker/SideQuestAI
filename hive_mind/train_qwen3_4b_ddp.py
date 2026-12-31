@@ -119,8 +119,9 @@ def _export_gguf(merged_dir: Path, gguf_dir: Path) -> Path:
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-e", str(llama_repo / "gguf-py")], check=True)
 
     conv_py = llama_repo / "convert_hf_to_gguf.py"
+    quant_type = (os.getenv("GGUF_QUANT_TYPE") or "Q4_K_M").strip().upper()
     bf16_gguf = gguf_dir / f"{MODEL_NAME}-bf16.gguf"
-    q4_gguf = gguf_dir / f"{MODEL_NAME}.Q4_K_M.gguf"
+    q4_gguf = gguf_dir / f"{MODEL_NAME}.{quant_type}.gguf"
     subprocess.run(
         [sys.executable, str(conv_py), str(merged_dir), "--outfile", str(bf16_gguf), "--outtype", "bf16"],
         check=True,
@@ -204,7 +205,7 @@ def _export_gguf(merged_dir: Path, gguf_dir: Path) -> Path:
             env["PATH"] = f"{quant_bin.parent};{env.get('PATH', '')}"
         else:
             env["LD_LIBRARY_PATH"] = f"{quant_bin.parent}:{env.get('LD_LIBRARY_PATH', '')}"
-        subprocess.run([str(quant_bin), str(bf16_gguf), str(q4_gguf), "Q4_K_M"], check=True, env=env)
+        subprocess.run([str(quant_bin), str(bf16_gguf), str(q4_gguf), quant_type], check=True, env=env)
         bf16_gguf.unlink(missing_ok=True)
         final_gguf = q4_gguf
 
