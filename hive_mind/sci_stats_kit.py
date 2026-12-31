@@ -692,6 +692,185 @@ def group_comparison_test(
     })
 
 
+def _lag1_autocorr(arr: np.ndarray) -> float:
+    """Compute sample lag-1 autocorrelation safely (clamped to [-0.99, 0.99])."""
+    a = np.asarray(arr, dtype=np.float64)
+    if len(a) < 4:
+        return 0.0
+    a0 = a[:-1] - float(np.mean(a[:-1]))
+    a1 = a[1:] - float(np.mean(a[1:]))
+    denom = float(np.sqrt(np.dot(a0, a0) * np.dot(a1, a1)))
+    if denom <= 1e-15:
+        return 0.0
+    return float(max(-0.99, min(0.99, float(np.dot(a0, a1) / denom))))
+
+
+def autocorrelation_adjusted_test(
+    cat: Any,
+    y_col: Any,
+    x_col: Optional[str] = None,
+    *,
+    controls: Sequence[Any] = (),
+    n_shift: int = 1000,
+    alpha: float = 0.01,
+    min_samples: int = 30,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """Time-series correlation test with chronological block split, Bretherton (1999) N_eff,
+    and circular time-shift null trials (`np.roll`).
+
+    Use this instead of naive even/odd splits on serially correlated time series
+    (e.g., `ocean_buoys`, `noaa_solar`, `climate_co2_enso`) so adjacent timestamps
+    never leak across splits and serial autocorrelation is rigorously controlled.
+    Supports both `(cat, y_col, x_col, controls=[...])` AND 2-array `(x_arr, y_arr)` calls.
+    """
+    if x_col is None and _is_numeric_1d(cat) and _is_numeric_1d(y_col):
+        cat, y_col, x_col, controls = _coerce_two_array_call(cat, y_col, controls)
+    elif x_col is None:
+        raise TypeError("autocorrelation_adjusted_test() requires `(cat, y_col, x_col)` or two 1D numeric arrays `(x_arr, y_arr)`")
+
+    # Gather full ordered series (preserve temporal order — do NOT interleave even/odd!)
+    if isinstance(cat, dict) and "rows" in cat and isinstance(cat["rows"], list):
+        src = cat["rows"]
+    elif isinstance(cat, dict) and "discovery" in cat and "holdout" in cat and not isinstance(cat.get(y_col), (list, np.ndarray)):
+        # Re-interleave discovery (even) & holdout (odd) if caller passed split dict
+        d_sp, h_sp = cat["discovery"], cat["holdout"]
+        y_d = np.asarray(_col_from_split(d_sp, y_col), dtype=np.float64)
+        y_h = np.asarray(_col_from_split(h_sp, y_col), dtype=np.float64)
+        x_d = np.asarray(_col_from_split(d_sp, x_col), dtype=np.float64)
+        x_h = np.asarray(_col_from_split(h_sp, x_col), dtype=np.float64)
+        n_tot = len(y_d) + len(y_h)
+        y_full = np.empty(n_tot, dtype=np.float64)
+        x_full = np.empty(n_tot, dtype=np.float64)
+        y_full[0::2] = y_d[: len(y_full[0::2])]
+        y_full[1::2] = y_h[: len(y_full[1::2])]
+        x_full[0::2] = x_d[: len(x_full[0::2])]
+        x_full[1::2] = x_h[: len(x_full[1::2])]
+        ctrl_fulls: List[np.ndarray] = []
+        for c in controls:
+            cd = np.asarray(_col_from_split(d_sp, str(c)), dtype=np.float64)
+            ch = np.asarray(_col_from_split(h_sp, str(c)), dtype=np.float64)
+            cf = np.empty(n_tot, dtype=np.float64)
+            cf[0::2] = cd[: len(cf[0::2])]
+            cf[1::2] = ch[: len(cf[1::2])]
+            ctrl_fulls.append(cf)
+        cleaned = finite_arrays(y_full, x_full, *ctrl_fulls)
+        y_arr, x_arr, c_arrs = cleaned[0], cleaned[1], list(cleaned[2:])
+        src = None
+    else:
+        src = cat
+
+    ctrl_list = [str(c) for c in controls if str(c) and str(c) not in (y_col, x_col)]
+    if src is not None:
+        y_raw = _col_from_split(src, y_col)
+        x_raw = _col_from_split(src, x_col)
+        c_raws = [_col_from_split(src, c) for c in ctrl_list]
+        cleaned = finite_arrays(y_raw, x_raw, *c_raws)
+        y_arr, x_arr, c_arrs = cleaned[0], cleaned[1], list(cleaned[2:])
+
+    n_all = len(y_arr)
+    mid = n_all // 2
+    if mid < int(min_samples) or (n_all - mid) < int(min_samples):
+        return StatsResult({
+            "ok": False,
+            "verdict": "HONEST_NULL",
+            "reason": "insufficient_samples",
+            "n_disc": int(mid),
+            "n_hold": int(n_all - mid),
+        })
+
+    def _residualize(y_v: np.ndarray, x_v: np.ndarray, cs: List[np.ndarray]) -> Tuple[np.ndarray, np.ndarray]:
+        yr = stats.rankdata(y_v).astype(np.float64)
+        xr = stats.rankdata(x_v).astype(np.float64)
+        if not cs:
+            return yr, xr
+        C = np.column_stack([np.ones(len(yr), dtype=np.float64), *[stats.rankdata(c).astype(np.float64) for c in cs]])
+        by, *_ = np.linalg.lstsq(C, yr, rcond=None)
+        bx, *_ = np.linalg.lstsq(C, xr, rcond=None)
+        return yr - C @ by, xr - C @ bx
+
+    def _eval_block(y_b: np.ndarray, x_b: np.ndarray, cs_b: List[np.ndarray], s_seed: int) -> Dict[str, Any]:
+        yr, xr = _residualize(y_b, x_b, cs_b)
+        n_b = len(yr)
+        r_obs, p_naive = stats.pearsonr(xr, yr)
+        r_obs = float(r_obs) if math.isfinite(float(r_obs)) else 0.0
+        p_naive = float(p_naive) if math.isfinite(float(p_naive)) else 1.0
+        r1_x = _lag1_autocorr(xr)
+        r1_y = _lag1_autocorr(yr)
+        prod = r1_x * r1_y
+        # Bretherton et al. (1999) effective sample size
+        if prod >= 0.99:
+            n_eff = 3.0
+        else:
+            n_eff = float(n_b * (1.0 - prod) / (1.0 + prod))
+        n_eff = float(max(3.0, min(float(n_b), n_eff)))
+        df_eff = max(1.0, n_eff - 2.0)
+        denom = max(1e-12, 1.0 - r_obs * r_obs)
+        t_eff = abs(r_obs) * math.sqrt(df_eff / denom)
+        p_neff = float(2.0 * stats.t.sf(t_eff, df_eff))
+
+        # Circular time-shift null (excludes trivial near-zero lags)
+        min_lag = max(2, int(0.05 * n_b))
+        max_lag = max(min_lag + 1, n_b - min_lag)
+        rng = np.random.default_rng(s_seed)
+        shifts = rng.integers(min_lag, max_lag, size=int(n_shift))
+        xr_c = xr - float(np.mean(xr))
+        yr_c = yr - float(np.mean(yr))
+        norm_xy = float(np.sqrt(np.dot(xr_c, xr_c) * np.dot(yr_c, yr_c)))
+        exceed = 0
+        if norm_xy > 1e-15:
+            for sh in shifts:
+                r_sh = float(np.dot(xr_c, np.roll(yr_c, int(sh))) / norm_xy)
+                if abs(r_sh) >= abs(r_obs) - 1e-12:
+                    exceed += 1
+        p_circ = float((exceed + 1) / (int(n_shift) + 1))
+        return {
+            "n": int(n_b),
+            "rho": r_obs,
+            "p_naive": p_naive,
+            "lag1_x": r1_x,
+            "lag1_y": r1_y,
+            "n_eff": round(n_eff, 2),
+            "p_neff": p_neff,
+            "p_circ": p_circ,
+        }
+
+    d_res = _eval_block(y_arr[:mid], x_arr[:mid], [c[:mid] for c in c_arrs], seed)
+    h_res = _eval_block(y_arr[mid:], x_arr[mid:], [c[mid:] for c in c_arrs], seed + 1)
+    same_sign = bool((d_res["rho"] > 0 and h_res["rho"] > 0) or (d_res["rho"] < 0 and h_res["rho"] < 0))
+    confirmed = bool(
+        same_sign
+        and d_res["p_neff"] < alpha
+        and h_res["p_neff"] < alpha
+        and d_res["p_circ"] < alpha
+        and h_res["p_circ"] < alpha
+    )
+    return StatsResult({
+        "ok": True,
+        "verdict": "CONFIRMED" if confirmed else "HONEST_NULL",
+        "controls_used": ctrl_list,
+        "split_method": "chronological_block",
+        "n_disc": d_res["n"],
+        "n_hold": h_res["n"],
+        "n_eff_disc": d_res["n_eff"],
+        "n_eff_hold": h_res["n_eff"],
+        "rho_disc": d_res["rho"],
+        "rho_hold": h_res["rho"],
+        "lag1_x_disc": d_res["lag1_x"],
+        "lag1_y_disc": d_res["lag1_y"],
+        "p_disc": d_res["p_neff"],
+        "p_hold": h_res["p_neff"],
+        "p_neff_disc": d_res["p_neff"],
+        "p_neff_hold": h_res["p_neff"],
+        "p_circ_disc": d_res["p_circ"],
+        "p_circ_hold": h_res["p_circ"],
+        "p_perm_disc": d_res["p_circ"],
+        "p_perm_hold": h_res["p_circ"],
+        "same_sign": same_sign,
+    })
+
+
 # Convenient function aliases for LLM-generated scripts
 spearman_rank_correlation = spearman_holdout_test
 partial_correlation_test = partial_ols_test
+time_series_correlation_test = autocorrelation_adjusted_test

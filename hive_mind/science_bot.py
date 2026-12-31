@@ -1278,7 +1278,7 @@ def _build_blind_discovery_probe(blind_idx: int) -> str:
                 candidates.append((
                     "NOAASolar",
                     f"NOAA Solar Cycle Blind Dynamo & Flux Scan ({a} vs {b}, controlling for {ctrl}): Load real monthly indices via `from open_catalog_loader import load_catalog; load_catalog('noaa_solar', ...)` (N~3,335). "
-                    f"Split odd vs even solar cycles (Discovery vs Holdout), and test residual nonlinearity vs >=200 `rng.permutation` nulls.",
+                    f"Because solar indices are serially autocorrelated time series, prefer `from sci_stats_kit import autocorrelation_adjusted_test` (chronological block split + Bretherton N_eff + >=1000 circular time-shift nulls) or odd-vs-even solar cycle splits.",
                     a, b, ctrl,
                 ))
 
@@ -1352,7 +1352,7 @@ def _build_blind_discovery_probe(blind_idx: int) -> str:
                 candidates.append((
                     "Climate-CO2-ENSO",
                     f"NOAA Mauna Loa CO2 + NASA GISTEMP + ENSO Blind Climate Scan ({a} vs {b}, controlling for {ctrl}): Load real monthly climate records via `from open_catalog_loader import load_catalog; load_catalog('climate_co2_enso', ...)` (N~815). "
-                    f"Split Discovery (even years) vs Holdout (odd years), and test partial residual sensitivity vs >=200 `rng.permutation` nulls.",
+                    f"Because climate records are serially autocorrelated time series, prefer `from sci_stats_kit import autocorrelation_adjusted_test` (chronological block split + Bretherton N_eff + >=1000 circular time-shift nulls).",
                     a, b, ctrl,
                 ))
 
@@ -1452,7 +1452,7 @@ def _build_blind_discovery_probe(blind_idx: int) -> str:
                 candidates.append((
                     "NOAA-OceanBuoys",
                     f"NOAA NDBC Ocean Fluid-Turbulence Scan ({a} vs {b}, controlling for {ctrl}): Load real offshore buoy telemetry via `from open_catalog_loader import load_catalog; load_catalog('ocean_buoys', ['{a}', '{b}', '{ctrl}'])` (N~2,000). "
-                    f"Split Discovery (even) vs Holdout (odd), and test air-sea wave-generation & turbulence scaling vs >=200 `rng.permutation` nulls.",
+                    f"Because buoy telemetry is serially autocorrelated, prefer `from sci_stats_kit import autocorrelation_adjusted_test` (chronological block split + Bretherton N_eff + >=1000 circular time-shift nulls).",
                     a, b, ctrl,
                 ))
 
@@ -3334,6 +3334,9 @@ class ScienceBot:
             return False
         if not (GWOSC_STRAIN_MANIFEST.exists() or OPEN_CATALOGS_MANIFEST.exists()):
             return False
+        # Default to ~83.3% (5/6) real observational catalog cycles so GPU focuses on real-data frontier scans
+        if os.getenv("SCIENCE_FRONTIER_DATA_FIRST_HIGH", "1") == "1":
+            return (run_idx % 6) != 5
         if os.getenv("SCIENCE_FRONTIER_DATA_FIRST_TWOTHIRDS", "1") == "1":
             return (run_idx % 3) != 2
         return (run_idx % 3) == 0

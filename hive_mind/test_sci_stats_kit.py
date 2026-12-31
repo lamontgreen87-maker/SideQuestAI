@@ -140,3 +140,35 @@ def test_two_array_shorthand_and_catalog_aliases():
     assert partial_correlation_test(x, y, controls=[z], n_perm=100)["verdict"] == "CONFIRMED"
 
 
+def test_autocorrelation_adjusted_test_bretherton_and_circular_shift():
+    from sci_stats_kit import autocorrelation_adjusted_test
+
+    # 1. Two independent AR(1) random walks MUST be rejected (HONEST_NULL) under Bretherton N_eff + circular shift!
+    rng = np.random.default_rng(123)
+    n = 400
+    x = np.zeros(n)
+    y = np.zeros(n)
+    for i in range(1, n):
+        x[i] = 0.92 * x[i - 1] + rng.normal()
+        y[i] = 0.92 * y[i - 1] + rng.normal()
+    res_rw = autocorrelation_adjusted_test(x, y, n_shift=200, seed=123)
+    assert res_rw["ok"] is True
+    assert res_rw["n_eff_disc"] < res_rw["n_disc"] * 0.4  # Bretherton strongly shrinks N_eff on AR(1)
+    assert res_rw["verdict"] == "HONEST_NULL"
+
+    # 2. Genuine coupled autocorrelated signal MUST confirm under both Bretherton N_eff & circular shift!
+    y_true = 0.85 * x + rng.normal(scale=0.5, size=n)
+    res_sig = autocorrelation_adjusted_test(x, y_true, n_shift=200, seed=123)
+    assert res_sig["ok"] is True
+    assert res_sig["verdict"] == "CONFIRMED"
+    assert res_sig["p_circ_disc"] < 0.01 and res_sig["p_circ_hold"] < 0.01
+
+    # 3. Real NOAA Ocean Buoys wind_ms vs wave_steepness controlling for pressure_hpa MUST survive!
+    buoys = load_catalog("ocean_buoys", ["wind_ms", "wave_steepness", "pressure_hpa"])
+    res_buoy = autocorrelation_adjusted_test(buoys, "wave_steepness", "wind_ms", controls=["pressure_hpa"], n_shift=300)
+    assert res_buoy["ok"] is True
+    assert res_buoy["verdict"] == "CONFIRMED"
+    assert res_buoy["n_eff_disc"] < res_buoy["n_disc"]
+
+
+

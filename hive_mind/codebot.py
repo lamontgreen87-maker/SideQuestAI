@@ -788,6 +788,8 @@ def _fast_mechanical_repair(broken_code: str, error_output: str) -> Optional[str
         "spearman_rank_correlation": "from sci_stats_kit import spearman_rank_correlation",
         "sign_asymmetry_test": "from sci_stats_kit import sign_asymmetry_test",
         "group_comparison_test": "from sci_stats_kit import group_comparison_test",
+        "autocorrelation_adjusted_test": "from sci_stats_kit import autocorrelation_adjusted_test",
+        "time_series_correlation_test": "from sci_stats_kit import time_series_correlation_test",
         "finite_arrays": "from sci_stats_kit import finite_arrays",
         "kgl": "import kerr_gpu_lab as kgl",
         "stats": "from scipy import stats",
@@ -835,6 +837,8 @@ def _auto_inject_common_imports(code: str, *, is_test: bool = False) -> str:
         (r"\bspearman_rank_correlation\s*\(", "from sci_stats_kit import spearman_rank_correlation", r"spearman_rank_correlation"),
         (r"\bsign_asymmetry_test\s*\(", "from sci_stats_kit import sign_asymmetry_test", r"sign_asymmetry_test"),
         (r"\bgroup_comparison_test\s*\(", "from sci_stats_kit import group_comparison_test", r"group_comparison_test"),
+        (r"\bautocorrelation_adjusted_test\s*\(", "from sci_stats_kit import autocorrelation_adjusted_test", r"autocorrelation_adjusted_test"),
+        (r"\btime_series_correlation_test\s*\(", "from sci_stats_kit import time_series_correlation_test", r"time_series_correlation_test"),
         (r"\bfinite_arrays\s*\(", "from sci_stats_kit import finite_arrays", r"finite_arrays"),
     ]
     if is_test:

@@ -2724,6 +2724,55 @@ def _best_first_proof_search(
     return None, attempts_box[0]
 
 
+_CLOSED_GOAL_ERR_RE = re.compile(
+    r"(?:<stdin>|[^:\s]+\.lean):(\d+):\d+:\s*error:\s*(?:Goal was closed before the tactic could be applied|no goals to be solved)",
+    re.IGNORECASE,
+)
+
+
+def _try_auto_truncate_closed_goal_proof(
+    imports: tuple[str, ...],
+    header: str,
+    tactic_body: str,
+    verify_res: LeanVerifyResult,
+    *,
+    timeout_s: float,
+    workspace_dir: str | Path,
+) -> tuple[str, LeanVerifyResult] | None:
+    """Rescue proofs that already closed the goal but errored on a redundant trailing tactic line.
+
+    When Lean 4 reports `Goal was closed before the tactic could be applied` or
+    `no goals to be solved` at line L inside the tactic body, truncating from line L
+    onward and re-verifying against the Lean 4 kernel yields a 100% sorry-free proof.
+    """
+    prefix_text = "\n".join(imports) + f"\n\n{header}\n"
+    prefix_line_count = len(prefix_text.splitlines())
+    cur_tac = tactic_body
+    cur_res = verify_res
+    for _ in range(2):
+        err_blob = "\n".join(
+            part for part in (cur_res.error_summary, cur_res.stdout, cur_res.stderr) if part
+        )
+        m = _CLOSED_GOAL_ERR_RE.search(err_blob)
+        if not m:
+            return None
+        err_line = int(m.group(1))
+        tac_lines = cur_tac.splitlines()
+        cut_idx = err_line - 1 - prefix_line_count
+        if cut_idx < 1 or cut_idx >= len(tac_lines):
+            return None
+        trimmed_tac = "\n".join(tac_lines[:cut_idx]).rstrip()
+        if not trimmed_tac.strip() or trimmed_tac == cur_tac:
+            return None
+        trimmed_full = f"{prefix_text}{trimmed_tac}\n"
+        v = verify_lean_proof(trimmed_full, timeout_s=timeout_s, workspace_dir=workspace_dir)
+        if v.ok and v.sorry_free:
+            return trimmed_tac, v
+        cur_tac = trimmed_tac
+        cur_res = v
+    return None
+
+
 def prove_lean_theorem(
     lean_target: str,
     *,
@@ -3014,8 +3063,17 @@ def prove_lean_theorem(
                         return out
                 last_err = batch_res.error_summary
                 err_low = (batch_res.error_summary or "").lower()
-                if any(tok in err_low for tok in ("unexpected ", "unknown ", "expected ")):
-                    pass  # Fall back to single-tactic checks so one malformed LLM line doesn't mask a valid sibling
+                if any(
+                    tok in err_low
+                    for tok in (
+                        "unexpected ",
+                        "unknown ",
+                        "expected ",
+                        "goal was closed",
+                        "no goals to be solved",
+                    )
+                ):
+                    pass  # Fall back to single-tactic checks so one malformed/over-long LLM line doesn't mask a valid proof
                 else:
                     err_txt = batch_res.error_summary or ""
                     repl = _repair_lemma_hints_from_error(err_txt, workspace_dir=workspace_dir, limit=6)
@@ -3033,6 +3091,20 @@ def prove_lean_theorem(
                 attempts += 1
                 full_code = "\n".join(imports) + f"\n\n{header}\n{tac}\n"
                 r = verify_lean_proof(full_code, timeout_s=timeout_s, workspace_dir=workspace_dir)
+                if not (r.ok and r.sorry_free):
+                    rescued = _try_auto_truncate_closed_goal_proof(
+                        imports,
+                        header,
+                        tac,
+                        r,
+                        timeout_s=timeout_s,
+                        workspace_dir=workspace_dir,
+                    )
+                    if rescued is not None:
+                        tac, r = rescued
+                        attempts += 1
+                        full_code = "\n".join(imports) + f"\n\n{header}\n{tac}\n"
+                        lbl = f"{lbl}_autotrim"
                 if r.ok and r.sorry_free:
                     out = LeanProveResult(
                         proved=True,

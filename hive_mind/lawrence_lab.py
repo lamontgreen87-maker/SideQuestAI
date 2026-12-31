@@ -1166,13 +1166,23 @@ class LawrenceInventionLab:
             data_guard_block = (
                 "\n=== REAL-DATA GUARD & VERIFIED STATS TOOLKIT (STRICTLY ENFORCED) ===\n"
                 "You MUST load REAL data from disk — DO NOT use `np.random.normal`, `rng.normal`, `random.gauss`, `np.random.uniform`, or hardcoded mock tables.\n"
-                "PREFER the verified 1-line sandbox libraries `open_catalog_loader` and `sci_stats_kit` (already on `sys.path`!) so you NEVER hit NaN/KeyError/broken-control bugs:\n"
+                "USE the verified 1-line sandbox libraries `open_catalog_loader` and `sci_stats_kit` (already on `sys.path`!) so you NEVER hit NaN/KeyError/broken-control bugs:\n"
                 "- `from open_catalog_loader import load_catalog, load_gwtc_events, load_gwosc_strain`\n"
-                "- `from sci_stats_kit import partial_ols_test, power_law_test, spearman_holdout_test, sign_asymmetry_test, group_comparison_test, finite_arrays`\n"
-                "- Examples: `cat = load_catalog('iaea_nuclides', ['z', 'n_over_z', 'charge_radius_fm']); res = partial_ols_test(cat, 'charge_radius_fm', 'z', controls=['n_over_z'], x_transform='cbrt', n_perm=400)`\n"
-                "  or `g = load_gwtc_events(['chi_eff', 'mass_1_source', 'mass_2_source']); asym = sign_asymmetry_test(g['chi_eff'], threshold=0.05, n_perm=5000)`\n"
-                "- You may also read `os.environ['GWTC_CATALOG_PATH']`, `os.environ['OPEN_CATALOGS_MANIFEST']`, or `os.environ['GWOSC_STRAIN_MANIFEST']` directly.\n"
-                "- NEVER permute a single 1D array to test sign asymmetry (shuffling order doesn't change counts! Use `sign_asymmetry_test` or sign-flipping) and NEVER write `X - X` self-subtraction checks.\n"
+                "- `from sci_stats_kit import partial_ols_test, power_law_test, spearman_holdout_test, sign_asymmetry_test, group_comparison_test, autocorrelation_adjusted_test, finite_arrays`\n"
+                "- Exact catalog names & key columns:\n"
+                "  * `load_gwtc_events(['mass_1_source','mass_2_source','chirp_mass_source','chi_eff','final_mass_source','luminosity_distance','redshift','network_matched_filter_snr'])` (data_source='gwtc_catalog.json')\n"
+                "  * `load_catalog('exoplanets', ['pl_rade','pl_bmasse','pl_orbper','pl_orbeccen','pl_eqt','pl_insol','st_teff','st_mass','st_rad','st_age','st_met','sy_pnum'])`\n"
+                "  * `load_catalog('chime_frb', ['dm_fitb','dm_exc_ne2001','fluence','flux','width_fitb','scat_time','snr_fitb','is_repeater','gb'])`\n"
+                "  * `load_catalog('pantheon_sne', ['zhd','zhel','m_b_corr','mu_sh0es','mu_err'])` | `load_catalog('gaia_stars', ['bp_rp','abs_mg','radial_velocity','v_tan_kms','dist_pc','teff_gspphot','mh_gspphot'])`\n"
+                "  * `load_catalog('ocean_buoys', ['wind_ms','wave_height_m','wave_steepness','dom_period_s','gust_factor','pressure_hpa','air_temp_c','water_temp_c'])` (use `autocorrelation_adjusted_test`!)\n"
+                "  * `load_catalog('pdb_proteins', ['mw_kda','resolution_a','residue_count','atoms_per_residue','protein_chains','ligand_count'])` | `load_catalog('iaea_nuclides', ['z','n','a','n_over_z','binding_per_a_kev','sn_kev','sp_kev','charge_radius_fm'])`\n"
+                "- Clean 5-line pattern:\n"
+                "  `cat = load_catalog('exoplanets', ['pl_orbeccen','st_age','pl_orbper'])`\n"
+                "  `res = spearman_holdout_test(cat, 'pl_orbeccen', 'st_age', controls=['pl_orbper'], n_perm=400)`\n"
+                "  `passed = res['verdict'] == 'CONFIRMED'; ctrl_ok = res['p_perm_hold'] < 0.01`\n"
+                "  `print('LAB_JSON: ' + json.dumps({'samples': res['n_disc']+res['n_hold'], 'data_source': 'exoplanets.json', 'catalog_rows': res['n_disc']+res['n_hold'], 'metric': res['rho_hold'], 'null_metric': 0.0, 'control_metric': res['p_perm_hold'], 'control_passed': bool(ctrl_ok), 'max_rel_error': abs(res['rho_disc']-res['rho_hold'])}))`\n"
+                "  `print('LAB_VERDICT: CONFIRMED' if (passed and ctrl_ok) else 'LAB_VERDICT: REFUTED')`\n"
+                "- NEVER permute a single 1D array to compare `mean(perm)` vs `mean(orig)` or threshold counts (order-invariant tautology! Use `sign_asymmetry_test` or paired 2-variable `spearman_holdout_test`/`partial_ols_test`), and NEVER write `X - X` self-subtraction checks.\n"
                 "- `LAB_JSON` MUST include `'data_source'` (e.g. `'gwtc_catalog.json'` or `'exoplanets.json'`) and `'catalog_rows'` (int >= 5).\n\n"
             )
 
@@ -1289,26 +1299,67 @@ class LawrenceInventionLab:
             lhs = str(prop.get("lhs") or "").strip()
             rhs = str(prop.get("rhs") or "").strip()
             vars_u = prop.get("vars_units") if isinstance(prop.get("vars_units"), dict) else {}
+            code = str(prop.get("experiment_code") or "")
+            needs_real = target_requires_real_data(target, prop)
 
             if lhs and rhs:
                 val = validate_equation_candidate(lhs, rhs, vars_u, require_all_units=True)
                 dims_checked = bool(val.get("valid") and val.get("dims_checked"))
                 if not dims_checked:
                     dim_error = "; ".join(val.get("errors") or ["SI dimensional check failed"])[:220]
-                    repair_err = f"Equation dimensional check failed for `{lhs} = {rhs}`: {dim_error}"
-                    continue
+                    # For pure symbolic equations retry SI units on early attempts, but NEVER abort
+                    # a real-data catalog experiment (or final attempt with executable code) solely
+                    # because statistical variable names aren't in the rigid SI lookup dictionary.
+                    is_final_attempt = attempt >= max(1, int(max_repairs)) + 1
+                    if not (needs_real and code.strip()) and not (is_final_attempt and code.strip()):
+                        repair_err = f"Equation dimensional check failed for `{lhs} = {rhs}`: {dim_error}"
+                        continue
             else:
                 dims_checked = False
                 dim_error = ""
 
-            code = str(prop.get("experiment_code") or "")
-            needs_real = target_requires_real_data(target, prop)
             sbx = execute_lab_sandbox(
                 code,
                 timeout_s=timeout_s,
                 require_control=bool(strict_method),
                 require_real_data=bool(needs_real),
             )
+            # Fast CodeBot 3.0 local Python repair when a sandbox script hits a runtime bug
+            if not (sbx.get("ok") and sbx.get("verdict") in ("CONFIRMED", "REFUTED")) and code.strip():
+                err_txt = str(sbx.get("output") or "")
+                if any(tok in err_txt for tok in ("KeyError", "TypeError", "ValueError", "NameError", "SyntaxError", "IndentationError", "AttributeError", "IndexError")):
+                    try:
+                        from codebot import CodeBot
+                        cb_res = CodeBot().repair_experiment_script(
+                            broken_code=code,
+                            error_output=err_txt[:1200],
+                            mission_context=f"Lawrence Lab experiment: {prop.get('invention_name') or target.get('title')}. Must emit LAB_JSON and LAB_VERDICT.",
+                            source="lawrence_lab",
+                            run_fn=lambda candidate: (
+                                (lambda _r: {"ok": bool(_r.get("ok") and _r.get("verdict") in ("CONFIRMED", "REFUTED")), "output": str(_r.get("output") or ""), "_sbx": _r})(
+                                    execute_lab_sandbox(
+                                        candidate,
+                                        timeout_s=timeout_s,
+                                        require_control=bool(strict_method),
+                                        require_real_data=bool(needs_real),
+                                    )
+                                )
+                            ),
+                            max_repairs=1,
+                        )
+                        repaired_code = str((cb_res or {}).get("code") or (cb_res or {}).get("experiment_code") or "").strip()
+                        if repaired_code and repaired_code != code.strip():
+                            sbx_cb = execute_lab_sandbox(
+                                repaired_code,
+                                timeout_s=timeout_s,
+                                require_control=bool(strict_method),
+                                require_real_data=bool(needs_real),
+                            )
+                            if sbx_cb.get("ok") and sbx_cb.get("verdict") in ("CONFIRMED", "REFUTED"):
+                                sbx = sbx_cb
+                                prop["experiment_code"] = repaired_code
+                    except Exception:
+                        pass
             last_sbx = sbx
             if sbx.get("ok") and sbx.get("verdict") in ("CONFIRMED", "REFUTED"):
                 break

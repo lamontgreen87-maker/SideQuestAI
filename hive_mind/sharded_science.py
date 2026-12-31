@@ -619,7 +619,7 @@ def combine_verified_shard_scripts(shards: List[Dict[str, Any]], total_planned: 
     if any(tok in all_src for tok in ("sci_stats_kit", "partial_ols_test", "power_law_test", "spearman_holdout_test", "sign_asymmetry_test", "group_comparison_test", "finite_arrays")):
         blocks.extend([
             "try:",
-            "    from sci_stats_kit import partial_ols_test, power_law_test, spearman_holdout_test, sign_asymmetry_test, group_comparison_test, finite_arrays",
+            "    from sci_stats_kit import partial_ols_test, power_law_test, spearman_holdout_test, sign_asymmetry_test, group_comparison_test, autocorrelation_adjusted_test, finite_arrays",
             "except Exception:",
             "    pass",
         ])
