@@ -152,7 +152,6 @@ def train_goedel_pipeline(*, qlora_16gb: bool = True) -> None:
         tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "right"
 
-    model = load_model_for_training(BASE_MODEL, hp=hp, trust_remote_code=True)
     lora_cfg = LoraConfig(
         r=int(os.getenv("LORA_R", str(hp["lora_r"]))),
         lora_alpha=int(os.getenv("LORA_ALPHA", str(hp["lora_alpha"]))),
@@ -161,20 +160,24 @@ def train_goedel_pipeline(*, qlora_16gb: bool = True) -> None:
         task_type="CAUSAL_LM",
         target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
     )
+    init_adapter = None
+    if resume_stages and (dpo_adapter_dir / "adapter_config.json").is_file():
+        init_adapter = dpo_adapter_dir
+    elif resume_stages and (sft_adapter_dir / "adapter_config.json").is_file():
+        init_adapter = sft_adapter_dir
+
+    model = load_model_for_training(
+        BASE_MODEL,
+        local_rank=0,
+        lora_cfg=lora_cfg,
+        qlora_16gb=qlora_16gb,
+        init_adapter_dir=init_adapter,
+    )
 
     # --- STAGE 0: SFT ---
     if resume_stages and (sft_adapter_dir / "adapter_config.json").is_file():
         print(f"=== STAGE 0 SFT already complete at {sft_adapter_dir}; resuming ===", flush=True)
-        model = transition_adapter_stage(
-            model,
-            adapter_dir=sft_adapter_dir,
-            base_model=BASE_MODEL,
-            hp=hp,
-            qlora_16gb=qlora_16gb,
-            is_trainable=True,
-        )
     else:
-        model = get_peft_model(model, lora_cfg)
         sft_texts = [{"text": _render_chatml_messages(r["messages"])} for r in sft_rows if r.get("messages")]
         ds_sft = Dataset.from_list(sft_texts)
         sft_epochs = float(os.getenv("SFT_EPOCHS", "1.0"))
@@ -242,11 +245,9 @@ def train_goedel_pipeline(*, qlora_16gb: bool = True) -> None:
         else:
             model = transition_adapter_stage(
                 model,
-                adapter_dir=sft_adapter_dir,
-                base_model=BASE_MODEL,
-                hp=hp,
+                lora_cfg=lora_cfg,
                 qlora_16gb=qlora_16gb,
-                is_trainable=True,
+                stage_checkpoint_dir=sft_adapter_dir,
             )
             dpo_formatted = []
             for r in dpo_rows:
