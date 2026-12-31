@@ -663,6 +663,46 @@ def test_blind_scanner_blocks_trivial_and_fit_coupled_pairs():
             assert f"({a} vs {b}," not in p and f"({b} vs {a}," not in p
 
 
+def test_blocks_1d_permutation_mean_tautology_replay_lab_901c18d327c0():
+    # Replays lab_901c18d327c0: permuting masses_kg and computing mean(f(scrambled_masses)) == mean(f(masses_kg))
+    c_bad = """
+import numpy as np
+from open_catalog_loader import load_gwtc_events
+G = 6.67430e-11
+c = 299792458.0
+l_P = 1.616255e-35
+kappa = 1.0
+Msun = 1.989e30
+g = load_gwtc_events(['mass_1_source', 'mass_2_source'])
+masses_kg = (np.array(g['mass_1_source']) + np.array(g['mass_2_source'])) * Msun
+r_s = 2.0 * G * masses_kg / (c**2)
+h1_metrics = kappa * (l_P / r_s)**2
+mean_h1 = np.mean(h1_metrics)
+scrambled_masses = np.random.permutation(masses_kg)
+r_s_scrambled = 2.0 * G * scrambled_masses / (c**2)
+control_metrics = kappa * (l_P / r_s_scrambled)**2
+mean_control = np.mean(control_metrics)
+print(mean_h1, mean_control)
+"""
+    err = check_scientific_validity(code=c_bad, out="5.59e-80 5.59e-80", data_first=True)
+    assert err is not None and "broken_1d_order_permutation_control" in err
+
+    # Legitimate 2-variable paired permutation MUST still pass!
+    c_good = """
+import numpy as np
+from scipy.stats import spearmanr
+from open_catalog_loader import load_gwtc_events
+g = load_gwtc_events(['mass_1_source', 'chi_eff'])
+x = np.array(g['mass_1_source'])
+y = np.array(g['chi_eff'])
+perm_x = np.random.permutation(x)
+r_null, _ = spearmanr(perm_x, y)
+print(f"SEC1_OUT={r_null:.4f}")
+"""
+    assert check_scientific_validity(code=c_good, out="SEC1_OUT=0.0123", data_first=True) is None
+
+
+
 
 
 

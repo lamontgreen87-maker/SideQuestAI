@@ -614,34 +614,90 @@ def _detect_self_subtraction_ast(tree: ast.AST) -> Optional[str]:
 
 
 def _detect_1d_order_permutation_control_ast(tree: ast.AST) -> Optional[str]:
-    """Catch broken 1D order-permutation controls where `perm = rng.permutation(x)` is only threshold-counted."""
+    """Catch broken 1D order-permutation controls where `perm = rng.permutation(x)` is only
+    threshold-counted or reduced via order-invariant aggregates (`mean`, `sum`, `std`, `median`,
+    `var`, `min`, `max`) — including through elementwise scalar formulas `f(perm)`.
+    """
     perm_vars: Set[str] = set()
+    scalar_vars: Set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            tgt = node.targets[0].id
             val = node.value
-            if isinstance(val, ast.Call):
+            if isinstance(val, ast.Constant) and isinstance(val.value, (int, float)):
+                scalar_vars.add(tgt)
+            elif isinstance(val, ast.UnaryOp) and isinstance(val.operand, ast.Constant) and isinstance(val.operand.value, (int, float)):
+                scalar_vars.add(tgt)
+            elif isinstance(val, ast.Call):
                 fn = val.func.attr if isinstance(val.func, ast.Attribute) else (val.func.id if isinstance(val.func, ast.Name) else "")
                 if fn == "permutation" and len(val.args) == 1:
-                    perm_vars.add(node.targets[0].id)
+                    perm_vars.add(tgt)
     if not perm_vars:
         return None
+
+    _ORDER_INVARIANT_FUNCS = frozenset({"mean", "sum", "std", "var", "median", "min", "max", "amin", "amax", "nanmean", "nansum", "nanstd", "nanmedian"})
+    _SAFE_MOD_NAMES = frozenset({"np", "numpy", "math", "abs", "float", "int"})
+
     for pv in perm_vars:
+        # Propagate variables computed strictly as elementwise scalar functions of `pv`
+        chain_vars: Set[str] = {pv}
+        changed = True
+        while changed:
+            changed = False
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                    tgt = node.targets[0].id
+                    if tgt in chain_vars:
+                        continue
+                    rhs_names = _extract_names(node.value)
+                    if not (rhs_names & chain_vars):
+                        continue
+                    # Do not propagate if RHS reduces via order-invariant agg or combines with non-scalar arrays
+                    is_agg_call = (
+                        isinstance(node.value, ast.Call)
+                        and (
+                            (isinstance(node.value.func, ast.Attribute) and node.value.func.attr in _ORDER_INVARIANT_FUNCS)
+                            or (isinstance(node.value.func, ast.Name) and node.value.func.id in _ORDER_INVARIANT_FUNCS)
+                        )
+                    )
+                    if is_agg_call:
+                        continue
+                    other_names = rhs_names - chain_vars - scalar_vars - _SAFE_MOD_NAMES
+                    if not other_names:
+                        chain_vars.add(tgt)
+                        changed = True
+
         has_threshold_count = False
+        has_order_invariant_agg = False
         has_paired_or_slice_use = False
         for node in ast.walk(tree):
-            if isinstance(node, ast.Compare) and pv in _extract_names(node):
+            if isinstance(node, ast.Compare) and (chain_vars & _extract_names(node)):
                 if any(isinstance(op, (ast.Gt, ast.GtE, ast.Lt, ast.LtE)) for op in node.ops):
                     has_threshold_count = True
-            if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == pv:
+            if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id in chain_vars:
                 has_paired_or_slice_use = True
-            if isinstance(node, ast.Call) and len(node.args) >= 2:
-                arg_names = [_extract_names(a) for a in node.args[:2]]
-                if (pv in arg_names[0] and pv not in arg_names[1]) or (pv in arg_names[1] and pv not in arg_names[0]):
-                    has_paired_or_slice_use = True
-        if has_threshold_count and not has_paired_or_slice_use:
+            if isinstance(node, ast.Call):
+                fn_name = (
+                    node.func.attr if isinstance(node.func, ast.Attribute)
+                    else (node.func.id if isinstance(node.func, ast.Name) else "")
+                )
+                # Method form `arr.mean()` or function form `np.mean(arr)`
+                if fn_name in _ORDER_INVARIANT_FUNCS:
+                    if isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and node.func.value.id in chain_vars:
+                        has_order_invariant_agg = True
+                    elif len(node.args) == 1 and (chain_vars & _extract_names(node.args[0])):
+                        has_order_invariant_agg = True
+                if len(node.args) >= 2:
+                    arg_names = [_extract_names(a) for a in node.args[:2]]
+                    a0_in = bool(chain_vars & arg_names[0])
+                    a1_in = bool(chain_vars & arg_names[1])
+                    if (a0_in and not a1_in) or (a1_in and not a0_in):
+                        has_paired_or_slice_use = True
+        if (has_threshold_count or has_order_invariant_agg) and not has_paired_or_slice_use:
             return (
-                f"broken_1d_order_permutation_control: `{pv} = rng.permutation(...)` only reorders a 1D array, "
-                "which leaves threshold counts (`perm > thr`, `perm < -thr`) 100% invariant; use sign-flipping or `sci_stats_kit.sign_asymmetry_test`"
+                f"broken_1d_order_permutation_control: `{pv} = permutation(...)` only reorders a 1D array, "
+                "which leaves threshold counts and order-invariant aggregates (`mean`/`sum`/`std`/`median` of elementwise functions) "
+                "100% invariant; permute one variable against a second paired observable or use sign-flipping / `sci_stats_kit`"
             )
     return None
 

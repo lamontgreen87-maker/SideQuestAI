@@ -870,6 +870,23 @@ def execute_lab_sandbox(
                 "[ScientificMethodGate] Negative/limiting control failed (control_passed=False); "
                 "CONFIRMED downgraded to REFUTED.\n" + final_out
             )[:2500]
+        elif verdict == "CONFIRMED":
+            try:
+                from scientific_validity_gate import check_scientific_validity
+                gate_err = check_scientific_validity(
+                    code=clean_code,
+                    out=final_out,
+                    data_first=bool(real_data_verified),
+                )
+            except Exception:
+                gate_err = None
+            if gate_err:
+                verdict = "REFUTED"
+                ctrl_passed = False
+                final_out = (
+                    f"[ScientificValidityGate] {gate_err}; "
+                    "CONFIRMED downgraded to REFUTED.\n" + final_out
+                )[:2500]
 
         return {
             "ok": True,
