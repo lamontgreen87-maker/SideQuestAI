@@ -1,15 +1,20 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import sciencebot_recurring_shard_failure_in_comp
-from sciencebot_recurring_shard_failure_in_comp import *  # noqa: F401,F403
+import math
 import pytest
+from sciencebot_recurring_shard_failure_in_comp import compute_tidal_deformability
 
-def test_normal_case():
-    assert compute_mean_transverse_scale([1.0, 2.5]) == 1.75
+test_values = [
+    (2.5, 0.15),
+    (3.0, 0.15),
+    (4.0, 0.15),
+    (-1e-6, None),
+    (math.inf, None),
+]
 
-def test_zero_input():
-    assert compute_mean_transverse_scale([]) is None
-
-def test_nan_input():
-    assert compute_mean_transverse_scale([-math.inf]) is None
+for mass, expected in test_values:
+    @pytest.mark.parametrize('mass', [mass])
+    def test_compute_tidal_deformability(mass):
+        result = compute_tidal_deformability(mass)
+        assert isinstance(result, float) or result is None

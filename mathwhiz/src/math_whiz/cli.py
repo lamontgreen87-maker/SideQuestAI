@@ -395,9 +395,37 @@ def cmd_league(args: argparse.Namespace) -> int:
     return 0
 
 
+def _reload_dotenv_into_environ() -> None:
+    """Refresh process env from project `.env` so standalone makeup reloads pick up model/config edits."""
+    candidates = [Path.cwd() / ".env", Path(__file__).resolve().parents[2] / ".env"]
+    seen: set[Path] = set()
+    for env_path in candidates:
+        try:
+            resolved = env_path.resolve()
+        except Exception:
+            resolved = env_path
+        if resolved in seen or not resolved.is_file():
+            continue
+        seen.add(resolved)
+        try:
+            for raw in resolved.read_text(encoding="utf-8").splitlines():
+                line = raw.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip()
+                v = v.strip().strip('"').strip("'")
+                if k:
+                    os.environ[k] = v
+        except Exception:
+            pass
+        break
+
+
 def cmd_web(args: argparse.Namespace) -> int:
     import uvicorn
 
+    _reload_dotenv_into_environ()
     saved = load_saved_engine_config(args.db)
     rookie_mode = str(os.environ.get("MATH_WHIZ_ROOKIE_MODE", "") or "").strip().lower() in ("1", "true", "yes", "on")
     env_threads = str(os.environ.get("MATH_WHIZ_FINETUNE_THREADS", "") or "").strip()

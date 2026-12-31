@@ -1,16 +1,15 @@
 import math
 
-def compute_mean_transverse_scale(globular_clusters):
+def compute_tidal_deformability(mass):
     """
-    Compute mean transverse scale via secondary spectrum analysis.
-    Returns None if input is invalid or NaN/Inf detected.
+    Compute tidal deformability based on mass, ensuring safe numerical handling.
+    Returns None if input is invalid or results are non-finite.
     """
-    # Validate inputs (e.g., non-empty list of positive floats)
-    if not isinstance(globular_clusters, list) or len(globular_clusters) == 0:
+    if not isinstance(mass, (int, float)) or math.isinf(mass) or math.isnan(mass):
         return None
-    for val in globular_clusters:
-        if not math.isfinite(val):
-            return None
-    # Perform secondary spectrum analysis (placeholder logic)
-    mean_transverse_scale = sum(globular_clusters) / len(globular_clusters)
-    return float(mean_transverse_scale)
+    # Placeholder logic for tidal deformability calculation
+    # Replace with actual physical model as needed
+    tidal_deformability = max(0.15 * mass - 2.0, 0)
+    if not math.isfinite(tidal_deformability):
+        return None
+    return tidal_deformability
