@@ -4939,7 +4939,7 @@ def _export_classroom_static(
     output_dir.mkdir(parents=True, exist_ok=True)
     cr_data_path = output_dir / "classroom_data.json"
     cr_html_path = output_dir / "classroom.html"
-    cr_data_path.write_text(json.dumps(full_payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    cr_data_path.write_text(json.dumps(full_payload, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 
     starter_ids = [str(mp["id"]) for mp in master_pages[:4] if mp.get("id") in lessons_bundles]
     embedded_cr = {
@@ -4998,7 +4998,7 @@ def _export_textbook_static(output_dir: Path, generated_at: str, textbook: Any =
     output_dir.mkdir(parents=True, exist_ok=True)
     tb_data_path = output_dir / "textbook_data.json"
     tb_html_path = output_dir / "textbook.html"
-    tb_data_path.write_text(json.dumps(full_payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    tb_data_path.write_text(json.dumps(full_payload, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 
     # Embed catalog + up to 4 starter lessons (prioritizing Lawrence-unique + foundation) for instant initial paint.
     starter_ids: list[str] = []
@@ -5659,7 +5659,14 @@ def export_site(
     html_path = output_dir / "index.html"
     stats_path = output_dir / "stats.json"
 
-    json_text = json.dumps(payload, indent=2, ensure_ascii=False)
+    # Keep data.json comfortably below Cloudflare Pages' 25 MiB per-file limit:
+    # preserve full `think_trace` on the 200 most recent articles and omit archived raw CoT traces.
+    compact_articles = [
+        (art if idx < 200 or not art.get("think_trace") else {**art, "think_trace": ""})
+        for idx, art in enumerate(enriched_articles)
+    ]
+    compact_payload = {**payload, "articles": compact_articles}
+    json_text = json.dumps(compact_payload, separators=(",", ":"), ensure_ascii=False)
     data_path.write_text(json_text, encoding="utf-8")
     stats_path.write_text(json.dumps(sb_stats, indent=2, ensure_ascii=False), encoding="utf-8")
 
