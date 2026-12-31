@@ -711,7 +711,7 @@ from open_catalog_loader import load_catalog
 from sci_stats_kit import spearman_holdout_test
 cat = load_catalog('chime_frb', ['dm_fitb', 'scat_time', 'flux'])
 res = spearman_holdout_test(cat, 'flux', 'scat_time', controls=['dm_fitb'])
-print(f"SEC1_OUT={res.get('p_val', 0):.6g} | aux=0")
+print(f"SEC1_OUT={res.get('p_val', 0):.6g} | aux={res.get('rho_hold', 0):.6g}")
 """
     err = check_scientific_validity(
         code=c_ns,
