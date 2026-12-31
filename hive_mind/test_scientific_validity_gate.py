@@ -629,6 +629,41 @@ def run_section_2():
     assert e_dup is not None and "duplicate_section_computation" in e_dup
 
 
+def test_blind_scanner_blocks_trivial_and_fit_coupled_pairs():
+    import science_bot as sb
+
+    # Specific pairs caught in tonight's audit must be explicitly blocked (order-insensitive)
+    for cat, a, b in [
+        ("CHIME-FRB", "sp_idx", "peak_freq"),
+        ("CHIME-FRB", "peak_freq", "sp_idx"),
+        ("Exoplanets", "pl_eqt", "pl_orbper"),
+        ("NOAASolar", "ssn", "f107_flux"),
+        ("SMBH-Quasars", "log_bh_msun", "log_edd_ratio"),
+        ("CERN-CMS", "delta_r", "invariant_mass_gev"),
+        ("IAEA-Nuclides", "a**(1/3)", "charge_radius_fm"),
+    ]:
+        blocked, reason = sb.is_trivial_or_coupled_blind_pair(cat, a, b)
+        assert blocked and reason, f"Expected blocked: {(cat, a, b)}"
+
+    # Non-trivial scientific probes must remain allowed
+    for cat, a, b in [
+        ("CHIME-FRB", "dm_exc_ne2001", "scat_time"),
+        ("Exoplanets", "pl_orbeccen", "st_age"),
+        ("SMBH-Quasars", "g_minus_i", "log_bh_msun"),
+        ("NOAA-OceanBuoys", "gust_factor", "wave_steepness"),
+    ]:
+        blocked, _ = sb.is_trivial_or_coupled_blind_pair(cat, a, b)
+        assert not blocked, f"Unexpectedly blocked: {(cat, a, b)}"
+
+    # Full sweep of _build_blind_discovery_probe must never emit any blocked pair
+    probes = [sb._build_blind_discovery_probe(i).lower() for i in range(120)]
+    for (_cat, pair), _reason in sb._TRIVIAL_OR_COUPLED_BLIND_PAIRS.items():
+        a, b = sorted(pair)
+        for p in probes:
+            assert f"({a} vs {b}," not in p and f"({b} vs {a}," not in p
+
+
+
 
 
 

@@ -1130,8 +1130,40 @@ def _export_reproducible_paper_bundle(entry: Dict[str, Any], lit_report: Dict[st
     return meta
 
 
+# Known-trivial, textbook-identity, or instrument/fit-coupled pairs that should NEVER burn
+# blind cross-variable discovery cycles (still allowed in explicit calibration benchmarks).
+_TRIVIAL_OR_COUPLED_BLIND_PAIRS: Dict[tuple[str, frozenset[str]], str] = {
+    ("CHIME-FRB", frozenset({"sp_idx", "peak_freq"})): "CHIME fitburst 400-800 MHz bandpass/spectral-model parametric coupling",
+    ("Exoplanets", frozenset({"pl_eqt", "pl_orbper"})): "Textbook Stefan-Boltzmann + Kepler 3rd Law (T_eq ~ P^-1/3)",
+    ("Exoplanets", frozenset({"pl_insol", "pl_orbper"})): "Inverse-square insolation + Kepler 3rd Law identity",
+    ("Exoplanets", frozenset({"pl_eqt", "pl_insol"})): "Definitional blackbody temperature relation (T_eq ~ S^1/4)",
+    ("NOAASolar", frozenset({"ssn", "f107_flux"})): "Definitional solar magnetic activity proxy identity (r ~ 0.98)",
+    ("CERN-CMS", frozenset({"delta_r", "invariant_mass_gev"})): "Dimuon 4-vector kinematic identity (M^2 ~ pT1*pT2*dR^2)",
+    ("CERN-CMS", frozenset({"abs(eta1 - eta2)", "invariant_mass_gev"})): "Dimuon rapidity kinematic identity (M ~ sqrt(cosh dEta))",
+    ("IAEA-Nuclides", frozenset({"a**(1/3)", "charge_radius_fm"})): "Textbook liquid-drop nuclear radius law (R = r0 * A^(1/3))",
+    ("SMBH-Quasars", frozenset({"log_bh_msun", "log_edd_ratio"})): "Algebraic definition coupling (log_edd_ratio contains -log_bh_msun)",
+    ("SMBH-Quasars", frozenset({"log_lbol", "log_bh_msun"})): "Virial BH mass estimator coupling (M_BH ~ L_bol^0.5 * FWHM^2)",
+    ("GaiaDR3", frozenset({"bp_rp", "abs_mg"})): "Textbook main-sequence HR diagram color-magnitude relation",
+    ("ChemElements", frozenset({"atomic_radius", "ionization_energy"})): "First-year periodic-table Coulomb trend",
+    ("NOAA-OceanBuoys", frozenset({"air_temp_c", "water_temp_c"})): "Trivial air-sea surface thermal equilibrium",
+    ("NOAA-OceanBuoys", frozenset({"wind_ms", "wave_height_m"})): "Standard Pierson-Moskowitz wind-wave fetch scaling",
+    ("Climate-CO2-ENSO", frozenset({"co2_deseasonalized", "temp_anomaly_c"})): "Secular monotonic greenhouse warming trend",
+    ("Pantheon+", frozenset({"zhel", "zhd - zhel"})): "Trivial heliocentric dipole velocity subtraction",
+}
+
+
+def is_trivial_or_coupled_blind_pair(catalog: str, col_a: str, col_b: str) -> tuple[bool, str]:
+    """Return (True, reason) when (catalog, col_a, col_b) is a known-trivial or fit-coupled pair."""
+    cat_key = str(catalog or "").strip()
+    pair = frozenset({str(col_a or "").strip().lower(), str(col_b or "").strip().lower()})
+    reason = _TRIVIAL_OR_COUPLED_BLIND_PAIRS.get((cat_key, pair))
+    if reason:
+        return True, reason
+    return False, ""
+
+
 def _build_blind_discovery_probe(blind_idx: int) -> str:
-    """Zero-spoiler multi-variable anomaly & holdout discovery probes across all 5 real observational datasets."""
+    """Zero-spoiler multi-variable anomaly & holdout discovery probes across all real observational datasets."""
     candidates: List[tuple[str, str, str, str, str]] = []
 
     if GWTC_CATALOG_FILE.exists():
@@ -1158,7 +1190,9 @@ def _build_blind_discovery_probe(blind_idx: int) -> str:
             ("st_teff", "pl_rade", "pl_orbper"),
             ("pl_orbper", "pl_bmasse", "st_mass"),
             ("st_mass", "pl_rade / (pl_bmasse**(1/3))", "pl_eqt"),
-            ("pl_eqt", "pl_orbper", "st_rad"),
+            ("pl_orbeccen", "st_age", "pl_orbper"),
+            ("st_met", "pl_orbeccen", "pl_bmasse"),
+            ("sy_pnum", "pl_orbeccen", "pl_orbper"),
             ("sy_dist", "st_teff", "pl_rade"),
             ("pl_bmasse", "pl_eqt", "pl_orbper"),
             ("st_rad", "pl_bmasse", "st_teff"),
@@ -1176,7 +1210,6 @@ def _build_blind_discovery_probe(blind_idx: int) -> str:
             ("zhd", "m_b_corr - mu_sh0es", "mu_err"),
             ("abs(zhd - zhel)", "mu_sh0es - m_b_corr", "zhd"),
             ("mu_err", "Hubble residual (mu_sh0es - mu_flat_lcdm(zhd))", "zhd"),
-            ("zhel", "zhd - zhel", "mu_err"),
             ("zhd", "residual variance vs zhd (heteroscedasticity)", "mu_err"),
         ]
         for a, b, ctrl in sne_pairs:
@@ -1195,7 +1228,7 @@ def _build_blind_discovery_probe(blind_idx: int) -> str:
 
         if "gaia_stars" in man_cats:
             gaia_pairs = [
-                ("bp_rp", "abs_mg", "mh_gspphot"),
+                ("mh_gspphot", "abs(radial_velocity)", "dist_pc"),
                 ("abs(radial_velocity)", "v_tan_kms", "dist_pc"),
                 ("teff_gspphot", "logg_gspphot", "mh_gspphot"),
                 ("mh_gspphot", "v_tan_kms", "teff_gspphot"),
@@ -1213,7 +1246,8 @@ def _build_blind_discovery_probe(blind_idx: int) -> str:
                 ("dm_exc_ne2001", "fluence", "snr_fitb"),
                 ("is_repeater", "width_fitb", "dm_fitb"),
                 ("abs(gb)", "scat_time", "dm_fitb"),
-                ("sp_idx", "peak_freq", "is_repeater"),
+                ("dm_exc_ne2001", "scat_time", "snr_fitb"),
+                ("dm_exc_ne2001", "width_fitb", "snr_fitb"),
             ]
             for a, b, ctrl in frb_pairs:
                 candidates.append((
@@ -1225,7 +1259,6 @@ def _build_blind_discovery_probe(blind_idx: int) -> str:
 
         if "chem_elements" in man_cats:
             chem_pairs = [
-                ("atomic_radius", "ionization_energy", "atomic_number"),
                 ("electronegativity", "melting_point", "atomic_weight"),
                 ("density", "boiling_point - melting_point", "atomic_radius"),
             ]
@@ -1239,7 +1272,6 @@ def _build_blind_discovery_probe(blind_idx: int) -> str:
 
         if "noaa_solar" in man_cats:
             solar_pairs = [
-                ("ssn", "f107_flux", "smoothed_ssn"),
                 ("solar_cycle_derivative d(smoothed_ssn)/dt", "f107_flux - 67 - 0.97*ssn", "ssn"),
             ]
             for a, b, ctrl in solar_pairs:
@@ -1267,9 +1299,8 @@ def _build_blind_discovery_probe(blind_idx: int) -> str:
 
         if "cern_dimuon" in man_cats:
             cern_pairs = [
-                ("delta_r", "invariant_mass_gev", "dimuon_pt_gev"),
                 ("opp_sign", "invariant_mass_gev", "pt1"),
-                ("abs(eta1 - eta2)", "invariant_mass_gev", "pt1 + pt2"),
+                ("opp_sign", "dimuon_pt_gev", "invariant_mass_gev"),
                 ("dimuon_pt_gev", "invariant_mass_gev", "delta_r"),
             ]
             for a, b, ctrl in cern_pairs:
@@ -1284,7 +1315,7 @@ def _build_blind_discovery_probe(blind_idx: int) -> str:
             nuc_pairs = [
                 ("n_over_z", "binding_per_a_kev", "a"),
                 ("is_even_z + is_even_n", "sn_kev", "a"),
-                ("a**(1/3)", "charge_radius_fm", "n_over_z"),
+                ("n_over_z", "sn_kev - sp_kev", "a"),
                 ("q_alpha_kev", "log10(half_life_sec)", "z"),
                 ("q_beta_kev", "log10(half_life_sec)", "is_even_z + is_even_n"),
             ]
@@ -1315,7 +1346,6 @@ def _build_blind_discovery_probe(blind_idx: int) -> str:
         if "climate_co2_enso" in man_cats:
             clim_pairs = [
                 ("oni_enso_c", "co2_yoy_growth", "decimal_year"),
-                ("co2_deseasonalized", "temp_anomaly_c", "oni_enso_c"),
                 ("oni_enso_c", "temp_anomaly_c", "decimal_year"),
             ]
             for a, b, ctrl in clim_pairs:
@@ -1358,9 +1388,8 @@ def _build_blind_discovery_probe(blind_idx: int) -> str:
         if "smbh_quasars" in man_cats:
             qso_pairs = [
                 ("z", "log_bh_msun", "log_lbol"),
-                ("log_bh_msun", "log_edd_ratio", "z"),
                 ("g_minus_i", "log_edd_ratio", "z"),
-                ("log_lbol", "log_bh_msun", "z"),
+                ("g_minus_i", "log_bh_msun", "z"),
             ]
             for a, b, ctrl in qso_pairs:
                 candidates.append((
@@ -1414,9 +1443,9 @@ def _build_blind_discovery_probe(blind_idx: int) -> str:
 
         if "ocean_buoys" in man_cats:
             buoy_pairs = [
-                ("wind_ms", "wave_height_m", "dom_period_s"),
                 ("wind_ms", "wave_steepness", "pressure_hpa"),
-                ("air_temp_c", "water_temp_c", "wind_ms"),
+                ("gust_factor", "wave_steepness", "wind_ms"),
+                ("air_temp_c - water_temp_c", "gust_factor", "wind_ms"),
                 ("pressure_hpa", "wind_ms", "wave_height_m"),
             ]
             for a, b, ctrl in buoy_pairs:
@@ -1441,6 +1470,11 @@ def _build_blind_discovery_probe(blind_idx: int) -> str:
         except Exception:
             pass
 
+    # Final hard safety filter: strip any known-trivial / fit-coupled pair
+    candidates = [
+        c for c in candidates
+        if not is_trivial_or_coupled_blind_pair(c[0], c[2], c[3])[0]
+    ]
     if not candidates:
         return ""
     _, prompt, _, _, _ = candidates[blind_idx % len(candidates)]
