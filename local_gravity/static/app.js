@@ -1975,6 +1975,7 @@
     document.querySelectorAll(".mobile-nav-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.mobileView === view);
     });
+    if (window._lgUpdateSplitView) window._lgUpdateSplitView(view);
   }
 
   // ---- Workspace Files & Git ----
@@ -3426,6 +3427,185 @@
     if ($("reloadAscentBtn")) {
       $("reloadAscentBtn").addEventListener("click", () => ensureLocalGravityAscent(true));
     }
+
+    // ---- Mobile Side-by-Side / Split-Screen Detection & Pulldown Menu ----
+    const SPLIT_VIEW_LABELS = {
+      chat: "💬 Chat",
+      calc: "🧮 Calc/Note",
+      ascent: "🌌 Ascent 3D",
+      science: "🧬 Science",
+      mathbot: "📐 MathBot",
+      blackholes: "🕳️ BH News",
+      remote: "🖥️ PC Remote",
+      classroom: "🎓 Class",
+      tasks: "⚡ Tasks",
+      artifacts: "📄 Artifacts",
+      files: "📁 Files",
+    };
+    let _splitModeOverride = "auto"; // "auto" | "force_off"
+
+    function detectMobileSplitScreen() {
+      if (_splitModeOverride === "force_off") return false;
+      const w = window.innerWidth || 0;
+      const h = window.innerHeight || 0;
+      const sw = (window.screen && window.screen.width) || w;
+      const sh = (window.screen && window.screen.height) || h;
+      const maxS = Math.max(sw, sh, 1);
+      const minS = Math.min(sw, sh, 9999);
+      const isTouch = window.matchMedia("(pointer: coarse)").matches || minS <= 600;
+
+      // 1. Landscape side-by-side split on phone (e.g. Moto Stylus 5G: ~440x380) or compact floating window
+      if (w <= 560 && h <= 540) return true;
+      // 2. Portrait top/bottom split on phone (viewport height shrunk to <= 62% of full phone height)
+      if (isTouch && w <= 640 && h <= 590 && h < maxS * 0.62) return true;
+      // 3. Landscape side-by-side on large phone / foldable (width shrunk to <= 62% of screen long edge)
+      if (isTouch && w < maxS * 0.62 && h <= 520) return true;
+      return false;
+    }
+
+    function syncSplitMenuMirrors() {
+      const srcSel = $("quickModelSelect");
+      const dstSel = $("splitModelSelect");
+      if (srcSel && dstSel) {
+        dstSel.innerHTML = srcSel.innerHTML;
+        dstSel.value = srcSel.value;
+      }
+      const srcCpu = $("cpuOnlyBtn");
+      const dstCpu = $("splitCpuBtn");
+      if (srcCpu && dstCpu) {
+        dstCpu.textContent = srcCpu.textContent;
+        dstCpu.classList.toggle("active", srcCpu.classList.contains("active"));
+      }
+      const bellBadge = $("frontierBellBadge");
+      const dot = $("splitBellDot");
+      if (bellBadge && dot) {
+        dot.classList.toggle("hidden", bellBadge.classList.contains("hidden"));
+      }
+    }
+
+    function setSplitMenuOpen(open) {
+      const menu = $("splitPulldownMenu");
+      const bd = $("splitMenuBackdrop");
+      const btn = $("splitMenuBtn");
+      const caret = $("splitCaret");
+      if (!menu || !bd || !btn) return;
+      if (open) syncSplitMenuMirrors();
+      menu.classList.toggle("hidden", !open);
+      bd.classList.toggle("hidden", !open);
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      if (caret) caret.textContent = open ? "▴" : "▾";
+    }
+
+    function updateSplitViewState(view) {
+      const lbl = $("splitViewLabel");
+      if (lbl && SPLIT_VIEW_LABELS[view]) lbl.textContent = SPLIT_VIEW_LABELS[view];
+      document.querySelectorAll("[data-split-view]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.splitView === view);
+      });
+    }
+
+    function updateSplitScreenMode() {
+      const active = detectMobileSplitScreen();
+      document.body.classList.toggle("mobile-split-mode", active);
+      const bar = $("splitTopBar");
+      if (bar) bar.classList.toggle("hidden", !active);
+      if (!active) setSplitMenuOpen(false);
+    }
+
+    function initMobileSplitMode() {
+      updateSplitScreenMode();
+      window.addEventListener("resize", updateSplitScreenMode, { passive: true });
+      window.addEventListener("orientationchange", () => setTimeout(updateSplitScreenMode, 180), { passive: true });
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", updateSplitScreenMode, { passive: true });
+      }
+      // Keep unread dot synced with frontierBellBadge
+      const bellBadge = $("frontierBellBadge");
+      if (bellBadge && window.MutationObserver) {
+        new MutationObserver(() => syncSplitMenuMirrors()).observe(bellBadge, {
+          attributes: true,
+          childList: true,
+          characterData: true,
+        });
+      }
+      if ($("splitMenuBtn")) {
+        $("splitMenuBtn").addEventListener("click", () => {
+          const isOpen = !$("splitPulldownMenu").classList.contains("hidden");
+          setSplitMenuOpen(!isOpen);
+        });
+      }
+      if ($("splitMenuBackdrop")) {
+        $("splitMenuBackdrop").addEventListener("click", () => setSplitMenuOpen(false));
+      }
+      if ($("splitSidebarBtn")) {
+        $("splitSidebarBtn").addEventListener("click", () => {
+          setSplitMenuOpen(false);
+          $("sidebar").classList.toggle("open");
+        });
+      }
+      document.querySelectorAll("[data-split-view]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const view = btn.dataset.splitView;
+          setSplitMenuOpen(false);
+          updateSplitViewState(view);
+          // Delegate to the exact same view switching used by mobile nav
+          const navBtn = document.querySelector(`[data-mobile-view="${view}"]`);
+          if (navBtn) {
+            navBtn.click();
+          } else if (view === "chat") {
+            $("inspector").classList.remove("open");
+            $("sidebar").classList.remove("open");
+          } else {
+            switchInspectorTab(view);
+            $("inspector").classList.add("open");
+          }
+        });
+      });
+      if ($("splitModelSelect")) {
+        $("splitModelSelect").addEventListener("change", () => {
+          const srcSel = $("quickModelSelect");
+          if (srcSel) {
+            srcSel.value = $("splitModelSelect").value;
+            srcSel.dispatchEvent(new Event("change"));
+          }
+          setSplitMenuOpen(false);
+        });
+      }
+      if ($("splitCpuBtn")) {
+        $("splitCpuBtn").addEventListener("click", () => {
+          if ($("cpuOnlyBtn")) $("cpuOnlyBtn").click();
+          setTimeout(syncSplitMenuMirrors, 150);
+        });
+      }
+      if ($("splitAlertsBtn")) {
+        $("splitAlertsBtn").addEventListener("click", () => {
+          setSplitMenuOpen(false);
+          if (window.LocalGravityAlerts) window.LocalGravityAlerts.openModal();
+        });
+      }
+      if ($("splitNewChatBtn")) {
+        $("splitNewChatBtn").addEventListener("click", () => {
+          setSplitMenuOpen(false);
+          if ($("newChatBtn")) $("newChatBtn").click();
+          updateSplitViewState("chat");
+        });
+      }
+      if ($("splitSettingsBtn")) {
+        $("splitSettingsBtn").addEventListener("click", () => {
+          setSplitMenuOpen(false);
+          if ($("openSettingsBtn")) $("openSettingsBtn").click();
+        });
+      }
+      if ($("splitExitModeBtn")) {
+        $("splitExitModeBtn").addEventListener("click", () => {
+          _splitModeOverride = "force_off";
+          setSplitMenuOpen(false);
+          updateSplitScreenMode();
+        });
+      }
+    }
+    window._lgUpdateSplitView = updateSplitViewState;
+    initMobileSplitMode();
     if ($("reloadScienceBtn")) {
       $("reloadScienceBtn").addEventListener("click", () => {
         const frame = $("scienceBotFrame");

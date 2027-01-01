@@ -1942,6 +1942,171 @@ html, body {
   .settings-grid, .presets-grid { grid-template-columns: 1fr; }
 }
 
+/* ===== Mobile Side-by-Side / Split-Screen Auto-Compact Pulldown Mode ===== */
+.split-topbar {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(38px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 8px 0;
+  background: rgba(13, 18, 30, 0.97);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-strong);
+  z-index: 135;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.split-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.split-icon-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 14px;
+}
+.split-view-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.split-mode-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+  white-space: nowrap;
+}
+.split-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #e0f2fe;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.split-bell-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 6px #ef4444;
+}
+.split-pulldown-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 138;
+  background: rgba(2, 6, 23, 0.55);
+}
+.split-pulldown-menu {
+  position: fixed;
+  top: calc(40px + env(safe-area-inset-top));
+  left: 8px;
+  right: 8px;
+  max-height: calc(100dvh - 52px - env(safe-area-inset-top));
+  overflow-y: auto;
+  z-index: 140;
+  background: rgba(15, 22, 36, 0.98);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 12px;
+  padding: 10px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.split-menu-section-title {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.split-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.split-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(23, 29, 43, 0.9);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.split-nav-item.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.6);
+  color: #e0f2fe;
+}
+.split-menu-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 2px;
+}
+.split-ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.split-ctrl-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+body.mobile-split-mode .split-topbar { display: flex !important; }
+body.mobile-split-mode .topbar { display: none !important; }
+body.mobile-split-mode .mobile-nav { display: none !important; }
+body.mobile-split-mode .app-shell {
+  padding-top: calc(38px + env(safe-area-inset-top)) !important;
+  padding-bottom: 0 !important;
+}
+body.mobile-split-mode .sidebar {
+  top: calc(38px + env(safe-area-inset-top)) !important;
+  bottom: 0 !important;
+  padding-top: 0 !important;
+}
+body.mobile-split-mode .inspector {
+  top: calc(38px + env(safe-area-inset-top)) !important;
+  bottom: 0 !important;
+  padding-top: 0 !important;
+}
+body.mobile-split-mode .inspector-tabs { display: none !important; }
+body.mobile-split-mode .composer-wrap { padding: 5px 7px 6px !important; }
+body.mobile-split-mode .chat-stream { padding: 8px 8px !important; }
+body.mobile-split-mode .empty-state { padding: 14px 10px !important; }
+body.mobile-split-mode .empty-state h2 { font-size: 16px !important; }
+body.mobile-split-mode .starter-grid { gap: 6px !important; }
+body.mobile-split-mode .artifact-toolbar { padding: 5px 8px !important; }
+
 /* ===== The Horizon Dispatch (Black Hole Layman Newsroom Tab) ===== */
 .bh-news-scroll {
   flex: 1;

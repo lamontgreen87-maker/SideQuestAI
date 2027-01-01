@@ -10,9 +10,53 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png" />
   <link rel="apple-touch-icon" href="/static/icon-192.png" />
   <title>LocalGravity — Self-Hosted Agentic PC Portal</title>
-  <link rel="stylesheet" href="/static/styles.css?v=25" />
+  <link rel="stylesheet" href="/static/styles.css?v=26" />
 </head>
 <body>
+  <!-- Compact Slim Header & Pulldown Menu (Auto-activates in Mobile Side-by-Side / Split-Screen Mode) -->
+  <div class="split-topbar hidden" id="splitTopBar">
+    <div class="split-topbar-left">
+      <button class="icon-btn split-icon-btn" id="splitSidebarBtn" title="Conversations & Files">☰</button>
+      <span class="split-view-label" id="splitViewLabel">💬 Chat</span>
+      <span class="split-mode-tag" title="Mobile Side-by-Side Mode Active">◫ Split</span>
+    </div>
+    <button class="split-menu-trigger" id="splitMenuBtn" type="button" aria-expanded="false">
+      <span>Menu</span>
+      <span class="split-bell-dot hidden" id="splitBellDot"></span>
+      <span class="split-caret" id="splitCaret">▾</span>
+    </button>
+  </div>
+  <div class="split-pulldown-backdrop hidden" id="splitMenuBackdrop"></div>
+  <div class="split-pulldown-menu hidden" id="splitPulldownMenu">
+    <div class="split-menu-section-title">Switch View</div>
+    <div class="split-menu-grid">
+      <button type="button" class="split-nav-item active" data-split-view="chat">💬 Chat</button>
+      <button type="button" class="split-nav-item" data-split-view="calc">🧮 Calc/Note</button>
+      <button type="button" class="split-nav-item" data-split-view="ascent">🌌 Ascent 3D</button>
+      <button type="button" class="split-nav-item" data-split-view="science">🧬 Science</button>
+      <button type="button" class="split-nav-item" data-split-view="mathbot">📐 MathBot</button>
+      <button type="button" class="split-nav-item" data-split-view="blackholes">🕳️ BH News</button>
+      <button type="button" class="split-nav-item" data-split-view="remote">🖥️ PC Remote</button>
+      <button type="button" class="split-nav-item" data-split-view="classroom">🎓 Class</button>
+      <button type="button" class="split-nav-item" data-split-view="tasks">⚡ Tasks</button>
+      <button type="button" class="split-nav-item" data-split-view="files">📁 Files</button>
+    </div>
+    <div class="split-menu-section-title">Controls &amp; Alerts</div>
+    <div class="split-menu-controls">
+      <div class="split-ctrl-row">
+        <span class="small muted">Model</span>
+        <select class="model-select" id="splitModelSelect" style="flex:1;max-width:none;"></select>
+      </div>
+      <div class="split-ctrl-btns">
+        <button type="button" class="mini-btn" id="splitAlertsBtn">🔔 Frontier Alerts</button>
+        <button type="button" class="mini-btn" id="splitCpuBtn">GPU</button>
+        <button type="button" class="mini-btn" id="splitNewChatBtn">＋ Chat</button>
+        <button type="button" class="mini-btn" id="splitSettingsBtn">⚙ Settings</button>
+        <button type="button" class="mini-btn" id="splitExitModeBtn" title="Switch back to full mobile buttons">◫ Full UI</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Passcode Lock Gate -->
   <div class="auth-gate hidden" id="authGate">
     <div class="auth-card">
@@ -984,6 +1028,6 @@
   <script src="/static/ascent_3d.js?v=2"></script>
   <script src="/static/frontier_notify.js?v=1"></script>
   <script src="/static/calc_notepad.js?v=1"></script>
-  <script src="/static/app.js?v=27"></script>
+  <script src="/static/app.js?v=28"></script>
 </body>
 </html>
