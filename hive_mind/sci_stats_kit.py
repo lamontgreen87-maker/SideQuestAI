@@ -71,14 +71,68 @@ _STATS_KEY_ALIASES: Dict[str, Tuple[str, ...]] = {
     "p_perm_discovery": ("p_perm_disc", "p_circ_disc", "p_sign_flip"),
     "p_perm_holdout": ("p_perm_hold", "p_circ_hold", "p_sign_flip"),
     "z": ("z_score",),
+    "t_stat": ("t_disc", "t_stat", "z_score", "rho_disc", "partial_r_disc", "beta_disc"),
     "n": ("n_disc", "n_total"),
     "count": ("n_disc", "n_total"),
     "passed": ("ok",),
 }
 
 
+class _SplitFloat(float):
+    """Real Python float (JSON-serializable, np.isfinite-compatible) that also supports split dict indexing."""
+
+    def __new__(cls, value: float, fields: Dict[str, Any]):
+        obj = super().__new__(cls, float(value))
+        obj._fields = dict(fields)
+        return obj
+
+    def __getitem__(self, key: str) -> Any:
+        k = str(key).strip().lower()
+        if k in self._fields:
+            return self._fields[k]
+        raise KeyError(key)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self._fields.get(str(key).strip().lower(), default)
+
+
 class StatsResult(dict):
     """JSON-serializable dict subclass that resolves natural alias keys without KeyError."""
+
+    def _split_view(self, which: str) -> Optional[_SplitFloat]:
+        suf = "disc" if which == "discovery" else "hold"
+        val = None
+        for k in (f"rho_{suf}", f"beta_{suf}", f"exponent_{suf}", f"partial_r_{suf}", f"diff_median_{suf}"):
+            if super().__contains__(k) and isinstance(super().__getitem__(k), (int, float)):
+                val = float(super().__getitem__(k))
+                break
+        if val is None:
+            return None
+        pval = None
+        for pk in (f"p_{suf}", f"p_circ_{suf}", f"p_mwu_{suf}", f"p_perm_{suf}"):
+            if super().__contains__(pk) and isinstance(super().__getitem__(pk), (int, float)):
+                pval = float(super().__getitem__(pk))
+                break
+        pperm = None
+        for ppk in (f"p_perm_{suf}", f"p_circ_{suf}", f"p_{suf}"):
+            if super().__contains__(ppk) and isinstance(super().__getitem__(ppk), (int, float)):
+                pperm = float(super().__getitem__(ppk))
+                break
+        tval = val
+        if super().__contains__(f"beta_{suf}") and super().__contains__(f"se_{suf}"):
+            se = float(super().__getitem__(f"se_{suf}") or 0.0)
+            if se > 1e-15:
+                tval = float(super().__getitem__(f"beta_{suf}")) / se
+        fields = {
+            "coef": val, "beta": val, "slope": val, "rho": val, "r": val, "stat": val,
+            "t_stat": tval, "t": tval,
+            "p": pval if pval is not None else 1.0,
+            "p_val": pval if pval is not None else 1.0,
+            "p_value": pval if pval is not None else 1.0,
+            "p_perm": pperm if pperm is not None else (pval if pval is not None else 1.0),
+            "n": super().__getitem__(f"n_{suf}") if super().__contains__(f"n_{suf}") else 0,
+        }
+        return _SplitFloat(val, fields)
 
     def __getitem__(self, key: str) -> Any:
         if super().__contains__(key):
@@ -86,6 +140,10 @@ class StatsResult(dict):
         k_low = str(key).strip().lower()
         if super().__contains__(k_low):
             return super().__getitem__(k_low)
+        if k_low in ("discovery", "holdout"):
+            sv = self._split_view(k_low)
+            if sv is not None:
+                return sv
         for target in _STATS_KEY_ALIASES.get(k_low, ()):
             if super().__contains__(target):
                 return super().__getitem__(target)

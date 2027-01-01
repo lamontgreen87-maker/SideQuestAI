@@ -320,3 +320,24 @@ def split_discovery_holdout(arr: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     """Deterministic even/odd split (`arr[0::2], arr[1::2]`) for zero-leakage holdout testing."""
     a = np.asarray(arr)
     return a[0::2], a[1::2]
+
+
+_STATS_KIT_EXPORTS = frozenset({
+    "partial_ols_test",
+    "partial_correlation_test",
+    "power_law_test",
+    "spearman_holdout_test",
+    "spearman_rank_correlation",
+    "sign_asymmetry_test",
+    "group_comparison_test",
+    "autocorrelation_adjusted_test",
+    "finite_arrays",
+})
+
+
+def __getattr__(name: str) -> Any:
+    """Ergonomic lazy re-export of `sci_stats_kit` helpers so combined imports never fail."""
+    if name in _STATS_KIT_EXPORTS:
+        import sci_stats_kit
+        return getattr(sci_stats_kit, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

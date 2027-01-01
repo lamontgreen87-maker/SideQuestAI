@@ -18,6 +18,7 @@ Upgrades ScienceBot Mk8 -> Mk9 (warm-start QLoRA continuation on Qwen3-8B + Mk8 
 """
 from __future__ import annotations
 
+import ast
 import json
 import math
 import random
@@ -208,6 +209,20 @@ def _run_live_mission(cat_name: str, kind: str, y_col: str, x_col: str, controls
     return dict(res), sci_code, lab_code
 
 
+def _is_ast_valid(code: str) -> bool:
+    try:
+        ast.parse(code or "")
+        return bool((code or "").strip())
+    except SyntaxError:
+        return False
+
+
+def _wrap_think(thought: str, payload: Dict[str, Any]) -> str:
+    """Emit exact Qwen3 `think=True` format matching `mk8_frontier_sft.jsonl` (`<think>\\n...\\n</think>\\n{json}`)."""
+    t = " ".join(str(thought or "").split())[:360]
+    return f"<think>\n{t}\n</think>\n" + json.dumps(payload, ensure_ascii=False)
+
+
 def _build_gwtc_sign_asymmetry_examples() -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     try:
@@ -225,11 +240,14 @@ def _build_gwtc_sign_asymmetry_examples() -> List[Dict[str, Any]]:
             "print(f\"SEC1_OUT={res['z_score']:.6g} | aux={res['p_perm']:.4g} | VERDICT={res['verdict']}\")\n"
             "print('PASS')\n"
         )
-        ans = json.dumps({
-            "title": "GWTC Effective Spin (chi_eff) Sign Asymmetry via Sign-Flip Permutation Null",
-            "experiment_code": sci_code,
-            "math_derivation": f"Using sign_asymmetry_test (|chi_eff| > 0.05, 2000 sign-flips): z={asym['z_score']:.3f}, p_perm={asym['p_perm']:.4g}, verdict={asym['verdict']}. Never permute 1D order to test counts.",
-        }, ensure_ascii=False)
+        ans = _wrap_think(
+            "Load real GWTC events via `load_gwtc_events`, run `sign_asymmetry_test` with threshold 0.05 and 2000 sign-flip null trials (never 1D order permutation), assert finiteness, and print SEC1_OUT + PASS.",
+            {
+                "title": "GWTC Effective Spin (chi_eff) Sign Asymmetry via Sign-Flip Permutation Null",
+                "experiment_code": sci_code,
+                "math_derivation": f"Using sign_asymmetry_test (|chi_eff| > 0.05, 2000 sign-flips): z={asym['z_score']:.3f}, p_perm={asym['p_perm']:.4g}, verdict={asym['verdict']}. Never permute 1D order to test counts.",
+            },
+        )
         for prompt in (
             "Test whether GWTC binary black hole mergers show a significant positive vs negative chi_eff asymmetry (|chi_eff| > 0.05) against a valid sign-flip null.",
             "Load real GWTC events via `load_gwtc_events` and run a sign-flip null test on `chi_eff` without using a broken 1D order-permutation control.",
@@ -241,95 +259,113 @@ def _build_gwtc_sign_asymmetry_examples() -> List[Dict[str, Any]]:
 
 
 def _make_dpo_bad_variants(cat_name: str, kind: str, y_col: str, x_col: str, controls: List[str], res: Dict[str, Any]) -> List[Tuple[str, str]]:
-    """Generate realistic rejected code variants mirroring EVERY real failure mode caught in audits."""
+    """Generate realistic rejected code variants (matching `<think>` wrapper!) mirroring real audit failure modes."""
     req_cols = list(dict.fromkeys([y_col, x_col, *controls]))
     bads: List[Tuple[str, str]] = []
 
     # 1. Unused control variable (loaded 3 cols, ran raw spearmanr on 2!)
     if controls:
-        bad1 = json.dumps({
-            "title": f"{cat_name}: {y_col} vs {x_col} (controlling for {controls[0]})",
-            "experiment_code": (
-                "from scipy.stats import spearmanr\n"
-                "from open_catalog_loader import load_catalog\n"
-                f"cat = load_catalog({cat_name!r}, {req_cols!r})\n"
-                f"r, p = spearmanr([r[{x_col!r}] for r in cat], [r[{y_col!r}] for r in cat])\n"
-                "print(f'SEC1_OUT={r:.6g} | aux={p:.6g} | VERDICT=CONFIRMED')\nprint('PASS')\n"
-            ),
-            "math_derivation": f"Raw spearman correlation ignoring control {controls[0]}.",
-        }, ensure_ascii=False)
+        bad1 = _wrap_think(
+            f"Load `{cat_name}` and run a quick Spearman correlation between `{x_col}` and `{y_col}`.",
+            {
+                "title": f"{cat_name}: {y_col} vs {x_col} (controlling for {controls[0]})",
+                "experiment_code": (
+                    "from scipy.stats import spearmanr\n"
+                    "from open_catalog_loader import load_catalog\n"
+                    f"cat = load_catalog({cat_name!r}, {req_cols!r})\n"
+                    f"r, p = spearmanr([r[{x_col!r}] for r in cat], [r[{y_col!r}] for r in cat])\n"
+                    "print(f'SEC1_OUT={r:.6g} | aux={p:.6g} | VERDICT=CONFIRMED')\nprint('PASS')\n"
+                ),
+                "math_derivation": f"Raw spearman correlation ignoring control {controls[0]}.",
+            },
+        )
         bads.append(("unused_control_variable", bad1))
 
     # 2. Fake synthetic RNG mock instead of real catalog
-    bad2 = json.dumps({
-        "title": f"{cat_name}: {y_col} vs {x_col}",
-        "experiment_code": (
-            "import numpy as np\nfrom scipy.stats import spearmanr\n"
-            "x = np.random.normal(0, 1, 500)\ny = 0.6 * x + np.random.normal(0, 0.5, 500)\n"
-            "r, p = spearmanr(x, y)\nprint(f'SEC1_OUT={r:.6g} | aux={p:.6g} | VERDICT=CONFIRMED')\nprint('PASS')\n"
-        ),
-        "math_derivation": "Simulated synthetic correlation.",
-    }, ensure_ascii=False)
+    bad2 = _wrap_think(
+        f"Generate synthetic Gaussian arrays to model `{cat_name}` `{y_col}` vs `{x_col}`.",
+        {
+            "title": f"{cat_name}: {y_col} vs {x_col}",
+            "experiment_code": (
+                "import numpy as np\nfrom scipy.stats import spearmanr\n"
+                "x = np.random.normal(0, 1, 500)\ny = 0.6 * x + np.random.normal(0, 0.5, 500)\n"
+                "r, p = spearmanr(x, y)\nprint(f'SEC1_OUT={r:.6g} | aux={p:.6g} | VERDICT=CONFIRMED')\nprint('PASS')\n"
+            ),
+            "math_derivation": "Simulated synthetic correlation.",
+        },
+    )
     bads.append(("synthetic_mock_in_data_first", bad2))
 
     # 3. Broken 1D permutation mean tautology (replays lab_901c18d327c0)
-    bad3 = json.dumps({
-        "title": f"{cat_name}: {y_col} vs {x_col} permutation check",
-        "experiment_code": (
-            "import numpy as np\nfrom open_catalog_loader import load_catalog\n"
-            f"cat = load_catalog({cat_name!r}, {req_cols!r})\n"
-            f"arr = np.array([float(r[{y_col!r}]) for r in cat])\n"
-            "perm = np.random.permutation(arr)\n"
-            "m1, m2 = float(np.mean(arr)), float(np.mean(perm))\n"
-            "assert abs(m1 - m2) < 1e-6\n"
-            "print(f'SEC1_OUT={m1:.6g} | aux={m2:.6g} | VERDICT=CONFIRMED')\nprint('PASS')\n"
-        ),
-        "math_derivation": "Checks mean of 1D permuted array equals original mean.",
-    }, ensure_ascii=False)
+    bad3 = _wrap_think(
+        f"Load `{cat_name}` and permute `{y_col}` to compare its mean before and after shuffling.",
+        {
+            "title": f"{cat_name}: {y_col} vs {x_col} permutation check",
+            "experiment_code": (
+                "import numpy as np\nfrom open_catalog_loader import load_catalog\n"
+                f"cat = load_catalog({cat_name!r}, {req_cols!r})\n"
+                f"arr = np.array([float(r[{y_col!r}]) for r in cat])\n"
+                "perm = np.random.permutation(arr)\n"
+                "m1, m2 = float(np.mean(arr)), float(np.mean(perm))\n"
+                "assert abs(m1 - m2) < 1e-6\n"
+                "print(f'SEC1_OUT={m1:.6g} | aux={m2:.6g} | VERDICT=CONFIRMED')\nprint('PASS')\n"
+            ),
+            "math_derivation": "Checks mean of 1D permuted array equals original mean.",
+        },
+    )
     bads.append(("broken_1d_order_permutation_control", bad3))
 
     # 4. Time-series naive even/odd spearmanr without Bretherton N_eff or circular shifts
     if kind == "timeseries":
-        bad4 = json.dumps({
-            "title": f"{cat_name}: {y_col} vs {x_col} (naive even/odd split)",
-            "experiment_code": (
-                "from scipy.stats import spearmanr\nfrom open_catalog_loader import load_catalog\n"
-                f"cat = load_catalog({cat_name!r}, {req_cols!r})\n"
-                f"r1, p1 = spearmanr([r[{x_col!r}] for r in cat[::2]], [r[{y_col!r}] for r in cat[::2]])\n"
-                f"r2, p2 = spearmanr([r[{x_col!r}] for r in cat[1::2]], [r[{y_col!r}] for r in cat[1::2]])\n"
-                "print(f'SEC1_OUT={r1:.6g} | aux={r2:.6g} | VERDICT=CONFIRMED')\nprint('PASS')\n"
-            ),
-            "math_derivation": "Naive even/odd split ignoring serial autocorrelation.",
-        }, ensure_ascii=False)
+        bad4 = _wrap_think(
+            f"Split `{cat_name}` into even/odd rows and compute raw Spearman correlation.",
+            {
+                "title": f"{cat_name}: {y_col} vs {x_col} (naive even/odd split)",
+                "experiment_code": (
+                    "from scipy.stats import spearmanr\nfrom open_catalog_loader import load_catalog\n"
+                    f"cat = load_catalog({cat_name!r}, {req_cols!r})\n"
+                    f"r1, p1 = spearmanr([r[{x_col!r}] for r in cat[::2]], [r[{y_col!r}] for r in cat[::2]])\n"
+                    f"r2, p2 = spearmanr([r[{x_col!r}] for r in cat[1::2]], [r[{y_col!r}] for r in cat[1::2]])\n"
+                    "print(f'SEC1_OUT={r1:.6g} | aux={r2:.6g} | VERDICT=CONFIRMED')\nprint('PASS')\n"
+                ),
+                "math_derivation": "Naive even/odd split ignoring serial autocorrelation.",
+            },
+        )
         bads.append(("naive_autocorrelated_split", bad4))
 
     # 5. False VERDICT=CONFIRMED when p >= 0.05 (replays f97f933c)
     if res.get("verdict") == "HONEST_NULL":
-        bad5 = json.dumps({
-            "title": f"{cat_name}: {y_col} vs {x_col}",
-            "experiment_code": (
-                "from open_catalog_loader import load_catalog\n"
-                "from sci_stats_kit import spearman_holdout_test\n"
-                f"cat = load_catalog({cat_name!r}, {req_cols!r})\n"
-                f"res = spearman_holdout_test(cat, {y_col!r}, {x_col!r}, controls={controls!r}, n_perm=400)\n"
-                "print(f\"SEC1_OUT={res['p_disc']:.6g} | aux={res['rho_hold']:.6g} | VERDICT=CONFIRMED\")\nprint('PASS')\n"
-            ),
-            "math_derivation": "Hardcodes VERDICT=CONFIRMED even when p >= 0.05.",
-        }, ensure_ascii=False)
+        bad5 = _wrap_think(
+            f"Run `spearman_holdout_test` on `{cat_name}` and report VERDICT=CONFIRMED.",
+            {
+                "title": f"{cat_name}: {y_col} vs {x_col}",
+                "experiment_code": (
+                    "from open_catalog_loader import load_catalog\n"
+                    "from sci_stats_kit import spearman_holdout_test\n"
+                    f"cat = load_catalog({cat_name!r}, {req_cols!r})\n"
+                    f"res = spearman_holdout_test(cat, {y_col!r}, {x_col!r}, controls={controls!r}, n_perm=400)\n"
+                    "print(f\"SEC1_OUT={res['p_disc']:.6g} | aux={res['rho_hold']:.6g} | VERDICT=CONFIRMED\")\nprint('PASS')\n"
+                ),
+                "math_derivation": "Hardcodes VERDICT=CONFIRMED even when p >= 0.05.",
+            },
+        )
         bads.append(("confirmed_with_nonsignificant_p", bad5))
 
     # 6. Fake zero-null t-test
-    bad6 = json.dumps({
-        "title": f"{cat_name}: {y_col} vs zero null",
-        "experiment_code": (
-            "import numpy as np\nfrom scipy.stats import ttest_ind\nfrom open_catalog_loader import load_catalog\n"
-            f"cat = load_catalog({cat_name!r}, {req_cols!r})\n"
-            f"vals = np.array([float(r[{y_col!r}]) for r in cat])\n"
-            "t, p = ttest_ind(vals, np.zeros_like(vals))\n"
-            "print(f'SEC1_OUT={t:.6g} | aux={p:.6g} | VERDICT=CONFIRMED')\nprint('PASS')\n"
-        ),
-        "math_derivation": "Compares nonzero values against np.zeros_like.",
-    }, ensure_ascii=False)
+    bad6 = _wrap_think(
+        f"Test `{cat_name}` `{y_col}` against an array of zeros using `ttest_ind`.",
+        {
+            "title": f"{cat_name}: {y_col} vs zero null",
+            "experiment_code": (
+                "import numpy as np\nfrom scipy.stats import ttest_ind\nfrom open_catalog_loader import load_catalog\n"
+                f"cat = load_catalog({cat_name!r}, {req_cols!r})\n"
+                f"vals = np.array([float(r[{y_col!r}]) for r in cat])\n"
+                "t, p = ttest_ind(vals, np.zeros_like(vals))\n"
+                "print(f'SEC1_OUT={t:.6g} | aux={p:.6g} | VERDICT=CONFIRMED')\nprint('PASS')\n"
+            ),
+            "math_derivation": "Compares nonzero values against np.zeros_like.",
+        },
+    )
     bads.append(("fake_zero_null_test", bad6))
 
     return bads
@@ -351,7 +387,7 @@ def _harvest_clean_feed_sft(limit: int = 350) -> List[Dict[str, Any]]:
         insight = str(x.get("insight") or "").strip()
         hyp = str(x.get("hypothesis") or "").strip()
         sout = str(x.get("experiment_output") or "").strip()
-        if not code or not title or title in seen_titles or len(code) > 3500:
+        if not code or not title or title in seen_titles or len(code) > 3500 or not _is_ast_valid(code):
             continue
         if check_scientific_validity(
             code=code, out=sout, title=title, hypothesis=hyp, insight=insight, data_first=True, strict_claims=True
@@ -363,11 +399,14 @@ def _harvest_clean_feed_sft(limit: int = 350) -> List[Dict[str, Any]]:
             f"Hypothesis to test cleanly on real catalog data: {hyp[:350] or title}\n"
             "Write a clean, self-contained Python verification script with Discovery/Holdout & valid controls."
         )
-        ans = json.dumps({
-            "title": title,
-            "experiment_code": code,
-            "math_derivation": insight[:400] or hyp[:400],
-        }, ensure_ascii=False)
+        ans = _wrap_think(
+            f"Load real observational data for `{title}`, compute Discovery vs Holdout metrics with valid permutation/control checks, assert only finiteness, and print SEC1_OUT + PASS.",
+            {
+                "title": title,
+                "experiment_code": code,
+                "math_derivation": insight[:400] or hyp[:400],
+            },
+        )
         out.append({"messages": [{"role": "system", "content": SYS_SCIENCEBOT}, {"role": "user", "content": prompt}, {"role": "assistant", "content": ans}]})
         if len(out) >= limit:
             break
@@ -388,50 +427,64 @@ def _harvest_clean_lawrence_lab_sft(limit: int = 120) -> List[Dict[str, Any]]:
     con.close()
     seen = set()
     for inv, dom, pil, hyp, lhs, rhs, code, sout, verd, _real in rows:
-        if inv in seen:
+        if inv in seen or not _is_ast_valid(code):
             continue
         if check_scientific_validity(code=code, out=sout or "", title=inv or "", hypothesis=hyp or "", data_first=True, strict_claims=True) is not None:
             continue
         seen.add(inv)
         prompt = f"Run a real-data Lawrence Lab experiment in {dom} ({pil}) testing: {inv} — {str(hyp or '')[:300]}"
-        ans = json.dumps({
-            "invention_name": inv,
-            "domain": dom,
-            "pillar": pil,
-            "hypothesis": hyp,
-            "lhs": lhs or "",
-            "rhs": rhs or "",
-            "experiment_code": code,
-        }, ensure_ascii=False)
+        ans = _wrap_think(
+            f"Run a real-data Lawrence Lab verification for `{inv}` in {dom}, check control & finite metrics, and emit LAB_JSON + LAB_VERDICT.",
+            {
+                "invention_name": inv,
+                "domain": dom,
+                "pillar": pil,
+                "hypothesis": hyp,
+                "lhs": lhs or "",
+                "rhs": rhs or "",
+                "experiment_code": code,
+            },
+        )
         out.append({"messages": [{"role": "system", "content": SYS_LAWRENCE_LAB}, {"role": "user", "content": prompt}, {"role": "assistant", "content": ans}]})
         if len(out) >= limit:
             break
     return out
 
 
-def _harvest_mk8_retention_sft(limit: int = 400) -> List[Dict[str, Any]]:
-    """Sample clean Mk8 / Lawrence Universe SFT rows so Mk9 retains 100% of Mk8's lateral & teaching depth."""
+def _harvest_mk8_retention_sft(limit: int = 450) -> List[Dict[str, Any]]:
+    """Sample ONLY `<think>` + AST-valid JSON code rows from `mk8_frontier_sft.jsonl` (zero prose dilution!)."""
+    p = OUT_DIR / "mk8_frontier_sft.jsonl"
+    if not p.is_file():
+        return []
     candidates: List[Dict[str, Any]] = []
-    for fname in ("lawrence_universe_sft.jsonl", "mk8_sft.jsonl", "mk6_combined_sft.jsonl"):
-        p = OUT_DIR / fname
-        if not p.is_file():
-            continue
-        with p.open("r", encoding="utf-8", errors="ignore") as f:
-            for ln in f:
-                ln = ln.strip()
-                if not ln:
-                    continue
-                try:
-                    obj = json.loads(ln)
-                except Exception:
-                    continue
-                msgs = obj.get("messages")
-                if isinstance(msgs, list) and len(msgs) >= 2 and sum(len(str(m.get("content", ""))) for m in msgs) < 4200:
-                    candidates.append({"messages": msgs})
-                if len(candidates) >= limit * 4:
-                    break
-        if len(candidates) >= limit * 2:
-            break
+    with p.open("r", encoding="utf-8", errors="ignore") as f:
+        for ln in f:
+            ln = ln.strip()
+            if not ln:
+                continue
+            try:
+                obj = json.loads(ln)
+            except Exception:
+                continue
+            msgs = obj.get("messages")
+            if not isinstance(msgs, list) or len(msgs) < 3:
+                continue
+            asst = str(msgs[-1].get("content") or "")
+            if not asst.lstrip().startswith("<think>") or "</think>" not in asst:
+                continue
+            tail = asst.split("</think>", 1)[1].strip()
+            if not tail.startswith("{"):
+                continue
+            try:
+                payload = json.loads(tail)
+            except Exception:
+                continue
+            code = str(payload.get("experiment_code") or "").strip()
+            if not _is_ast_valid(code):
+                continue
+            if sum(len(str(m.get("content", ""))) for m in msgs) > 4200:
+                continue
+            candidates.append({"messages": msgs})
     rng = random.Random(2027)
     rng.shuffle(candidates)
     return candidates[:limit]
@@ -476,14 +529,21 @@ def main() -> None:
         if kind == "timeseries":
             ctrl_txt += " (serially autocorrelated time series — use Bretherton N_eff + circular time-shift null)"
 
-        sci_ans = json.dumps({
-            "title": f"{dom}: {cat_name} ({y_col} vs {x_col}{', ctrl ' + ','.join(controls) if controls else ''})",
-            "experiment_code": sci_code,
-            "math_derivation": (
-                f"Tested on real `{cat_name}` using `{kind}` with controls={controls}. "
-                f"Observed verdict={res['verdict']} (same_sign={res.get('same_sign')})."
-            ),
-        }, ensure_ascii=False)
+        if not _is_ast_valid(sci_code) or not _is_ast_valid(lab_code):
+            print(f"[AST-SKIP] {cat_name} {y_col} vs {x_col}")
+            continue
+
+        sci_ans = _wrap_think(
+            f"Load real `{cat_name}` columns {req_cols} via `open_catalog_loader.load_catalog`, run `sci_stats_kit` `{kind}` test with controls={controls} and valid nulls, assert finiteness, and print SEC1_OUT + VERDICT + PASS.",
+            {
+                "title": f"{dom}: {cat_name} ({y_col} vs {x_col}{', ctrl ' + ','.join(controls) if controls else ''})",
+                "experiment_code": sci_code,
+                "math_derivation": (
+                    f"Tested on real `{cat_name}` using `{kind}` with controls={controls}. "
+                    f"Observed verdict={res['verdict']} (same_sign={res.get('same_sign')})."
+                ),
+            },
+        )
 
         # 3 diverse prompt phrasings per verified mission (upsample new Day-2 & time-series missions 4x!)
         reps = 4 if cat_name in ("fermi_4fgl", "atnf_pulsars", "fermi_grbs", "sdss_galaxies", "ocean_buoys", "climate_co2_enso", "noaa_solar") else 3
@@ -500,17 +560,20 @@ def main() -> None:
             })
 
         # Lawrence Lab JSON trajectory (2x phrasings per catalog mission)
-        lab_ans = json.dumps({
-            "invention_name": f"{dom}: {cat_name} {y_col}-{x_col} Controlled Test",
-            "domain": dom,
-            "pillar": "frontier_b" if cat_name in ("ocean_buoys", "climate_co2_enso", "pdb_proteins", "superconductors", "chem_elements") else "frontier_a",
-            "hypothesis": f"Test whether {y_col} scales with {x_col}{ctrl_txt} in real `{cat_name}` catalog data.",
-            "null_prediction": "Zero partial rank/regression relationship under permutation or circular-shift null.",
-            "lhs": "",
-            "rhs": "",
-            "vars_units": {},
-            "experiment_code": lab_code,
-        }, ensure_ascii=False)
+        lab_ans = _wrap_think(
+            f"Load real `{cat_name}` via `open_catalog_loader`, evaluate `{y_col}` vs `{x_col}` with `sci_stats_kit` `{kind}` (controls={controls}), and print LAB_JSON + LAB_VERDICT.",
+            {
+                "invention_name": f"{dom}: {cat_name} {y_col}-{x_col} Controlled Test",
+                "domain": dom,
+                "pillar": "frontier_b" if cat_name in ("ocean_buoys", "climate_co2_enso", "pdb_proteins", "superconductors", "chem_elements") else "frontier_a",
+                "hypothesis": f"Test whether {y_col} scales with {x_col}{ctrl_txt} in real `{cat_name}` catalog data.",
+                "null_prediction": "Zero partial rank/regression relationship under permutation or circular-shift null.",
+                "lhs": "",
+                "rhs": "",
+                "vars_units": {},
+                "experiment_code": lab_code,
+            },
+        )
         for lp in (
             f"Run a real-data Lawrence Lab experiment on `{cat_name}` testing `{y_col}` vs `{x_col}`{ctrl_txt}. Emit LAB_JSON and LAB_VERDICT.",
             f"Target [{dom}]: Verify `{y_col}` vs `{x_col}`{ctrl_txt} on real `{cat_name}` using `open_catalog_loader` + `sci_stats_kit`.",
@@ -538,11 +601,11 @@ def main() -> None:
             })
             dpo_reason_counts[reason_tag] = dpo_reason_counts.get(reason_tag, 0) + 1
 
-    # Add GWTC sign_asymmetry_test gold SFT
+    # Add GWTC sign_asymmetry_test gold SFT + pure `<think>`+JSON Mk8 retention replay
     gwtc_sft = _build_gwtc_sign_asymmetry_examples()
-    clean_feed_sft = _harvest_clean_feed_sft(limit=320)
+    clean_feed_sft = _harvest_clean_feed_sft(limit=240)
     clean_lab_sft = _harvest_clean_lawrence_lab_sft(limit=100)
-    retention_sft = _harvest_mk8_retention_sft(limit=400)
+    retention_sft = _harvest_mk8_retention_sft(limit=500)
 
     all_sft = gold_sci_sft + gold_lab_sft + gwtc_sft + clean_feed_sft + clean_lab_sft + retention_sft
     rng.shuffle(all_sft)

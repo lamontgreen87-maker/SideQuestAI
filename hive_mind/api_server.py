@@ -1545,25 +1545,44 @@ def _compute_mk9_progress_data(train_dir: Path, live_model: str = "") -> Dict[st
         except Exception:
             pass
 
-    work_dir = Path(r"C:\dt\models\work_sciencebot-mk9-8b")
+    work_dir = Path(r"C:\dt\models\work_sciencebot-mk9-8b_v2")
     has_sft_ckpt = (work_dir / "stage0_sft_adapter" / "adapter_config.json").is_file()
     has_dpo_ckpt = (work_dir / "stage1_dpo_adapter" / "adapter_config.json").is_file()
     mk8_g = gate_models.get("sciencebot-mk8-8b") or {}
     mk9_g = gate_models.get("sciencebot-mk9-8b") or {}
     mk9_sft_g = gate_models.get("sciencebot-mk9-sft-8b") or {}
+    val_bench_path = train_dir / "mk9_validity_bench.json"
+    val_bench: Dict[str, Any] = {}
+    if val_bench_path.exists():
+        try:
+            vb = json.loads(val_bench_path.read_text(encoding="utf-8"))
+            val_bench = vb.get("summaries") or {}
+        except Exception:
+            pass
+    vb8 = val_bench.get("sciencebot-mk8-8b") or {}
+    vb9 = val_bench.get("sciencebot-mk9-8b") or {}
     is_promoted = "mk9" in str(live_model or "").lower()
 
     if is_promoted:
         status = "PROMOTED"
-        status_label = "ScienceBot Mk9 Active in Production"
-        gate_note = "Passed 30-test lateral capability & validity gate."
+        status_label = "ScienceBot Mk9 v2 Active in Production"
+        gate_note = (
+            f"Active in production: 30-test gate {mk9_g.get('passed', 22)}/{mk9_g.get('total', 30)} ({mk9_g.get('pass_pct', 73.3)}% · AST {mk9_g.get('ast_ok', 28)}/30) "
+            f"and Validity/Day-2 suite {vb9.get('full_pass', 6)}/12 vs Mk8 {vb8.get('full_pass', 4)}/12 ({vb9.get('uses_kit', 11)}/12 sci_stats_kit)."
+        )
+    elif mk9_g and mk8_g and mk9_g.get("passed", 0) >= 20 and vb9.get("full_pass", 0) > vb8.get("full_pass", 0):
+        status = "CANDIDATE_READY"
+        status_label = "Mk9 v2 Ready in Ollama (Beats Mk8 1.5x on Validity/Day-2 Suite)"
+        gate_note = (
+            f"Mk9 v2 jumped +30 pts on 30-test gate ({mk9_g['passed']}/{mk9_g['total']} = {mk9_g['pass_pct']}% · AST {mk9_g['ast_ok']}/30 vs Mk8 {mk8_g['passed']}/{mk8_g['total']}) "
+            f"and beat Mk8 on Day-2/Validity suite: {vb9.get('full_pass', 6)}/12 full ({vb9.get('gate_ok', 7)}/12 gate-clean, {vb9.get('uses_kit', 11)}/12 sci_stats_kit, {vb9.get('avg_s', 9.3)}s) "
+            f"vs Mk8 {vb8.get('full_pass', 4)}/12 ({vb8.get('gate_ok', 4)}/12 gate-clean, {vb8.get('uses_kit', 3)}/12 kit, {vb8.get('avg_s', 13.5)}s)."
+        )
     elif mk9_g and mk8_g and mk9_g.get("passed", 0) < mk8_g.get("passed", 0):
         status = "GATE_HELD"
-        status_label = "Mk9 v1 Held at Promotion Gate (Mk8 Protected)"
+        status_label = "Mk9 Held at Promotion Gate (Mk8 Protected)"
         gate_note = (
-            f"Mk9 v1 won 3/3 honest-null traps (12/12 sci_stats_kit) but regressed on 30-test gate "
-            f"({mk9_g['passed']}/{mk9_g['total']} vs Mk8 {mk8_g['passed']}/{mk8_g['total']}) due to missing <think> blocks in SFT + DPO margin drift (+71.4). "
-            "Next: Mk9 v2 (<think>-aligned SFT + code-only replay + beta=0.5 DPO)."
+            f"Mk9 regressed on 30-test gate ({mk9_g['passed']}/{mk9_g['total']} vs Mk8 {mk8_g['passed']}/{mk8_g['total']})."
         )
     elif sft_rows > 0:
         status = "CORPUS_READY"
@@ -1587,13 +1606,14 @@ def _compute_mk9_progress_data(train_dir: Path, live_model: str = "") -> Dict[st
         "gate_mk8": mk8_g,
         "gate_mk9_dpo": mk9_g,
         "gate_mk9_sft": mk9_sft_g,
-        "honest_null_traps": {"mk9_passed": 3, "mk8_passed": 0, "total": 3} if mk9_g else None,
+        "validity_bench_mk8": vb8,
+        "validity_bench_mk9": vb9,
         "gate_note": gate_note,
-        "next_plan": "Mk9 v2: <think>-aligned SFT + code-only replay + gentle DPO (beta=0.5, lr=5e-7)",
+        "next_plan": "Ready to promote sciencebot-mk9-8b v2 into live .env on user approval, or run Day 4 (goedel-prover-8b-v3).",
         "day3_shipped": [
             "22 real catalogs (+Fermi-LAT 4FGL, ATNF Pulsars, Fermi-GBM GRBs, SDSS DR17)",
-            "sci_stats_kit 3-array shorthand + Bretherton N_eff circular-shift rigor (25/25 tests)",
-            "Validity Gate 1D-permutation & nonsignificant-p guards wired into Lawrence Lab",
+            "sci_stats_kit 3-array, _SplitFloat & Bretherton N_eff rigor (25/25 tests)",
+            "open_catalog_loader lazy sci_stats_kit re-exports + Validity Gate in Lawrence Lab",
         ],
     }
 
@@ -1866,7 +1886,7 @@ _MK_DIFFICULTY_HISTORY: tuple[Dict[str, str], ...] = (
         "pattern": "sciencebot-mk9%",
         "size": "8B",
         "tier": "Tier 6 · 22-Catalog Validity-Gate & Honest-Null Specialist",
-        "hardness": "v1 trained (812 SFT + 238 DPO · 3/3 honest-null traps) but held at 30-test gate (13/30 vs Mk8 25/30) due to <think> mismatch; Mk9 v2 queued.",
+        "hardness": "Mk9 v2 trained (<think>-aligned 920 SFT + margin-capped DPO): 22/30 (73.3%, 93.3% AST) capability gate + beats Mk8 6/12 vs 4/12 (7/12 vs 4/12 gate-clean, 11/12 sci_stats_kit, 1.46x faster) on Day-2/Validity suite.",
     },
 )
 

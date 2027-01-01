@@ -111,8 +111,27 @@ def train_mk9_pipeline(*, qlora_16gb: bool = True) -> None:
     import torch
     from datasets import Dataset
     from peft import LoraConfig
-    from transformers import AutoTokenizer
+    from transformers import AutoTokenizer, TrainerCallback
     from trl import DPOConfig, DPOTrainer, SFTConfig, SFTTrainer
+
+    class _DpoMarginGuardCallback(TrainerCallback):
+        """Stop Stage-1 DPO early when rewards/margins hits ceiling (prevents over-sharpening / AST drift)."""
+
+        def __init__(self, max_margin: float = 4.0) -> None:
+            self.max_margin = float(max_margin)
+
+        def on_log(self, args, state, control, logs=None, **kwargs):
+            if not logs or self.max_margin <= 0:
+                return control
+            m = logs.get("rewards/margins")
+            if m is not None and float(m) >= self.max_margin:
+                print(
+                    f"[DPO-GUARD] rewards/margins={float(m):.3f} >= cap {self.max_margin:.2f} "
+                    f"at step {state.global_step}; stopping DPO cleanly to preserve AST/JSON fluency.",
+                    flush=True,
+                )
+                control.should_training_stop = True
+            return control
 
     ensure_single_gpu_dist_shims()
     hp = resolve_training_profile(
@@ -176,8 +195,8 @@ def train_mk9_pipeline(*, qlora_16gb: bool = True) -> None:
         sft_texts = [{"text": _render_chatml_messages(r["messages"])} for r in sft_rows if r.get("messages")]
         ds_sft = Dataset.from_list(sft_texts)
         sft_epochs = float(os.getenv("SFT_EPOCHS", "1.0"))
-        sft_lr = float(os.getenv("SFT_LR", "1.2e-5"))
-        print(f"=== STAGE 0 (SFT): {len(ds_sft)} verified science examples | epochs={sft_epochs} | lr={sft_lr} ===", flush=True)
+        sft_lr = float(os.getenv("SFT_LR", "8e-6"))
+        print(f"=== STAGE 0 (SFT): {len(ds_sft)} verified <think>+JSON examples | epochs={sft_epochs} | lr={sft_lr} ===", flush=True)
 
         sft_args = SFTConfig(
             **_filter_kwargs(
@@ -256,9 +275,13 @@ def train_mk9_pipeline(*, qlora_16gb: bool = True) -> None:
                         "rejected": str(j_msgs[0].get("content") or "") + "<|im_end|>\n",
                     })
             ds_dpo = Dataset.from_list(dpo_formatted)
-            dpo_lr = float(os.getenv("DPO_LR", "1.5e-6"))
-            dpo_beta = float(os.getenv("DPO_BETA", "0.25"))
-            print(f"=== STAGE 1 (DPO): {len(ds_dpo)} validity-gate contrast pairs | lr={dpo_lr} | beta={dpo_beta} ===", flush=True)
+            dpo_lr = float(os.getenv("DPO_LR", "8e-7"))
+            dpo_beta = float(os.getenv("DPO_BETA", "0.35"))
+            dpo_max_margin = float(os.getenv("DPO_MAX_MARGIN", "4.0"))
+            print(
+                f"=== STAGE 1 (DPO): {len(ds_dpo)} validity-gate contrast pairs | lr={dpo_lr} | beta={dpo_beta} | max_margin={dpo_max_margin} ===",
+                flush=True,
+            )
 
             dpo_args = DPOConfig(
                 **_filter_kwargs(
@@ -275,9 +298,9 @@ def train_mk9_pipeline(*, qlora_16gb: bool = True) -> None:
                         "bf16": hp["bf16"],
                         "fp16": hp["fp16"],
                         "optim": hp["optim"],
-                        "logging_steps": 10,
+                        "logging_steps": 5,
                         "save_strategy": "steps",
-                        "save_steps": 40,
+                        "save_steps": 25,
                         "save_total_limit": 2,
                         "gradient_checkpointing": True,
                         "gradient_checkpointing_kwargs": {"use_reentrant": False},
@@ -297,6 +320,7 @@ def train_mk9_pipeline(*, qlora_16gb: bool = True) -> None:
                         "train_dataset": ds_dpo,
                         "processing_class": tokenizer,
                         "tokenizer": tokenizer,
+                        "callbacks": [_DpoMarginGuardCallback(max_margin=dpo_max_margin)],
                     },
                 )
             )

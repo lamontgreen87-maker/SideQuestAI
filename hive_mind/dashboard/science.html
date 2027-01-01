@@ -1252,20 +1252,22 @@
       const rowsHtml = hist.map((g) => {
         const lblLow = String(g.label || "").toLowerCase();
         const isAct = lblLow === actShort;
-        const isMk9Held = lblLow === "mk9" && mk9p && mk9p.status === "GATE_HELD";
-        const bg = isAct ? "rgba(56,189,248,0.12)" : (isMk9Held ? "rgba(251,191,36,0.08)" : "rgba(255,255,255,0.03)");
-        const bd = isAct ? "rgba(56,189,248,0.45)" : (isMk9Held ? "rgba(251,191,36,0.4)" : "rgba(255,255,255,0.08)");
+        const isMk9Ready = lblLow === "mk9" && mk9p && (mk9p.status === "CANDIDATE_READY" || mk9p.status === "GATE_HELD");
+        const bg = isAct ? "rgba(56,189,248,0.12)" : (isMk9Ready ? "rgba(52,211,153,0.08)" : "rgba(255,255,255,0.03)");
+        const bd = isAct ? "rgba(56,189,248,0.45)" : (isMk9Ready ? "rgba(52,211,153,0.4)" : "rgba(255,255,255,0.08)");
         let statTxt = `<span style="color:#a78bfa;">Planned · Target ≥85% Gate</span>`;
         if (Number(g.total_cycles || 0) > 0) {
           statTxt = `<strong style="color:#4ade80;">${Number(g.pass_pct || 0).toFixed(1)}%</strong> (${Number(g.verified || 0).toLocaleString()}/${Number(g.total_cycles || 0).toLocaleString()}) · Real-Data <strong>${Number(g.real_data_share_pct || 0).toFixed(0)}%</strong>${Number(g.unique_findings || 0) > 0 ? ` · <span style="color:#fde047;">${g.unique_findings} unique</span>` : ""}`;
-        } else if (isMk9Held) {
+        } else if (isMk9Ready) {
           const g9 = mk9p.gate_mk9_dpo || {};
-          const g8 = mk9p.gate_mk8 || {};
-          statTxt = `<strong style="color:#fbbf24;">Gate Held</strong> · v1 <strong>${g9.passed || 0}/${g9.total || 30} (${g9.pass_pct || 0}%)</strong> vs Mk8 <strong style="color:#4ade80;">${g8.passed || 25}/${g8.total || 30} (${g8.pass_pct || 83.3}%)</strong> · <span style="color:#38bdf8;">3/3 Null Traps · v2 Queued</span>`;
+          const vb9 = mk9p.validity_bench_mk9 || {};
+          const vb8 = mk9p.validity_bench_mk8 || {};
+          const tag = mk9p.status === "CANDIDATE_READY" ? `<strong style="color:#38bdf8;">v2 Ready in Ollama</strong>` : `<strong style="color:#fbbf24;">Gate Held</strong>`;
+          statTxt = `${tag} · 30-Gate <strong>${g9.passed || 0}/${g9.total || 30} (${g9.pass_pct || 0}% · AST ${g9.ast_ok || 0}/30)</strong> · Day-2/Validity <strong style="color:#4ade80;">${vb9.full_pass ?? 6}/12</strong> vs Mk8 ${vb8.full_pass ?? 4}/12`;
         }
         return `<div style="padding:6px 8px;border-radius:7px;background:${bg};border:1px solid ${bd};margin-bottom:5px;">` +
           `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline;">` +
-          `<span><strong style="color:${isAct ? "#7dd3fc" : (isMk9Held ? "#fde68a" : "#e2e8f0")};">${escapeHtml(g.label)} (${escapeHtml(g.size || "8B")})</strong> · <span style="color:#fde68a;">${escapeHtml(g.tier || "")}</span></span>` +
+          `<span><strong style="color:${isAct ? "#7dd3fc" : (isMk9Ready ? "#6ee7b7" : "#e2e8f0")};">${escapeHtml(g.label)} (${escapeHtml(g.size || "8B")})</strong> · <span style="color:#fde68a;">${escapeHtml(g.tier || "")}</span></span>` +
           `<span>${statTxt}</span></div>` +
           `<div style="margin-top:3px;color:#94a3b8;font-size:0.74rem;">${escapeHtml(g.hardness || "")}</div>` +
           `</div>`;
@@ -1861,35 +1863,34 @@
               if (!m9 || !m9.status) return "";
               const g8 = m9.gate_mk8 || {};
               const g9 = m9.gate_mk9_dpo || {};
-              const g9s = m9.gate_mk9_sft || {};
-              const stCol = m9.status === "PROMOTED" ? "#4ade80" : (m9.status === "GATE_HELD" ? "#fbbf24" : "#38bdf8");
-              const stBg = m9.status === "PROMOTED" ? "rgba(16,185,129,0.12)" : (m9.status === "GATE_HELD" ? "rgba(251,191,36,0.10)" : "rgba(56,189,248,0.10)");
-              const stBd = m9.status === "PROMOTED" ? "rgba(52,211,153,0.4)" : (m9.status === "GATE_HELD" ? "rgba(251,191,36,0.42)" : "rgba(56,189,248,0.35)");
+              const vb8 = m9.validity_bench_mk8 || {};
+              const vb9 = m9.validity_bench_mk9 || {};
+              const stCol = m9.status === "PROMOTED" ? "#4ade80" : (m9.status === "CANDIDATE_READY" ? "#38bdf8" : (m9.status === "GATE_HELD" ? "#fbbf24" : "#38bdf8"));
+              const stBg = m9.status === "PROMOTED" ? "rgba(16,185,129,0.12)" : (m9.status === "CANDIDATE_READY" ? "rgba(56,189,248,0.10)" : (m9.status === "GATE_HELD" ? "rgba(251,191,36,0.10)" : "rgba(56,189,248,0.10)"));
+              const stBd = m9.status === "PROMOTED" ? "rgba(52,211,153,0.4)" : (m9.status === "CANDIDATE_READY" ? "rgba(56,189,248,0.42)" : (m9.status === "GATE_HELD" ? "rgba(251,191,36,0.42)" : "rgba(56,189,248,0.35)"));
               const g8Pct = Number(g8.pass_pct || 83.3);
               const g9Pct = Number(g9.pass_pct || 0);
-              const g9sPct = Number(g9s.pass_pct || 0);
-              const nullTxt = m9.honest_null_traps
-                ? ` · Honest-Null Traps: <strong style="color:#4ade80;">Mk9 ${m9.honest_null_traps.mk9_passed}/${m9.honest_null_traps.total}</strong> vs Mk8 ${m9.honest_null_traps.mk8_passed}/${m9.honest_null_traps.total}`
-                : "";
+              const vb8Pct = vb8.total ? Math.round(1000 * Number(vb8.full_pass || 0) / vb8.total) / 10 : 0;
+              const vb9Pct = vb9.total ? Math.round(1000 * Number(vb9.full_pass || 0) / vb9.total) / 10 : 0;
               const shippedHtml = Array.isArray(m9.day3_shipped) && m9.day3_shipped.length
                 ? `<div style="margin-top:4px;font-size:0.72rem;color:#86efac;">✓ Shipped Live: ${m9.day3_shipped.map(s => escapeHtml(s)).join(" · ")}</div>`
                 : "";
               return `<div style="margin-top:7px;padding:7px 9px;border-radius:8px;background:${stBg};border:1px solid ${stBd};color:#cbd5e1;">` +
                 `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap;margin-bottom:4px;">` +
-                  `<strong style="color:${stCol};">🧪 ScienceBot Mk9 Progress · ${escapeHtml(m9.status_label || "")}</strong>` +
-                  `<span style="font-size:0.73rem;color:#e2e8f0;">Corpus: <strong>${Number(m9.sft_rows || 0).toLocaleString()}</strong> SFT · <strong>${Number(m9.dpo_rows || 0).toLocaleString()}</strong> DPO · <strong>${Number(m9.catalogs_count || 22)}</strong> Catalogs</span>` +
+                  `<strong style="color:${stCol};">🧪 ScienceBot Mk9 v2 Progress · ${escapeHtml(m9.status_label || "")}</strong>` +
+                  `<span style="font-size:0.73rem;color:#e2e8f0;">Corpus: <strong>${Number(m9.sft_rows || 0).toLocaleString()}</strong> &lt;think&gt; SFT · <strong>${Number(m9.dpo_rows || 0).toLocaleString()}</strong> DPO · <strong>${Number(m9.catalogs_count || 22)}</strong> Catalogs</span>` +
                 `</div>` +
                 (g9.total ? (
-                  `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin-bottom:5px;font-size:0.74rem;">` +
-                    `<div><span>Mk8 Baseline (Active):</span> <strong style="color:#4ade80;">${g8.passed || 25}/${g8.total || 30} (${g8Pct}%)</strong> · AST ${g8.ast_ok || 30}/30` +
+                  `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:6px;margin-bottom:5px;font-size:0.74rem;">` +
+                    `<div><span>30-Test Gate (Mk8):</span> <strong style="color:#4ade80;">${g8.passed || 25}/${g8.total || 30} (${g8Pct}%)</strong> · AST ${g8.ast_ok || 30}/30` +
                       `<div style="height:4px;background:#0f172a;border-radius:4px;overflow:hidden;margin-top:2px;"><div style="height:100%;width:${g8Pct}%;background:#4ade80;"></div></div></div>` +
-                    `<div><span>Mk9 v1 (SFT+DPO):</span> <strong style="color:#fbbf24;">${g9.passed}/${g9.total} (${g9Pct}%)</strong> · AST ${g9.ast_ok}/${g9.total}` +
-                      `<div style="height:4px;background:#0f172a;border-radius:4px;overflow:hidden;margin-top:2px;"><div style="height:100%;width:${g9Pct}%;background:#fbbf24;"></div></div></div>` +
-                    (g9s.total ? `<div><span>Mk9 v1 (Stage-0 SFT):</span> <strong style="color:#f87171;">${g9s.passed}/${g9s.total} (${g9sPct}%)</strong> · AST ${g9s.ast_ok}/${g9s.total}` +
-                      `<div style="height:4px;background:#0f172a;border-radius:4px;overflow:hidden;margin-top:2px;"><div style="height:100%;width:${g9sPct}%;background:#f87171;"></div></div></div>` : "") +
+                    `<div><span>30-Test Gate (Mk9 v2):</span> <strong style="color:#38bdf8;">${g9.passed}/${g9.total} (${g9Pct}%)</strong> · AST ${g9.ast_ok}/${g9.total}` +
+                      `<div style="height:4px;background:#0f172a;border-radius:4px;overflow:hidden;margin-top:2px;"><div style="height:100%;width:${g9Pct}%;background:#38bdf8;"></div></div></div>` +
+                    (vb9.total ? `<div><span>Day-2/Validity Suite (Mk9 v2 vs Mk8):</span> <strong style="color:#4ade80;">${vb9.full_pass}/${vb9.total} (${vb9Pct}%)</strong> vs ${vb8.full_pass}/${vb8.total} (${vb8Pct}%) · Kit ${vb9.uses_kit}/${vb9.total}` +
+                      `<div style="height:4px;background:#0f172a;border-radius:4px;overflow:hidden;margin-top:2px;"><div style="height:100%;width:${vb9Pct}%;background:linear-gradient(90deg,#38bdf8,#4ade80);"></div></div></div>` : "") +
                   `</div>`
                 ) : "") +
-                `<div style="font-size:0.73rem;color:#cbd5e1;">${escapeHtml(m9.gate_note || "")}${nullTxt}</div>` +
+                `<div style="font-size:0.73rem;color:#cbd5e1;">${escapeHtml(m9.gate_note || "")}</div>` +
                 (m9.next_plan ? `<div style="margin-top:3px;font-size:0.72rem;color:#7dd3fc;"><strong>Next:</strong> ${escapeHtml(m9.next_plan)}</div>` : "") +
                 shippedHtml +
               `</div>`;

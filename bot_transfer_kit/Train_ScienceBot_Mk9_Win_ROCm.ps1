@@ -9,7 +9,9 @@ param(
     [string]$ModelName = "sciencebot-mk9-8b",
     [string]$BaseModel = "Qwen/Qwen3-8B",
     [string]$QuantType = "Q4_K_M",
+    [string]$WorkSuffix = "v2",
     [switch]$SkipDatasetRebuild,
+    [switch]$FreshStart,
     [switch]$ResumeBotsAfter
 )
 
@@ -27,9 +29,12 @@ if (-not (Test-Path $VenvPy)) {
     throw "ROCm training venv not found at $VenvPy"
 }
 
-$WorkDir = Join-Path $ModelsDir "work_${ModelName}"
+$WorkDir = Join-Path $ModelsDir "work_${ModelName}_${WorkSuffix}"
 $OutMerged = Join-Path $WorkDir "${ModelName}-merged"
 $OutGguf = Join-Path $WorkDir "${ModelName}-gguf"
+if ($FreshStart -and (Test-Path $WorkDir)) {
+    Remove-Item -Recurse -Force $WorkDir
+}
 New-Item -ItemType Directory -Force -Path $WorkDir, $ModelsDir, $LogsDir | Out-Null
 
 Write-Host "=== ScienceBot Mk9 Local RX 9060 XT Fine-Tune ($ModelName | $QuantType) ===" -ForegroundColor Cyan
@@ -63,11 +68,12 @@ $env:STAGE_WORK_DIR = $WorkDir
 $env:OUT_MERGED = $OutMerged
 $env:OUT_GGUF = $OutGguf
 $env:SFT_EPOCHS = "1.0"
-$env:SFT_LR = "1.2e-5"
+$env:SFT_LR = "8e-6"
 $env:DPO_EPOCHS = "1.0"
-$env:DPO_LR = "1.5e-6"
-$env:DPO_BETA = "0.25"
-$env:RESUME_STAGES = "1"
+$env:DPO_LR = "8e-7"
+$env:DPO_BETA = "0.35"
+$env:DPO_MAX_MARGIN = "4.0"
+$env:RESUME_STAGES = if ($FreshStart) { "0" } else { "1" }
 $env:GGUF_DELETE_MERGED_AFTER_CONVERT = "1"
 $env:PYTHONIOENCODING = "utf-8"
 $env:PYTHONWARNINGS = "ignore::FutureWarning"
