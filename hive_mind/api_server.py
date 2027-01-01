@@ -1513,8 +1513,89 @@ def _compute_mk6_corpus_counts(train_dir: Path) -> Dict[str, int]:
         "mk8_frontier_sft": "mk8_frontier_sft.jsonl",
         "mk8_frontier_dpo": "mk8_frontier_dpo.jsonl",
         "mk8_frontier_rlvr": "mk8_frontier_rlvr.jsonl",
+        "mk9_sft": "sciencebot_mk9_sft.jsonl",
+        "mk9_dpo": "sciencebot_mk9_dpo.jsonl",
     }
     return {k: _count_jsonl_fast(train_dir / fn) for k, fn in mapping.items()}
+
+
+def _compute_mk9_progress_data(train_dir: Path, live_model: str = "") -> Dict[str, Any]:
+    """Summarize ScienceBot Mk9 dataset, 30-test capability gate comparison, and promotion status."""
+    sft_rows = _count_jsonl_fast(train_dir / "sciencebot_mk9_sft.jsonl")
+    dpo_rows = _count_jsonl_fast(train_dir / "sciencebot_mk9_dpo.jsonl")
+    gate_path = train_dir / "mk8_capability_gate.json"
+    gate_models: Dict[str, Any] = {}
+    gate_updated_at = ""
+    if gate_path.exists():
+        try:
+            g = json.loads(gate_path.read_text(encoding="utf-8"))
+            gate_updated_at = str(g.get("updated_at") or "")
+            for mk_key in ("sciencebot-mk8-8b", "sciencebot-mk9-8b", "sciencebot-mk9-sft-8b", "sciencebot-mk7-8b"):
+                m = (g.get("models") or {}).get(mk_key)
+                if isinstance(m, dict):
+                    gate_models[mk_key] = {
+                        "passed": int(m.get("passed") or 0),
+                        "ast_ok": int(m.get("ast_ok") or 0),
+                        "total": int(m.get("total") or 30),
+                        "pass_pct": float(m.get("pass_pct") or 0.0),
+                        "ast_pct": float(m.get("ast_pct") or 0.0),
+                        "wall_time_s": float(m.get("wall_time_s") or 0.0),
+                        "by_pillar": m.get("by_pillar") or {},
+                    }
+        except Exception:
+            pass
+
+    work_dir = Path(r"C:\dt\models\work_sciencebot-mk9-8b")
+    has_sft_ckpt = (work_dir / "stage0_sft_adapter" / "adapter_config.json").is_file()
+    has_dpo_ckpt = (work_dir / "stage1_dpo_adapter" / "adapter_config.json").is_file()
+    mk8_g = gate_models.get("sciencebot-mk8-8b") or {}
+    mk9_g = gate_models.get("sciencebot-mk9-8b") or {}
+    mk9_sft_g = gate_models.get("sciencebot-mk9-sft-8b") or {}
+    is_promoted = "mk9" in str(live_model or "").lower()
+
+    if is_promoted:
+        status = "PROMOTED"
+        status_label = "ScienceBot Mk9 Active in Production"
+        gate_note = "Passed 30-test lateral capability & validity gate."
+    elif mk9_g and mk8_g and mk9_g.get("passed", 0) < mk8_g.get("passed", 0):
+        status = "GATE_HELD"
+        status_label = "Mk9 v1 Held at Promotion Gate (Mk8 Protected)"
+        gate_note = (
+            f"Mk9 v1 won 3/3 honest-null traps (12/12 sci_stats_kit) but regressed on 30-test gate "
+            f"({mk9_g['passed']}/{mk9_g['total']} vs Mk8 {mk8_g['passed']}/{mk8_g['total']}) due to missing <think> blocks in SFT + DPO margin drift (+71.4). "
+            "Next: Mk9 v2 (<think>-aligned SFT + code-only replay + beta=0.5 DPO)."
+        )
+    elif sft_rows > 0:
+        status = "CORPUS_READY"
+        status_label = "Mk9 Corpus Ready for Training"
+        gate_note = "Curated sci_stats_kit + 22-catalog SFT & Validity-Gate DPO datasets ready."
+    else:
+        status = "PLANNED"
+        status_label = "Mk9 Climb In Progress"
+        gate_note = "Collecting verified Mk8 real-data runs across 22 catalogs."
+
+    return {
+        "status": status,
+        "status_label": status_label,
+        "is_promoted": is_promoted,
+        "sft_rows": sft_rows,
+        "dpo_rows": dpo_rows,
+        "catalogs_count": 22,
+        "has_sft_adapter": has_sft_ckpt,
+        "has_dpo_adapter": has_dpo_ckpt,
+        "gate_updated_at": gate_updated_at,
+        "gate_mk8": mk8_g,
+        "gate_mk9_dpo": mk9_g,
+        "gate_mk9_sft": mk9_sft_g,
+        "honest_null_traps": {"mk9_passed": 3, "mk8_passed": 0, "total": 3} if mk9_g else None,
+        "gate_note": gate_note,
+        "next_plan": "Mk9 v2: <think>-aligned SFT + code-only replay + gentle DPO (beta=0.5, lr=5e-7)",
+        "day3_shipped": [
+            "22 real catalogs (+Fermi-LAT 4FGL, ATNF Pulsars, Fermi-GBM GRBs, SDSS DR17)",
+            "sci_stats_kit 3-array shorthand + Bretherton N_eff circular-shift rigor (25/25 tests)",
+            "Validity Gate 1D-permutation & nonsignificant-p guards wired into Lawrence Lab",
+        ],
+    }
 
 
 _MW_STATS_LOCK = threading.Lock()
@@ -1777,8 +1858,15 @@ _MK_DIFFICULTY_HISTORY: tuple[Dict[str, str], ...] = (
         "label": "Mk8",
         "pattern": "sciencebot-mk8%",
         "size": "8B",
-        "tier": "Tier 5+ · Lateral Mastery & Repair Specialist",
-        "hardness": "Planned: trained on Mk7 real-catalog/Black Hole runs + ergonomic loader + margin-capped DPO + 3h sandbox RLVR.",
+        "tier": "Tier 5+ · Lateral Mastery & Repair Specialist (83.3% Gate)",
+        "hardness": "Active production: 25/30 (83.3%) 30-test capability gate (30/30 AST) · 22 real catalogs + Validity Gate + Bretherton time-series rigor.",
+    },
+    {
+        "label": "Mk9",
+        "pattern": "sciencebot-mk9%",
+        "size": "8B",
+        "tier": "Tier 6 · 22-Catalog Validity-Gate & Honest-Null Specialist",
+        "hardness": "v1 trained (812 SFT + 238 DPO · 3/3 honest-null traps) but held at 30-test gate (13/30 vs Mk8 25/30) due to <think> mismatch; Mk9 v2 queued.",
     },
 )
 
@@ -2262,6 +2350,7 @@ def _compute_science_dual_progress():
     codebot_2_data = _compute_codebot_2_readiness(train_dir, cb_stats)
     codebot_3_data = _compute_codebot_3_data(train_dir, cb_stats, active_train)
     mk6_corpus = _compute_mk6_corpus_counts(train_dir)
+    mk9_progress = _compute_mk9_progress_data(train_dir, live_model=live_model)
     mk5_mission["think_dpo_pairs"] = int(
         mk6_corpus.get("mk5_combined_dpo")
         or (int(mk4_corpus.get("thinking_dpo_pairs", 0)) + int(mk4_corpus.get("method_dpo_pairs", 0)))
@@ -2285,7 +2374,10 @@ def _compute_science_dual_progress():
         lesson_str = f"ScienceBot Mk6 (8B) -> Mk7 Frontier Data · {cb_phase_suffix}"
     else:
         lesson_str = f"ScienceBot {active_gen_tag} -> Mk6 Data · {cb_phase_suffix}"
-    if is_mk7_active:
+    if is_mk8_active:
+        v9_sft_examples = int(mk6_corpus.get("mk8_frontier_sft") or mk6_corpus.get("mk7_frontier_sft") or 0)
+        v9_dpo_pairs = int(mk6_corpus.get("mk8_frontier_dpo") or mk6_corpus.get("mk7_frontier_dpo") or 0)
+    elif is_mk7_active:
         v9_sft_examples = int(mk6_corpus.get("mk7_frontier_sft") or mk6_corpus.get("mk6_combined_sft") or 0)
         v9_dpo_pairs = int(mk6_corpus.get("mk7_frontier_dpo") or mk6_corpus.get("mk6_combined_dpo") or 0)
     elif is_mk6_active:
@@ -2314,6 +2406,7 @@ def _compute_science_dual_progress():
         "mk6_mission": mk6_mission,
         "mk7_mission": mk7_mission,
         "mk8_mission": active_mission if is_mk8_active else {},
+        "mk9_progress": mk9_progress,
         "mk_history": mk_history,
         "active_mission": active_mission,
         "codebot_2_data": codebot_2_data,
