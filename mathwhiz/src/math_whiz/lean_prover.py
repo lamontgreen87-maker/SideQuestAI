@@ -2751,6 +2751,26 @@ _CLOSED_GOAL_ERR_RE = re.compile(
 )
 
 
+_MATHLIB429_DIRECT_RENAMES: dict[str, tuple[str, ...]] = {
+    "Real.pi_gt_314": ("Real.pi_gt_d2",),
+    "Real.pi_lt_315": ("Real.pi_lt_d2",),
+    "Real.pi_gt_31415": ("Real.pi_gt_d4",),
+    "Real.pi_lt_31416": ("Real.pi_lt_d4",),
+    "Real.pi_gt_3141592": ("Real.pi_gt_d6",),
+    "Real.pi_lt_3141593": ("Real.pi_lt_d6",),
+    "Real.sqrt_eq_iff_sq_eq": ("Real.sqrt_eq_iff_eq_sq",),
+    "sqrt_eq_iff_sq_eq": ("Real.sqrt_eq_iff_eq_sq",),
+    "pi_gt_314": ("Real.pi_gt_d2",),
+    "pi_lt_315": ("Real.pi_lt_d2",),
+    "pi_gt_31415": ("Real.pi_gt_d4",),
+    "pi_lt_31416": ("Real.pi_lt_d4",),
+    "pi_gt_3141592": ("Real.pi_gt_d6",),
+    "pi_lt_3141593": ("Real.pi_lt_d6",),
+    "Real.sqrt_mul_self_eq_abs": ("Real.sqrt_sq_eq_abs",),
+    "Int.emod_eq_of_lt": ("Int.emod_eq_of_lt",),
+}
+
+
 def _try_auto_rewrite_unknown_mathlib_ident(
     imports: tuple[str, ...],
     header: str,
@@ -2760,45 +2780,76 @@ def _try_auto_rewrite_unknown_mathlib_ident(
     timeout_s: float,
     workspace_dir: str | Path,
 ) -> tuple[str, LeanVerifyResult] | None:
-    """Deterministically rescue Lean 4.9 -> Mathlib 4.29 renamed identifiers via fuzzy index lookup + kernel check."""
-    err_blob = "\n".join(
-        part for part in (verify_res.error_summary, verify_res.stdout, verify_res.stderr) if part
-    )
-    missing = _extract_missing_lean_identifiers(err_blob)
-    if not missing:
-        return None
+    """Deterministically rescue Lean 4.9 -> Mathlib 4.29 renamed identifiers via direct/fuzzy lookup + kernel check."""
     try:
         idx = get_mathlib_lemma_index(workspace_dir)
     except Exception:
         return None
     prefix_text = "\n".join(imports) + f"\n\n{header}\n"
-    target_ident = next((m for m in missing if m in tactic_body), None)
-    if not target_ident:
-        return None
-    hits = idx.lookup_by_suffix(target_ident, limit=3)
-    if not hits:
-        return None
-    for hit in hits[:2]:
-        if not hit.name or hit.name == target_ident:
-            continue
-        rewritten = re.sub(
-            rf"(?<![A-Za-z0-9_.']){re.escape(target_ident)}(?![A-Za-z0-9_.'])",
-            hit.name,
-            tactic_body,
+    cur_tac = tactic_body
+    cur_res = verify_res
+    for _step in range(2):
+        err_blob = "\n".join(
+            part for part in (cur_res.error_summary, cur_res.stdout, cur_res.stderr) if part
         )
-        if rewritten == tactic_body:
-            continue
-        v = verify_lean_proof(f"{prefix_text}{rewritten}\n", timeout_s=min(timeout_s, 25.0), workspace_dir=workspace_dir)
-        if v.ok and v.sorry_free:
-            return rewritten, v
-        # If the rewrite fixed the identifier and only left a closed-goal tail or tiny unsolved goal, cascade!
-        if "unknown " not in ((v.error_summary or "") + "\n" + (v.stdout or "")).lower():
-            t2 = _try_auto_truncate_closed_goal_proof(imports, header, rewritten, v, timeout_s=min(timeout_s, 20.0), workspace_dir=workspace_dir)
-            if t2 is not None:
-                return t2
-            c2 = _try_auto_close_unsolved_goals(imports, header, rewritten, v, timeout_s=min(timeout_s, 20.0), workspace_dir=workspace_dir)
-            if c2 is not None:
-                return c2
+        missing = _extract_missing_lean_identifiers(err_blob)
+        if not missing:
+            return None
+        # Match either the full qualified name OR its unqualified suffix (e.g. `open Real` + `sqrt_eq_iff_sq_eq`)
+        target_ident = None
+        token_in_body = None
+        for m in missing:
+            if m in cur_tac:
+                target_ident = m
+                token_in_body = m
+                break
+            short_m = m.rsplit(".", 1)[-1]
+            if len(short_m) >= 4 and re.search(rf"(?<![A-Za-z0-9_.']){re.escape(short_m)}(?![A-Za-z0-9_.'])", cur_tac):
+                target_ident = m
+                token_in_body = short_m
+                break
+        if not target_ident or not token_in_body:
+            return None
+
+        cand_names: list[str] = list(_MATHLIB429_DIRECT_RENAMES.get(target_ident, ()))
+        cand_names.extend(_MATHLIB429_DIRECT_RENAMES.get(token_in_body, ()))
+        hits = idx.lookup_by_suffix(target_ident, limit=3)
+        for h in hits:
+            if h.name and h.name not in cand_names:
+                cand_names.append(h.name)
+        cand_names = [c for c in cand_names if c and c != target_ident and c != token_in_body][:3]
+        if not cand_names:
+            return None
+
+        progressed = False
+        for cname in cand_names:
+            rewritten = re.sub(
+                rf"(?<![A-Za-z0-9_.']){re.escape(token_in_body)}(?![A-Za-z0-9_.'])",
+                cname,
+                cur_tac,
+            )
+            if rewritten == cur_tac:
+                continue
+            v = verify_lean_proof(f"{prefix_text}{rewritten}\n", timeout_s=min(timeout_s, 25.0), workspace_dir=workspace_dir)
+            if v.ok and v.sorry_free:
+                return rewritten, v
+            new_blob = "\n".join(part for part in (v.error_summary, v.stdout, v.stderr) if part)
+            new_missing = _extract_missing_lean_identifiers(new_blob)
+            if not new_missing:
+                t2 = _try_auto_truncate_closed_goal_proof(imports, header, rewritten, v, timeout_s=min(timeout_s, 20.0), workspace_dir=workspace_dir)
+                if t2 is not None:
+                    return t2
+                c2 = _try_auto_close_unsolved_goals(imports, header, rewritten, v, timeout_s=min(timeout_s, 20.0), workspace_dir=workspace_dir)
+                if c2 is not None:
+                    return c2
+            elif target_ident not in new_missing and len(new_missing) <= len(missing):
+                # Fixed this identifier; loop once more to fix a second missing identifier (e.g. pi_gt + pi_lt)
+                cur_tac = rewritten
+                cur_res = v
+                progressed = True
+                break
+        if not progressed:
+            return None
     return None
 
 
@@ -2872,14 +2923,20 @@ def _try_auto_truncate_closed_goal_proof(
         if cut_idx < 1 or cut_idx >= len(tac_lines):
             return None
         trimmed_tac = "\n".join(tac_lines[:cut_idx]).rstrip()
-        if not trimmed_tac.strip() or trimmed_tac == cur_tac:
+        dropped_line_tac = "\n".join([*tac_lines[:cut_idx], *tac_lines[cut_idx + 1 :]]).rstrip()
+        candidates = [c for c in (dropped_line_tac, trimmed_tac) if c.strip() and c != cur_tac]
+        if not candidates:
             return None
-        trimmed_full = f"{prefix_text}{trimmed_tac}\n"
-        v = verify_lean_proof(trimmed_full, timeout_s=timeout_s, workspace_dir=workspace_dir)
-        if v.ok and v.sorry_free:
-            return trimmed_tac, v
-        cur_tac = trimmed_tac
-        cur_res = v
+        next_tac = None
+        next_res = None
+        for cand in candidates:
+            v = verify_lean_proof(f"{prefix_text}{cand}\n", timeout_s=timeout_s, workspace_dir=workspace_dir)
+            if v.ok and v.sorry_free:
+                return cand, v
+            if next_tac is None:
+                next_tac, next_res = cand, v
+        cur_tac = next_tac or cur_tac
+        cur_res = next_res or cur_res
     return None
 
 
@@ -3181,6 +3238,7 @@ def prove_lean_theorem(
                         "expected ",
                         "goal was closed",
                         "no goals to be solved",
+                        "unsolved goals",
                     )
                 ):
                     pass  # Fall back to single-tactic checks so one malformed/over-long LLM line doesn't mask a valid proof
