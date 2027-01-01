@@ -2384,13 +2384,14 @@
       }
     }
 
-    /* Small Viewport / Mobile Split-Screen Mode: lesson FIRST at top + compact buttons */
-    @media (max-width: 640px), (max-height: 580px) {
+    /* Small Viewport / Mobile Split-Screen Mode: lesson FIRST at top + compact scrolling buttons (nothing stuck!) */
+    @media (max-width: 768px), (max-height: 600px) {
       body {
-        padding-bottom: calc(36px + env(safe-area-inset-bottom, 0px));
+        padding-bottom: 12px !important;
       }
       .topbar {
-        position: static;
+        position: static !important;
+        top: auto !important;
         padding: 3px 7px;
         gap: 4px;
       }
@@ -2494,14 +2495,17 @@
       #calibSubtitle {
         display: none;
       }
+      /* CRITICAL: un-stick the 6-stage jump bar so it scrolls away cleanly with the page instead of floating mid-screen! */
       .stage-nav-bar {
+        position: static !important;
+        top: auto !important;
         display: flex;
         flex-wrap: nowrap !important;
         overflow-x: auto;
         scrollbar-width: none;
         gap: 4px;
-        padding-bottom: 3px;
-        margin-bottom: 5px;
+        padding: 4px 6px !important;
+        margin: 4px 0 6px 0 !important;
       }
       .stage-nav-bar::-webkit-scrollbar { display: none; }
       .stage-nav-pill {
@@ -2558,9 +2562,17 @@
         padding: 2px 5px;
         font-size: 0.66rem;
       }
+      /* CRITICAL: un-fix bottom nav so it scrolls with the page instead of covering the bottom of the lesson! */
       .mobile-bottom-nav {
-        padding: 2px 4px calc(2px + env(safe-area-inset-bottom, 0px));
-        gap: 2px;
+        position: static !important;
+        left: auto !important;
+        right: auto !important;
+        bottom: auto !important;
+        padding: 4px 6px !important;
+        margin: 4px 5px 8px !important;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        gap: 3px;
       }
       .mobile-nav-tab {
         flex-direction: row;
