@@ -401,13 +401,31 @@ def _build_open_catalog_tool_note(probe_low: str) -> str:
     spec = _match_open_catalog_spec(probe_low)
     if spec is not None:
         mkey = spec["manifest_key"]
-        cols_preview = ", ".join(f"`{c}`" for c in spec["cols"][:7])
-        sample_cols = list(spec["cols"][:2])
-        c0, c1 = sample_cols[0], sample_cols[1] if len(sample_cols) > 1 else sample_cols[0]
+        all_cols = list(spec["cols"])
+        cols_preview = ", ".join(f"`{c}`" for c in all_cols[:9])
+        # Extract the actual columns referenced in the probe so we NEVER inject trivial pairs (e.g. zhd vs zhel)!
+        mentioned = [c for c in all_cols if c.lower() in (probe_low or "")]
+        if mkey == "pantheon_sne" and set(mentioned) <= {"zhd", "zhel"}:
+            mentioned = ["zhd", "mu_sh0es", "m_b_corr", "mu_err"]
+        if len(mentioned) >= 2:
+            pick_cols = mentioned[:4]
+        elif mkey == "pantheon_sne":
+            pick_cols = ["zhd", "mu_sh0es", "mu_err"]
+        else:
+            pick_cols = all_cols[:3] if len(all_cols) >= 3 else all_cols[:2]
+        c0 = pick_cols[0]
+        c1 = pick_cols[1] if len(pick_cols) > 1 else c0
+        ctrl_hint = f", controls=[{pick_cols[2]!r}]" if len(pick_cols) > 2 else ""
+        is_ts = mkey in ("ocean_buoys", "noaa_solar", "climate_co2_enso")
+        fn_ex = (
+            f"res = autocorrelation_adjusted_test(cat, {c1!r}, {c0!r}{ctrl_hint}, n_shift=400)"
+            if is_ts
+            else f"res = spearman_holdout_test(cat, {c1!r}, {c0!r}{ctrl_hint}, n_perm=400)"
+        )
         return (
             "CRITICAL CATALOG MISSION: Copy this exact 2-line real-data loader & verified stats kit (NEVER open `OPEN_CATALOGS_MANIFEST` directly or hand-code NaN/OLS/permutation loops!):\n"
-            f"`from open_catalog_loader import load_catalog; from sci_stats_kit import partial_ols_test, power_law_test, spearman_holdout_test, group_comparison_test; cat = load_catalog('{mkey}', ['{c0}', '{c1}'])` "
-            f"(then e.g. `res = partial_ols_test(cat, '{c1}', '{c0}', controls=[...], n_perm=400)` or `spearman_holdout_test(cat, '{c1}', '{c0}', controls=[...])` — auto-handles discovery/holdout, finite masking, real covariate controls, and Freedman-Lane permutation nulls; valid columns: {cols_preview}) — NEVER mock data with RNG or hardcode prompt summary counts! "
+            f"`from open_catalog_loader import load_catalog; from sci_stats_kit import partial_ols_test, power_law_test, spearman_holdout_test, group_comparison_test, autocorrelation_adjusted_test; cat = load_catalog('{mkey}', {pick_cols!r})` "
+            f"(then `{fn_ex}` — note `res` is a DICT, NEVER tuple-unpack it! Read `res['rho_disc']`, `res['rho_hold']`, `res['p_hold']`, `res['verdict']`; ALWAYS print numeric floats in `SEC1_OUT=<float> | aux=<float> | VERDICT=...`, NEVER text like `SEC1_OUT=PASS`; valid columns: {cols_preview}) — NEVER mock data with RNG or hardcode prompt summary counts! "
         )
     if "gwosc" in probe_low or ".hdf5" in probe_low:
         return (
@@ -2334,8 +2352,9 @@ def _run_experiment_code(code: str, timeout_s: int = 25) -> Dict[str, Any]:
             f"    _sb_sys.path.insert(0, {repr(str(BASE_DIR))})",
             "try:",
             "    import numpy as np",
+            "    import scipy",
             "    from scipy import stats",
-            "    from scipy.stats import spearmanr, pearsonr, linregress",
+            "    from scipy.stats import spearmanr, pearsonr, linregress, permutation_test",
             "except Exception:",
             "    pass",
         ]

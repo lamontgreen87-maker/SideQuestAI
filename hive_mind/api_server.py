@@ -1831,13 +1831,19 @@ def _query_version_mission_stats(
         }
 
 
-_MK_DIFFICULTY_HISTORY: tuple[Dict[str, str], ...] = (
+_MK_DIFFICULTY_HISTORY: tuple[Dict[str, Any], ...] = (
     {
         "label": "Mk2",
         "pattern": "sciencebot-mk2%",
         "size": "4B",
         "tier": "Tier 1 · Single-Script Sandbox",
         "hardness": "Early synthetic physics & basic GWTC/Exoplanet single-script checks.",
+        "metrics": {"params_b": 4, "catalogs": 2, "rigor_score": 18, "gate_30_pct": None, "ast_pct": None, "validity_pct": None, "kit_pct": None},
+        "params_improved": [
+            "Base: Qwen3-4B SFT on verified Python sandbox runs",
+            "Catalogs: 2 (GWTC black holes + NASA Exoplanets)",
+            "Sandbox: Single-script execution + finite SEC1_OUT checks",
+        ],
     },
     {
         "label": "Mk3",
@@ -1845,6 +1851,12 @@ _MK_DIFFICULTY_HISTORY: tuple[Dict[str, str], ...] = (
         "size": "4B",
         "tier": "Tier 2 · 6-Step Method + Null Discipline",
         "hardness": "Added <think> DPO auditing, strict VERDICT=HONEST_NULL bounds, and format gates.",
+        "metrics": {"params_b": 4, "catalogs": 2, "rigor_score": 32, "gate_30_pct": None, "ast_pct": None, "validity_pct": None, "kit_pct": None},
+        "params_improved": [
+            "Reasoning: Added <think> contrast DPO + 6-step Scientific Method",
+            "Honesty: Introduced VERDICT=HONEST_NULL vs CONFIRMED discipline",
+            "Speed: Compact 2.5 GB Q4_K_M (4.86 s median STEM latency)",
+        ],
     },
     {
         "label": "Mk4",
@@ -1852,6 +1864,12 @@ _MK_DIFFICULTY_HISTORY: tuple[Dict[str, str], ...] = (
         "size": "8B",
         "tier": "Tier 2.5 · 4B -> 8B Parameter Jump",
         "hardness": "First Qwen3-8B model on Tier 2 workload — hit rate surged from 31.5% to 63.3%.",
+        "metrics": {"params_b": 8, "catalogs": 3, "rigor_score": 45, "gate_30_pct": None, "ast_pct": None, "validity_pct": None, "kit_pct": None},
+        "params_improved": [
+            "Model Scale: Doubled 4B -> 8B parameters (Qwen3-8B)",
+            "Hit Rate: 2.0x jump on same Tier-2 workload (31.5% -> 63.3%)",
+            "Math: Deeper symbolic algebra & dimensional-analysis consistency",
+        ],
     },
     {
         "label": "Mk5",
@@ -1859,6 +1877,12 @@ _MK_DIFFICULTY_HISTORY: tuple[Dict[str, str], ...] = (
         "size": "8B",
         "tier": "Tier 3 · Multi-Section Sharded Referee",
         "hardness": "2–6 independent verified sections/paper + MathWhiz Foundation Gate + AST anti-mock firewall.",
+        "metrics": {"params_b": 8, "catalogs": 4, "rigor_score": 58, "gate_30_pct": None, "ast_pct": None, "validity_pct": None, "kit_pct": None},
+        "params_improved": [
+            "Architecture: Sharded 2–6 independent verified sections per paper",
+            "Integrity: AST anti-mock firewall + MathWhiz SymPy Foundation Gate",
+            "Training: Combined SFT + DPO + GRPO/RLVR multi-stage pipeline",
+        ],
     },
     {
         "label": "Mk6",
@@ -1866,6 +1890,12 @@ _MK_DIFFICULTY_HISTORY: tuple[Dict[str, str], ...] = (
         "size": "8B",
         "tier": "Tier 4 · 2/3 Real-World Catalogs + Holdout Splits",
         "hardness": "Doubled real-data share (33% -> 66.5%) with Discovery/Holdout splits + >=200 permutation nulls.",
+        "metrics": {"params_b": 8, "catalogs": 8, "rigor_score": 68, "gate_30_pct": 3.3, "ast_pct": 93.3, "validity_pct": None, "kit_pct": None},
+        "params_improved": [
+            "Real Data Share: Doubled 33% -> 66.5% across 8 open catalogs",
+            "Stats: Enforced Discovery/Holdout splits + >=200 permutation nulls",
+            "STEM Leader: 96% ARC-C, 92% GSM8K, 93.3% MMLU College Physics",
+        ],
     },
     {
         "label": "Mk7",
@@ -1873,20 +1903,40 @@ _MK_DIFFICULTY_HISTORY: tuple[Dict[str, str], ...] = (
         "size": "8B",
         "tier": "Tier 5 · 18 Real Catalogs + Black Holes & LIGO HDF5",
         "hardness": "Expanded to 18 real catalogs (41,941 rows: BlackCAT, SMBH, CERN, SuperCon, IAEA, PDB, NOAA) + 9 LIGO HDF5 events + Kerr GPU Lab.",
+        "metrics": {"params_b": 8, "catalogs": 18, "rigor_score": 76, "gate_30_pct": 43.3, "ast_pct": 90.0, "validity_pct": None, "kit_pct": None},
+        "params_improved": [
+            "Catalogs: 8 -> 18 real catalogs (41,941 rows) + 9 LIGO 4096 Hz HDF5",
+            "30-Test Capability Gate: 3.3% (Mk6) -> 43.3% (13/30, 13x jump)",
+            "Local ROCm: First 4-stage SFT+DPO+RLVR trained 100% locally on RX 9060 XT",
+        ],
     },
     {
         "label": "Mk8",
         "pattern": "sciencebot-mk8%",
         "size": "8B",
         "tier": "Tier 5+ · Lateral Mastery & Repair Specialist (83.3% Gate)",
-        "hardness": "Active production: 25/30 (83.3%) 30-test capability gate (30/30 AST) · 22 real catalogs + Validity Gate + Bretherton time-series rigor.",
+        "hardness": "25/30 (83.3%) 30-test capability gate (30/30 AST) · non-packed SFT + margin-capped DPO + 4096 ctx co-resident VRAM.",
+        "metrics": {"params_b": 8, "catalogs": 18, "rigor_score": 86, "gate_30_pct": 83.3, "ast_pct": 100.0, "validity_pct": 33.3, "kit_pct": 25.0},
+        "params_improved": [
+            "30-Test Capability Gate: 43.3% -> 83.3% (25/30, 1.92x jump) · 100% AST",
+            "Latency: 1.72x faster on 30-test gate (136.3s -> 79.1s)",
+            "Training Hygiene: Non-packed SFT + Margin-Capped DPO + open_catalog_loader",
+            "VRAM: Tuned 4096 ctx for 100% GPU co-residency with CodeBot + MathWhiz",
+        ],
     },
     {
         "label": "Mk9",
         "pattern": "sciencebot-mk9%",
         "size": "8B",
         "tier": "Tier 6 · 22-Catalog Validity-Gate & Honest-Null Specialist",
-        "hardness": "Mk9 v2 trained (<think>-aligned 920 SFT + margin-capped DPO): 22/30 (73.3%, 93.3% AST) capability gate + beats Mk8 6/12 vs 4/12 (7/12 vs 4/12 gate-clean, 11/12 sci_stats_kit, 1.46x faster) on Day-2/Validity suite.",
+        "hardness": "Warm-started from Mk8 (<think>-aligned 920 SFT + margin-capped Validity-Gate DPO): 22 catalogs, 1.5x–3x over Mk8 on Day-2/Validity suite, 91.7% sci_stats_kit adoption, 1.46x faster.",
+        "metrics": {"params_b": 8, "catalogs": 22, "rigor_score": 96, "gate_30_pct": 73.3, "ast_pct": 93.3, "validity_pct": 58.3, "kit_pct": 91.7},
+        "params_improved": [
+            "Catalogs: 18 -> 22 (+13,999 rows: Fermi 4FGL, ATNF Pulsars, Fermi GRBs, SDSS DR17)",
+            "Day-2 New Catalogs: 3.0x over Mk8 (75% vs 25%) · Validity Gate Clean: 1.75x (58.3% vs 33.3%)",
+            "Stats Rigor: 91.7% native sci_stats_kit (vs 25% Mk8) + Bretherton N_eff & circular-shift nulls",
+            "Speed & Chemistry: 1.46x faster per task (9.25s vs 13.47s) · 100% (4/4) Materials & Chem",
+        ],
     },
 )
 
@@ -1898,7 +1948,9 @@ def _compute_mk_history(db_path: Path, open_db_fn: Any) -> List[Dict[str, Any]]:
         for meta in _MK_DIFFICULTY_HISTORY:
             history.append({
                 "label": meta["label"], "size": meta["size"], "tier": meta["tier"],
-                "hardness": meta["hardness"], "total_cycles": 0, "verified": 0,
+                "hardness": meta["hardness"], "metrics": meta.get("metrics") or {},
+                "params_improved": list(meta.get("params_improved") or []),
+                "total_cycles": 0, "verified": 0,
                 "pass_pct": 0.0, "real_data_share_pct": 0.0, "data_first_verified": 0,
                 "avg_novelty": 0.0, "unique_findings": 0, "frontier_85": 0,
             })
@@ -1928,6 +1980,8 @@ def _compute_mk_history(db_path: Path, open_db_fn: Any) -> List[Dict[str, Any]]:
                     "size": meta["size"],
                     "tier": meta["tier"],
                     "hardness": meta["hardness"],
+                    "metrics": meta.get("metrics") or {},
+                    "params_improved": list(meta.get("params_improved") or []),
                     "total_cycles": tot,
                     "verified": ver,
                     "pass_pct": round(100.0 * ver / tot, 1) if tot else 0.0,

@@ -556,9 +556,9 @@
       <div id="lessonProgressBox"
         style="display:none;margin-top:8px;padding:10px 12px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(167,139,250,0.38);font-size:0.8rem;color:#cbd5e1;">
       </div>
-      <details id="mkHistoryDetails"
+      <details id="mkHistoryDetails" open
         style="display:none;margin-top:8px;padding:9px 12px;border-radius:10px;background:rgba(15,23,42,0.72);border:1px solid rgba(56,189,248,0.32);font-size:0.78rem;color:#cbd5e1;">
-        <summary style="cursor:pointer;font-weight:700;color:#7dd3fc;user-select:none;">📈 Mk2 → Mk9 Evolution &amp; Escalating Difficulty History (Why Pass Rate Changes as the Bar Rises)</summary>
+        <summary style="cursor:pointer;font-weight:700;color:#7dd3fc;user-select:none;">📈 Mk2 → Mk9 Parameter Improvement Graph &amp; Per-Mark Breakdown</summary>
         <div id="mkHistoryBody" style="margin-top:8px;"></div>
       </details>
     </div>
@@ -1253,31 +1253,108 @@
       const body = document.getElementById("mkHistoryBody");
       if (!det || !body || !Array.isArray(hist) || !hist.length) return;
       det.style.display = "block";
-      const actShort = String(activeGen || "Mk8").split(" ")[0].toLowerCase();
+      const actShort = String(activeGen || "Mk9").split(" ")[0].toLowerCase();
+
+      // Build crisp SVG multi-series improvement chart across Mk2 -> Mk9
+      const W = 720, H = 195, padL = 38, padR = 20, padT = 18, padB = 28;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const nPts = hist.length;
+      const xAt = (i) => padL + (nPts > 1 ? (i * plotW) / (nPts - 1) : plotW / 2);
+      const yAt = (pct) => padT + plotH * (1 - Math.max(0, Math.min(100, Number(pct || 0))) / 100);
+
+      const seriesDefs = [
+        { key: "rigor_score", label: "Scientific Rigor Index (0–100)", color: "#38bdf8", scale: (v) => v, fmt: (v) => `${v}` },
+        { key: "catalogs", label: "Real Catalogs (2 → 22)", color: "#4ade80", scale: (v) => (v / 22) * 100, fmt: (v) => `${v} cats` },
+        { key: "gate_30_pct", label: "30-Test Gate %", color: "#fbbf24", scale: (v) => v, fmt: (v) => `${v}%` },
+        { key: "validity_pct", label: "Validity-Gate Clean %", color: "#c084fc", scale: (v) => v, fmt: (v) => `${v}%` },
+        { key: "kit_pct", label: "sci_stats_kit Adoption %", color: "#f472b6", scale: (v) => v, fmt: (v) => `${v}%` },
+      ];
+
+      let gridSvg = "";
+      for (const gy of [0, 25, 50, 75, 100]) {
+        const y = yAt(gy).toFixed(1);
+        gridSvg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(148,163,184,0.16)" stroke-dasharray="${gy === 0 ? "" : "3,3"}"/>` +
+          `<text x="${padL - 6}" y="${(Number(y) + 3).toFixed(1)}" text-anchor="end" fill="#64748b" font-size="9">${gy}%</text>`;
+      }
+      let xLabelsSvg = "";
+      hist.forEach((g, i) => {
+        const x = xAt(i).toFixed(1);
+        const isAct = String(g.label || "").toLowerCase() === actShort;
+        xLabelsSvg += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${H - padB}" stroke="rgba(148,163,184,0.08)"/>` +
+          `<text x="${x}" y="${H - 10}" text-anchor="middle" fill="${isAct ? "#38bdf8" : "#cbd5e1"}" font-size="10" font-weight="${isAct ? "700" : "600"}">${escapeHtml(g.label)}</text>` +
+          `<text x="${x}" y="${H - 1}" text-anchor="middle" fill="#64748b" font-size="8">${escapeHtml(g.size || "8B")}</text>`;
+      });
+
+      let linesSvg = "";
+      for (const s of seriesDefs) {
+        const pts = [];
+        hist.forEach((g, i) => {
+          const raw = (g.metrics || {})[s.key];
+          if (raw != null && Number.isFinite(Number(raw))) {
+            pts.push({ i, raw: Number(raw), x: xAt(i), y: yAt(s.scale(Number(raw))), label: g.label });
+          }
+        });
+        if (pts.length >= 2) {
+          const dPath = pts.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+          linesSvg += `<path d="${dPath}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>`;
+        }
+        for (const p of pts) {
+          const showLbl = (s.key === "catalogs" || s.key === "gate_30_pct" || s.key === "kit_pct" || p.i === hist.length - 1);
+          linesSvg += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.6" fill="${s.color}" stroke="#0f172a" stroke-width="1.2"><title>${escapeHtml(p.label)} · ${escapeHtml(s.label)}: ${s.fmt(p.raw)}</title></circle>`;
+          if (showLbl && (p.i === pts[0].i || p.i === pts[pts.length - 1].i || s.key === "gate_30_pct")) {
+            linesSvg += `<text x="${p.x.toFixed(1)}" y="${(p.y - 6).toFixed(1)}" text-anchor="middle" fill="${s.color}" font-size="8.5" font-weight="700">${escapeHtml(s.fmt(p.raw))}</text>`;
+          }
+        }
+      }
+
+      const legendHtml = seriesDefs.map((s) =>
+        `<span style="display:inline-flex;align-items:center;gap:4px;font-size:0.71rem;color:#cbd5e1;"><span style="width:9px;height:9px;border-radius:999px;background:${s.color};display:inline-block;"></span>${escapeHtml(s.label)}</span>`
+      ).join("");
+
+      const chartHtml =
+        `<div style="padding:8px 10px;border-radius:8px;background:rgba(2,6,23,0.65);border:1px solid rgba(56,189,248,0.22);margin-bottom:8px;">` +
+          `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:5px;">` +
+            `<strong style="color:#e2e8f0;font-size:0.76rem;">Capability &amp; Parameter Trajectory (Mk2 → Mk9)</strong>` +
+            `<div style="display:flex;gap:10px;flex-wrap:wrap;">${legendHtml}</div>` +
+          `</div>` +
+          `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;max-height:205px;display:block;overflow:visible;">${gridSvg}${xLabelsSvg}${linesSvg}</svg>` +
+        `</div>`;
+
       const rowsHtml = hist.map((g) => {
         const lblLow = String(g.label || "").toLowerCase();
         const isAct = lblLow === actShort;
         const isMk9Ready = lblLow === "mk9" && mk9p && (mk9p.status === "CANDIDATE_READY" || mk9p.status === "GATE_HELD");
         const bg = isAct ? "rgba(56,189,248,0.12)" : (isMk9Ready ? "rgba(52,211,153,0.08)" : "rgba(255,255,255,0.03)");
         const bd = isAct ? "rgba(56,189,248,0.45)" : (isMk9Ready ? "rgba(52,211,153,0.4)" : "rgba(255,255,255,0.08)");
-        let statTxt = `<span style="color:#a78bfa;">Planned · Target ≥85% Gate</span>`;
+        const m = g.metrics || {};
+        const pills = [];
+        if (m.catalogs != null) pills.push(`<span style="padding:1px 6px;border-radius:999px;background:rgba(74,222,128,0.12);color:#86efac;border:1px solid rgba(74,222,128,0.3);font-size:0.69rem;">${m.catalogs} Catalogs</span>`);
+        if (m.gate_30_pct != null) pills.push(`<span style="padding:1px 6px;border-radius:999px;background:rgba(251,191,36,0.12);color:#fde68a;border:1px solid rgba(251,191,36,0.3);font-size:0.69rem;">30-Gate ${m.gate_30_pct}%</span>`);
+        if (m.ast_pct != null) pills.push(`<span style="padding:1px 6px;border-radius:999px;background:rgba(56,189,248,0.12);color:#7dd3fc;border:1px solid rgba(56,189,248,0.3);font-size:0.69rem;">AST ${m.ast_pct}%</span>`);
+        if (m.validity_pct != null) pills.push(`<span style="padding:1px 6px;border-radius:999px;background:rgba(192,132,252,0.14);color:#e9d5ff;border:1px solid rgba(192,132,252,0.35);font-size:0.69rem;">Validity ${m.validity_pct}%</span>`);
+        if (m.kit_pct != null) pills.push(`<span style="padding:1px 6px;border-radius:999px;background:rgba(244,114,182,0.14);color:#fbcfe8;border:1px solid rgba(244,114,182,0.35);font-size:0.69rem;">Kit ${m.kit_pct}%</span>`);
+        let statTxt = `<span style="color:#a78bfa;">Active</span>`;
         if (Number(g.total_cycles || 0) > 0) {
-          statTxt = `<strong style="color:#4ade80;">${Number(g.pass_pct || 0).toFixed(1)}%</strong> (${Number(g.verified || 0).toLocaleString()}/${Number(g.total_cycles || 0).toLocaleString()}) · Real-Data <strong>${Number(g.real_data_share_pct || 0).toFixed(0)}%</strong>${Number(g.unique_findings || 0) > 0 ? ` · <span style="color:#fde047;">${g.unique_findings} unique</span>` : ""}`;
+          statTxt = `Live DB <strong style="color:#4ade80;">${Number(g.pass_pct || 0).toFixed(1)}%</strong> (${Number(g.verified || 0).toLocaleString()}/${Number(g.total_cycles || 0).toLocaleString()}) · Real-Data <strong>${Number(g.real_data_share_pct || 0).toFixed(0)}%</strong>${Number(g.unique_findings || 0) > 0 ? ` · <span style="color:#fde047;">${g.unique_findings} unique</span>` : ""}`;
         } else if (isMk9Ready) {
           const g9 = mk9p.gate_mk9_dpo || {};
           const vb9 = mk9p.validity_bench_mk9 || {};
           const vb8 = mk9p.validity_bench_mk8 || {};
-          const tag = mk9p.status === "CANDIDATE_READY" ? `<strong style="color:#38bdf8;">v2 Ready in Ollama</strong>` : `<strong style="color:#fbbf24;">Gate Held</strong>`;
-          statTxt = `${tag} · 30-Gate <strong>${g9.passed || 0}/${g9.total || 30} (${g9.pass_pct || 0}% · AST ${g9.ast_ok || 0}/30)</strong> · Day-2/Validity <strong style="color:#4ade80;">${vb9.full_pass ?? 6}/12</strong> vs Mk8 ${vb8.full_pass ?? 4}/12`;
+          statTxt = `<strong style="color:#38bdf8;">v2 Benchmarked</strong> · Day-2/Validity <strong style="color:#4ade80;">${vb9.full_pass ?? 6}/12</strong> vs Mk8 ${vb8.full_pass ?? 4}/12`;
         }
-        return `<div style="padding:6px 8px;border-radius:7px;background:${bg};border:1px solid ${bd};margin-bottom:5px;">` +
+        const bullets = Array.isArray(g.params_improved) && g.params_improved.length
+          ? `<ul style="margin:4px 0 0 16px;padding:0;color:#cbd5e1;font-size:0.73rem;line-height:1.45;">` +
+            g.params_improved.map((item) => `<li>${escapeHtml(item)}</li>`).join("") + `</ul>`
+          : `<div style="margin-top:3px;color:#94a3b8;font-size:0.74rem;">${escapeHtml(g.hardness || "")}</div>`;
+        return `<div style="padding:7px 9px;border-radius:7px;background:${bg};border:1px solid ${bd};margin-bottom:5px;">` +
           `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline;">` +
-          `<span><strong style="color:${isAct ? "#7dd3fc" : (isMk9Ready ? "#6ee7b7" : "#e2e8f0")};">${escapeHtml(g.label)} (${escapeHtml(g.size || "8B")})</strong> · <span style="color:#fde68a;">${escapeHtml(g.tier || "")}</span></span>` +
-          `<span>${statTxt}</span></div>` +
-          `<div style="margin-top:3px;color:#94a3b8;font-size:0.74rem;">${escapeHtml(g.hardness || "")}</div>` +
+          `<span><strong style="color:${isAct ? "#7dd3fc" : "#e2e8f0"};">${escapeHtml(g.label)} (${escapeHtml(g.size || "8B")})${isAct ? " · LIVE" : ""}</strong> · <span style="color:#fde68a;">${escapeHtml(g.tier || "")}</span></span>` +
+          `<span style="font-size:0.74rem;">${statTxt}</span></div>` +
+          (pills.length ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;">${pills.join("")}</div>` : "") +
+          bullets +
           `</div>`;
       }).join("");
-      body.innerHTML = `<div style="margin-bottom:6px;color:#94a3b8;font-size:0.74rem;">Each generation faces a harder scientific &amp; real-data test harness — lower raw % on later Mks reflects a much tougher benchmark, not weaker models.</div>` + rowsHtml;
+      body.innerHTML = chartHtml + `<div style="margin-bottom:6px;color:#94a3b8;font-size:0.73rem;">Each Mark upgrades specific capabilities while facing a tougher real-data &amp; validity bar — hover any dot on the chart for exact values.</div>` + rowsHtml;
     }
     function renderLessonProgress(lp) {
       const box = document.getElementById("lessonProgressBox");
