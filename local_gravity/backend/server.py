@@ -25,6 +25,16 @@ from . import pc_control
 from .agent import AgentRunner, ApprovalManager
 from .ascent_graph import build_ascent_graph
 from .auth import COOKIE_NAME, SESSION_TTL_SECONDS, AuthManager
+from .frontier_alerts import (
+    get_frontier_events,
+    load_alert_prefs,
+    load_workbench_state,
+    read_pc_clipboard,
+    save_alert_prefs,
+    save_workbench_state,
+    send_ntfy_alert,
+    write_pc_clipboard,
+)
 from .gamepad import GamepadBridge
 from .lawrence_cluster import LAWRENCE_AGENT_ID, get_cluster_status
 from .navi_head import NAVI_AGENT_ID
@@ -432,6 +442,46 @@ def create_app(
             content=data,
             headers={"Cache-Control": "no-cache", "Access-Control-Allow-Origin": "*"},
         )
+
+    # ---- Frontier Find Alerts, Custom Ringtones & Seamless Calc/Notepad Workbench ----
+
+    @app.get("/api/alerts/frontier")
+    async def frontier_alerts(limit: int = Query(default=25, ge=1, le=50)) -> JSONResponse:
+        data = await asyncio.to_thread(get_frontier_events, limit=limit)
+        return JSONResponse(content=data, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/api/alerts/prefs")
+    async def get_alerts_prefs() -> dict[str, Any]:
+        return load_alert_prefs()
+
+    @app.put("/api/alerts/prefs")
+    async def put_alerts_prefs(payload: dict[str, Any]) -> dict[str, Any]:
+        return save_alert_prefs(payload)
+
+    @app.post("/api/alerts/ntfy")
+    async def push_alerts_ntfy(payload: dict[str, Any]) -> dict[str, Any]:
+        title = str(payload.get("title") or "LocalGravity Frontier Alert")
+        message = str(payload.get("message") or "New verified frontier find detected!")
+        topic = payload.get("topic")
+        tags = str(payload.get("tags") or "sparkles,microscope")
+        return await asyncio.to_thread(send_ntfy_alert, title=title, message=message, topic=topic, tags=tags)
+
+    @app.get("/api/workbench/state")
+    async def get_workbench_state() -> JSONResponse:
+        return JSONResponse(content=load_workbench_state(), headers={"Cache-Control": "no-cache"})
+
+    @app.put("/api/workbench/state")
+    async def put_workbench_state(payload: dict[str, Any]) -> dict[str, Any]:
+        return save_workbench_state(payload)
+
+    @app.get("/api/workbench/pc-clipboard")
+    async def get_workbench_pc_clipboard() -> dict[str, Any]:
+        return await asyncio.to_thread(read_pc_clipboard)
+
+    @app.post("/api/workbench/pc-clipboard")
+    async def post_workbench_pc_clipboard(payload: dict[str, Any]) -> dict[str, Any]:
+        text = str(payload.get("text") or "")
+        return await asyncio.to_thread(write_pc_clipboard, text)
 
     # ---- Conversations ----
 

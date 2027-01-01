@@ -108,6 +108,8 @@
           <select class="model-select" id="quickModelSelect" title="Active model"></select>
           <button class="pill-btn" id="cpuOnlyBtn" title="Force Ollama to run 100% on CPU (0 VRAM — safe while fine-tuning)">GPU</button>
           <button class="pill-btn desktop-only" id="approvalModeBtn" title="Cycle command approval mode">Ask Commands</button>
+          <button class="icon-btn" id="quickCalcBtn" title="Seamless Calculator & Smart Notepad" style="position:relative;">🧮</button>
+          <button class="icon-btn" id="frontierBellBtn" title="Frontier Find Ringtones & Notifications" style="position:relative;">🔔<span id="frontierBellBadge" class="hidden" style="position:absolute;top:-3px;right:-3px;min-width:15px;height:15px;padding:0 3px;border-radius:999px;background:#ef4444;color:#fff;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;">0</span></button>
           <button class="pill-btn desktop-only" id="toggleInspectorBtn" title="Toggle Inspector Panel">Inspector</button>
           <button class="pill-btn hidden" id="installPwaBtn" title="Install LocalGravity as a phone app">📲 Install</button>
           <button class="icon-btn mobile-only" id="mobileSettingsBtn" title="Settings & Tailscale">⚙</button>
@@ -201,6 +203,7 @@
           Artifacts <span class="badge" id="artifactCountBadge">0</span>
         </button>
         <button class="ins-tab" data-ins-tab="remote">PC Remote</button>
+        <button class="ins-tab" data-ins-tab="calc">🧮 Calc/Note</button>
         <button class="ins-tab" data-ins-tab="ascent">🌌 Ascent</button>
         <button class="ins-tab" data-ins-tab="science">🧬 Science</button>
         <button class="ins-tab" data-ins-tab="mathbot">📐 MathBot</button>
@@ -454,6 +457,21 @@
         <textarea class="raw-editor code-editor" id="fileEditor" placeholder="Select a file from Files or click any file:line link in chat."></textarea>
       </div>
 
+      <!-- Seamless Calculator & Smart Notepad Workbench Tab -->
+      <div class="inspector-pane hidden" id="insCalcPane">
+        <div class="artifact-toolbar">
+          <div class="artifact-meta">
+            <span class="artifact-filename">🧮 Seamless Calc &amp; Smart Notepad</span>
+          </div>
+          <div class="artifact-actions">
+            <button class="mini-btn" id="reloadCalcBtn" type="button">↻ Sync</button>
+          </div>
+        </div>
+        <div style="padding:10px;overflow-y:auto;flex:1;">
+          <div id="lgCalcNotepadMount" style="height:100%;"></div>
+        </div>
+      </div>
+
       <!-- 3D Millennium & Frontier Ascent Spire Tab -->
       <div class="inspector-pane hidden" id="insAscentPane">
         <div class="artifact-toolbar">
@@ -566,6 +584,7 @@
   <nav class="mobile-nav" id="mobileNav">
     <button class="mobile-nav-btn active" data-mobile-view="chat">💬<span>Chat</span></button>
     <button class="mobile-nav-btn" data-mobile-view="remote">🖥️<span>PC</span></button>
+    <button class="mobile-nav-btn" data-mobile-view="calc">🧮<span>Calc</span></button>
     <button class="mobile-nav-btn" data-mobile-view="ascent">🌌<span>Ascent</span></button>
     <button class="mobile-nav-btn" data-mobile-view="science">🧬<span>Science</span></button>
     <button class="mobile-nav-btn" data-mobile-view="mathbot">📐<span>Math</span></button>
@@ -963,6 +982,8 @@
   <script src="/static/markdown.js?v=22"></script>
   <script src="/static/swipe.js?v=22"></script>
   <script src="/static/ascent_3d.js?v=2"></script>
-  <script src="/static/app.js?v=26"></script>
+  <script src="/static/frontier_notify.js?v=1"></script>
+  <script src="/static/calc_notepad.js?v=1"></script>
+  <script src="/static/app.js?v=27"></script>
 </body>
 </html>

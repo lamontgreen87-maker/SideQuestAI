@@ -153,6 +153,25 @@
     setInterval(() => {
       if (state.authenticated) refreshProviderStatus();
     }, 20000);
+
+    // Initialize Frontier Find Ringtones & Multi-Channel Notifications
+    if (window.LocalGravityAlerts && typeof window.LocalGravityAlerts.init === "function") {
+      window.LocalGravityAlerts.init({
+        onOpenTab: (tab) => {
+          switchInspectorTab(tab);
+          $("inspector").classList.add("open");
+          syncMobileNav(tab);
+        },
+      });
+    }
+
+    // Deep-link from PWA notification click (`/?tab=science`, `/?tab=mathbot`, etc.)
+    const urlTab = new URLSearchParams(window.location.search).get("tab");
+    if (urlTab) {
+      switchInspectorTab(urlTab);
+      $("inspector").classList.add("open");
+      syncMobileNav(urlTab);
+    }
   }
 
   // ---- Provider & Settings ----
@@ -1692,6 +1711,29 @@
     renderArtifacts();
   }
 
+  let _lgCalcCtrl = null;
+  function ensureCalcNotepad(forceReload) {
+    if (!window.mountCalcNotepad || !$("lgCalcNotepadMount")) return;
+    if (!_lgCalcCtrl) {
+      _lgCalcCtrl = window.mountCalcNotepad("lgCalcNotepadMount", {
+        onSendToChat: (msg) => {
+          const inp = $("promptInput");
+          if (inp) {
+            inp.value = (inp.value ? inp.value + "\n" : "") + msg;
+            inp.dispatchEvent(new Event("input"));
+            inp.focus();
+          }
+          if (window.innerWidth <= 960) {
+            $("inspector").classList.remove("open");
+            syncMobileNav("chat");
+          }
+        },
+      });
+    } else if (forceReload && typeof _lgCalcCtrl.reload === "function") {
+      _lgCalcCtrl.reload();
+    }
+  }
+
   let _lgAscentCtrl = null;
   function ensureLocalGravityAscent(forceRefresh) {
     if (!window.mountAscent3D || !$("lgAscentMount")) return;
@@ -1711,6 +1753,7 @@
     document.querySelectorAll(".ins-tab").forEach((b) => b.classList.toggle("active", b.dataset.insTab === tab));
     $("insArtifactsPane").classList.toggle("hidden", tab !== "artifacts");
     $("insRemotePane").classList.toggle("hidden", tab !== "remote");
+    if ($("insCalcPane")) $("insCalcPane").classList.toggle("hidden", tab !== "calc");
     if ($("insAscentPane")) $("insAscentPane").classList.toggle("hidden", tab !== "ascent");
     if ($("insSciencePane")) $("insSciencePane").classList.toggle("hidden", tab !== "science");
     if ($("insMathbotPane")) $("insMathbotPane").classList.toggle("hidden", tab !== "mathbot");
@@ -1720,6 +1763,7 @@
     $("insFilePane").classList.toggle("hidden", tab !== "file");
     $("insDiffsPane").classList.toggle("hidden", tab !== "diffs");
     if (tab === "remote") loadPCRemoteData();
+    if (tab === "calc") ensureCalcNotepad(false);
     if (tab === "ascent") ensureLocalGravityAscent(false);
     if (tab === "tasks") loadTasksPanel();
     if (tab === "blackholes") loadBlackHoleNews();
@@ -3285,6 +3329,9 @@
       } else if (view === "remote") {
         switchInspectorTab("remote");
         $("inspector").classList.add("open");
+      } else if (view === "calc") {
+        switchInspectorTab("calc");
+        $("inspector").classList.add("open");
       } else if (view === "ascent") {
         switchInspectorTab("ascent");
         $("inspector").classList.add("open");
@@ -3366,6 +3413,16 @@
     document.querySelectorAll(".ins-tab").forEach((btn) => {
       btn.addEventListener("click", () => switchInspectorTab(btn.dataset.insTab));
     });
+    if ($("quickCalcBtn")) {
+      $("quickCalcBtn").addEventListener("click", () => {
+        switchInspectorTab("calc");
+        $("inspector").classList.add("open");
+        syncMobileNav("calc");
+      });
+    }
+    if ($("reloadCalcBtn")) {
+      $("reloadCalcBtn").addEventListener("click", () => ensureCalcNotepad(true));
+    }
     if ($("reloadAscentBtn")) {
       $("reloadAscentBtn").addEventListener("click", () => ensureLocalGravityAscent(true));
     }
