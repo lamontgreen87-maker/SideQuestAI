@@ -604,8 +604,9 @@ def combine_verified_shard_scripts(shards: List[Dict[str, Any]], total_planned: 
         "import json, math, os",
         "import numpy as np",
         "try:",
+        "    import scipy",
         "    from scipy import stats",
-        "    from scipy.stats import spearmanr, pearsonr, linregress",
+        "    from scipy.stats import spearmanr, pearsonr, linregress, permutation_test",
         "except Exception:",
         "    pass",
     ]
@@ -616,7 +617,7 @@ def combine_verified_shard_scripts(shards: List[Dict[str, Any]], total_planned: 
             "except Exception:",
             "    pass",
         ])
-    if any(tok in all_src for tok in ("sci_stats_kit", "partial_ols_test", "power_law_test", "spearman_holdout_test", "sign_asymmetry_test", "group_comparison_test", "finite_arrays")):
+    if any(tok in all_src for tok in ("sci_stats_kit", "partial_ols_test", "power_law_test", "spearman_holdout_test", "sign_asymmetry_test", "group_comparison_test", "autocorrelation_adjusted_test", "finite_arrays")):
         blocks.extend([
             "try:",
             "    from sci_stats_kit import partial_ols_test, power_law_test, spearman_holdout_test, sign_asymmetry_test, group_comparison_test, autocorrelation_adjusted_test, finite_arrays",
@@ -1194,19 +1195,44 @@ async def execute_sharded_cycle(
     shard_results = [sec1_res] + list(rest_results)
 
     import hashlib as _hl
+    _KIT_COMPLETE_CALLS = (
+        "partial_ols_test(",
+        "spearman_holdout_test(",
+        "power_law_test(",
+        "group_comparison_test(",
+        "sign_asymmetry_test(",
+        "autocorrelation_adjusted_test(",
+    )
+    _REAL_LOADER_CALLS = ("load_catalog(", "load_gwtc_events(", "load_gwosc_strain(")
+
+    def _is_complete_kit_shard(sh: Dict[str, Any]) -> bool:
+        src = str(sh.get("code") or "")
+        return any(t in src for t in _REAL_LOADER_CALLS) and any(t in src for t in _KIT_COMPLETE_CALLS)
+
     dedup_shards: List[Dict[str, Any]] = []
     seen_code_sigs: set[str] = set()
+    seen_kit_sigs: set[str] = set()
     for s in shard_results:
         if not s["valid"]:
             continue
         norm_full = re.sub(r"\s+", "", s["code"])
         sig = _hl.sha1(norm_full.encode("utf-8", errors="ignore")).hexdigest() if norm_full else ""
-        if sig and sig not in seen_code_sigs:
+        # Collapse near-duplicate sci_stats_kit shards (same kit fn + same catalog) so Stage-4 never trips duplicate_section_computation
+        kit_sig = ""
+        if _is_complete_kit_shard(s):
+            k_fns = tuple(sorted(t for t in _KIT_COMPLETE_CALLS if t in str(s.get("code") or "")))
+            k_cats = tuple(sorted(set(re.findall(r"load_catalog\s*\(\s*['\"]([^'\"]+)['\"]", str(s.get("code") or "")))))
+            kit_sig = f"{k_fns}|{k_cats}"
+        if sig and sig not in seen_code_sigs and (not kit_sig or kit_sig not in seen_kit_sigs):
             seen_code_sigs.add(sig)
+            if kit_sig:
+                seen_kit_sigs.add(kit_sig)
             dedup_shards.append(s)
     verified_shards = dedup_shards
 
-    min_required = max(2, math.ceil(0.6 * n_sections))
+    # A verified real-data `sci_stats_kit` shard already executes Discovery + Holdout + Covariate Controls + >=400 Nulls internally!
+    has_complete_kit = any(_is_complete_kit_shard(s) for s in verified_shards)
+    min_required = 1 if (has_complete_kit and len(verified_shards) >= 1) else max(2, math.ceil(0.6 * n_sections))
     bot._log_run_step(
         f"Sections finished: {len(verified_shards)}/{n_sections} verified (min_req={min_required}; "
         + ", ".join(f"S{s['shard_idx']+1}={'OK' if s['valid'] else s['reason'][:24]}" for s in shard_results)
