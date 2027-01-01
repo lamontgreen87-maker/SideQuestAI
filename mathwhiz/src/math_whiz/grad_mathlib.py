@@ -509,8 +509,17 @@ class MathlibLemmaIndex:
             out.append(f"{h.name} : {sig}" if sig else h.name)
         return out
 
+    @staticmethod
+    def _ident_tokens(ident: str) -> list[str]:
+        """Split a Lean dotted/snake/camelCase identifier into lowercase atomic tokens."""
+        spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(ident or ""))
+        toks = [t.lower() for t in re.split(r"[._'\s]+", spaced) if len(t) >= 2]
+        return toks
+
     def lookup_by_suffix(self, dotted_name: str, *, limit: int = 8) -> list[MathlibLemmaHit]:
-        """Fast SQLite/fallback lookup of real Mathlib declarations matching an identifier or suffix."""
+        """Fast SQLite/fuzzy lookup of real Mathlib 4.29 declarations matching an identifier or renamed Lean 4.9 name."""
+        from difflib import SequenceMatcher
+
         clean = str(dotted_name or "").strip().strip("`'\"")
         if not clean:
             return []
@@ -518,6 +527,8 @@ class MathlibLemmaIndex:
         tail = parts[-1] if parts else clean
         ns_low = parts[0].lower() if len(parts) >= 2 else ""
         tail_low = tail.lower()
+        q_toks = self._ident_tokens(clean)
+        q_tok_set = set(q_toks)
         cands: list[MathlibLemmaHit] = []
         conn = self._connect_cache(readonly=True)
         if conn is not None:
@@ -527,34 +538,64 @@ class MathlibLemmaIndex:
                     (clean, f"%.{tail}", f"%{tail}%", max(limit * 8, 48)),
                 ).fetchall()
                 cands = [MathlibLemmaHit(module=str(r[0]), name=str(r[1]), signature=str(r[2])) for r in rows]
+                # Fuzzy Mathlib 4.9 -> 4.29 rename fallback: query on rarest/longest atomic subtokens!
+                if len(cands) < max(limit, 6) and q_toks:
+                    stop = {"of", "eq", "le", "lt", "ge", "gt", "ne", "is", "in", "to", "by", "at", "on", "and", "or", "not", "the", "one", "two", "zero", "add", "mul", "sub", "div", "pow"}
+                    distinctive = sorted(
+                        [t for t in dict.fromkeys(q_toks) if t not in stop and len(t) >= 3],
+                        key=lambda t: (-len(t), t),
+                    )
+                    anchors = distinctive[:2] if distinctive else sorted(dict.fromkeys(q_toks), key=lambda t: -len(t))[:2]
+                    if len(anchors) >= 2:
+                        frows = conn.execute(
+                            "SELECT module, name, signature FROM lemmas WHERE lower(name) LIKE ? AND lower(name) LIKE ? LIMIT ?",
+                            (f"%{anchors[0]}%", f"%{anchors[1]}%", 120),
+                        ).fetchall()
+                        cands.extend(MathlibLemmaHit(module=str(r[0]), name=str(r[1]), signature=str(r[2])) for r in frows)
+                    if len(cands) < max(limit, 6) and anchors:
+                        frows2 = conn.execute(
+                            "SELECT module, name, signature FROM lemmas WHERE lower(name) LIKE ? LIMIT ?",
+                            (f"%{anchors[0]}%", 120),
+                        ).fetchall()
+                        cands.extend(MathlibLemmaHit(module=str(r[0]), name=str(r[1]), signature=str(r[2])) for r in frows2)
             except Exception:
                 cands = []
             finally:
                 conn.close()
         if not cands:
-            kws = [p for p in parts if len(p) >= 2] or [tail]
-            cands = self.retrieve(kws, limit=max(limit * 2, 12))
+            kws = [t for t in q_toks if len(t) >= 3] or [p for p in parts if len(p) >= 2] or [tail]
+            cands = self.retrieve(kws[:4], limit=max(limit * 3, 16))
         if not cands:
             return []
-        scored: list[tuple[int, str, MathlibLemmaHit]] = []
+        clean_flat = clean.lower().replace(".", "_")
+        scored: list[tuple[float, int, str, MathlibLemmaHit]] = []
         seen: set[str] = set()
         for h in cands:
             if h.name in seen:
                 continue
             seen.add(h.name)
             nl = h.name.lower()
-            sc = 0
+            h_tok_set = set(self._ident_tokens(h.name))
+            sc = 0.0
             if nl == clean.lower():
-                sc += 100
+                sc += 200.0
             if nl.endswith("." + tail_low) or nl == tail_low:
-                sc += 40
+                sc += 55.0
             elif tail_low in nl:
-                sc += 18
+                sc += 24.0
             if ns_low and (ns_low in nl or ns_low in h.module.lower()):
-                sc += 25
-            scored.append((-sc, h.name, h))
-        scored.sort(key=lambda t: (t[0], len(t[1]), t[1]))
-        return [h for _, _, h in scored[:limit]]
+                sc += 28.0
+            if q_tok_set and h_tok_set:
+                inter = len(q_tok_set & h_tok_set)
+                union = len(q_tok_set | h_tok_set)
+                jacc = inter / max(1, union)
+                cov = inter / max(1, len(q_tok_set))
+                sc += 85.0 * jacc + 45.0 * cov
+            sim = SequenceMatcher(None, clean_flat, nl.replace(".", "_")).ratio()
+            sc += 40.0 * sim
+            scored.append((-sc, len(h.name), h.name, h))
+        scored.sort(key=lambda t: (t[0], t[1], t[2]))
+        return [h for _, _, _, h in scored[:limit]]
 
 
 _DEFAULT_LEMMA_INDEX = MathlibLemmaIndex()

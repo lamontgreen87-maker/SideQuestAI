@@ -1540,20 +1540,41 @@ def _clean_tactic_item(item: Any) -> str:
     return body
 
 
+def _extract_missing_lean_identifiers(err_text: str) -> list[str]:
+    """Extract missing Lean constant/identifier/field names from compiler errors."""
+    if not err_text:
+        return []
+    found = re.findall(
+        r"unknown\s+(?:identifier|constant|namespace)\s+[`'\"]?([A-Za-z_][A-Za-z0-9_.']*)[`'\"]?",
+        err_text,
+        flags=re.IGNORECASE,
+    )
+    # Also catch `Invalid field `foo`: The environment does not contain `Bar.foo``
+    found.extend(
+        re.findall(
+            r"does\s+not\s+contain\s+[`'\"]?([A-Za-z_][A-Za-z0-9_.']*)[`'\"]?",
+            err_text,
+            flags=re.IGNORECASE,
+        )
+    )
+    out: list[str] = []
+    seen: set[str] = set()
+    for ident in found:
+        clean = ident.strip("`'\".,:;()")
+        if clean and len(clean) >= 3 and clean not in seen:
+            seen.add(clean)
+            out.append(clean)
+    return out
+
+
 def _repair_lemma_hints_from_error(
     err_text: str,
     *,
     workspace_dir: str | Path = DEFAULT_LEAN_WORKSPACE,
     limit: int = 8,
 ) -> tuple[str, ...]:
-    """Extract missing Lean identifiers from compiler errors and look up real Mathlib candidates."""
-    if not err_text:
-        return ()
-    missing = re.findall(
-        r"unknown\s+(?:identifier|constant|namespace)\s+[`'\"]?([A-Za-z_][A-Za-z0-9_.']*)[`'\"]?",
-        err_text,
-        flags=re.IGNORECASE,
-    )
+    """Extract missing Lean identifiers from compiler errors and look up real Mathlib 4.29 candidates."""
+    missing = _extract_missing_lean_identifiers(err_text)
     if not missing:
         return ()
     try:
@@ -2730,6 +2751,95 @@ _CLOSED_GOAL_ERR_RE = re.compile(
 )
 
 
+def _try_auto_rewrite_unknown_mathlib_ident(
+    imports: tuple[str, ...],
+    header: str,
+    tactic_body: str,
+    verify_res: LeanVerifyResult,
+    *,
+    timeout_s: float,
+    workspace_dir: str | Path,
+) -> tuple[str, LeanVerifyResult] | None:
+    """Deterministically rescue Lean 4.9 -> Mathlib 4.29 renamed identifiers via fuzzy index lookup + kernel check."""
+    err_blob = "\n".join(
+        part for part in (verify_res.error_summary, verify_res.stdout, verify_res.stderr) if part
+    )
+    missing = _extract_missing_lean_identifiers(err_blob)
+    if not missing:
+        return None
+    try:
+        idx = get_mathlib_lemma_index(workspace_dir)
+    except Exception:
+        return None
+    prefix_text = "\n".join(imports) + f"\n\n{header}\n"
+    target_ident = next((m for m in missing if m in tactic_body), None)
+    if not target_ident:
+        return None
+    hits = idx.lookup_by_suffix(target_ident, limit=3)
+    if not hits:
+        return None
+    for hit in hits[:2]:
+        if not hit.name or hit.name == target_ident:
+            continue
+        rewritten = re.sub(
+            rf"(?<![A-Za-z0-9_.']){re.escape(target_ident)}(?![A-Za-z0-9_.'])",
+            hit.name,
+            tactic_body,
+        )
+        if rewritten == tactic_body:
+            continue
+        v = verify_lean_proof(f"{prefix_text}{rewritten}\n", timeout_s=min(timeout_s, 25.0), workspace_dir=workspace_dir)
+        if v.ok and v.sorry_free:
+            return rewritten, v
+        # If the rewrite fixed the identifier and only left a closed-goal tail or tiny unsolved goal, cascade!
+        if "unknown " not in ((v.error_summary or "") + "\n" + (v.stdout or "")).lower():
+            t2 = _try_auto_truncate_closed_goal_proof(imports, header, rewritten, v, timeout_s=min(timeout_s, 20.0), workspace_dir=workspace_dir)
+            if t2 is not None:
+                return t2
+            c2 = _try_auto_close_unsolved_goals(imports, header, rewritten, v, timeout_s=min(timeout_s, 20.0), workspace_dir=workspace_dir)
+            if c2 is not None:
+                return c2
+    return None
+
+
+def _try_auto_close_unsolved_goals(
+    imports: tuple[str, ...],
+    header: str,
+    tactic_body: str,
+    verify_res: LeanVerifyResult,
+    *,
+    timeout_s: float,
+    workspace_dir: str | Path,
+) -> tuple[str, LeanVerifyResult] | None:
+    """Rescue partial Lean 4 proofs that compiled cleanly up to `unsolved goals` by applying Lean 4.36 fast closers."""
+    err_blob = "\n".join(
+        part for part in (verify_res.error_summary, verify_res.stdout, verify_res.stderr) if part
+    )
+    if "unsolved goals" not in err_blob.lower():
+        return None
+    # Skip if there are earlier hard compiler errors (syntax/unknown/type mismatch) before unsolved goals
+    err_lines = [ln for ln in err_blob.splitlines() if "error:" in ln.lower()]
+    if any("unsolved goals" not in ln.lower() for ln in err_lines):
+        return None
+    tac_lines = [ln for ln in tactic_body.splitlines() if ln.strip()]
+    if not tac_lines:
+        return None
+    # Match indentation of the top-level proof body (minimum non-empty leading spaces, default 2)
+    indents = [len(ln) - len(ln.lstrip(" ")) for ln in tac_lines]
+    base_indent = " " * (min(indents) if indents else 2)
+    prefix_text = "\n".join(imports) + f"\n\n{header}\n"
+    closers = (
+        f"{base_indent}all_goals (first | omega | linarith | nlinarith | positivity | norm_num | ring_nf | grind | simp_all | aesop | tauto | decide)",
+        f"{base_indent}all_goals ((try ring_nf); (try field_simp); first | linarith | nlinarith | positivity | norm_num | omega | grind | simp_all | aesop)",
+    )
+    for closer in closers:
+        cand_tac = tactic_body.rstrip() + "\n" + closer
+        v = verify_lean_proof(f"{prefix_text}{cand_tac}\n", timeout_s=min(timeout_s, 25.0), workspace_dir=workspace_dir)
+        if v.ok and v.sorry_free:
+            return cand_tac, v
+    return None
+
+
 def _try_auto_truncate_closed_goal_proof(
     imports: tuple[str, ...],
     header: str,
@@ -3105,6 +3215,34 @@ def prove_lean_theorem(
                         attempts += 1
                         full_code = "\n".join(imports) + f"\n\n{header}\n{tac}\n"
                         lbl = f"{lbl}_autotrim"
+                if not (r.ok and r.sorry_free) and (deadline_ts - time.perf_counter()) > 6.0:
+                    rescued_id = _try_auto_rewrite_unknown_mathlib_ident(
+                        imports,
+                        header,
+                        tac,
+                        r,
+                        timeout_s=min(timeout_s, 25.0),
+                        workspace_dir=workspace_dir,
+                    )
+                    if rescued_id is not None:
+                        tac, r = rescued_id
+                        attempts += 1
+                        full_code = "\n".join(imports) + f"\n\n{header}\n{tac}\n"
+                        lbl = f"{lbl}_mathlib429"
+                if not (r.ok and r.sorry_free) and (deadline_ts - time.perf_counter()) > 6.0:
+                    rescued_ug = _try_auto_close_unsolved_goals(
+                        imports,
+                        header,
+                        tac,
+                        r,
+                        timeout_s=min(timeout_s, 25.0),
+                        workspace_dir=workspace_dir,
+                    )
+                    if rescued_ug is not None:
+                        tac, r = rescued_ug
+                        attempts += 1
+                        full_code = "\n".join(imports) + f"\n\n{header}\n{tac}\n"
+                        lbl = f"{lbl}_autoclose"
                 if r.ok and r.sorry_free:
                     out = LeanProveResult(
                         proved=True,
@@ -3122,13 +3260,18 @@ def prove_lean_theorem(
                         _record_lean_prove_traces(store, out)
                     return out
                 err_txt = r.error_summary or "proposer tactic failed"
+                full_err_blob = "\n".join(p for p in (err_txt, r.stdout or "", r.stderr or "") if p)
                 rejected.append((tac, err_txt))
                 last_err = r.error_summary
-                repl = _repair_lemma_hints_from_error(err_txt, workspace_dir=workspace_dir, limit=6)
+                repl = _repair_lemma_hints_from_error(full_err_blob, workspace_dir=workspace_dir, limit=6)
                 if repl:
                     retrieved = tuple(dict.fromkeys([*repl, *retrieved]))[:10]
-                repl_txt = ("\nVerified Mathlib replacement candidates:\n  - " + "\n  - ".join(repl)) if repl else ""
-                goal_hint = f"Fix compiler error:\n{err_txt}\n{(r.stdout or '')[:500]}{repl_txt}"
+                repl_txt = ("\nVerified Mathlib 4.29 replacement candidates:\n  - " + "\n  - ".join(repl)) if repl else ""
+                ug_txt = ""
+                if "unsolved goals" in full_err_blob.lower():
+                    ug_part = full_err_blob.split("unsolved goals", 1)[-1].strip()[:500]
+                    ug_txt = f"\nYour previous proof compiled cleanly up to these remaining unsolved goals — keep the working prefix and close them:\n{ug_part}"
+                goal_hint = f"Fix compiler error:\n{err_txt}\n{(r.stdout or '')[:500]}{ug_txt}{repl_txt}"
                 rescued_subgoals.extend(_extract_have_subgoals(tac))
 
         # Pass 2B: Best-First Proof Tree Search over live `trace_state`
