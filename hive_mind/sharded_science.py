@@ -1231,7 +1231,9 @@ async def execute_sharded_cycle(
     verified_shards = dedup_shards
 
     # A verified real-data `sci_stats_kit` shard already executes Discovery + Holdout + Covariate Controls + >=400 Nulls internally!
-    has_complete_kit = any(_is_complete_kit_shard(s) for s in verified_shards)
+    # Restrict strictly to real-data (`obs_probe`) catalog missions so `df=0` arXiv papers cannot hijack it with unrelated catalogs.
+    is_data_first_mission = bool(obs_probe and not (paper and paper.get("title")))
+    has_complete_kit = is_data_first_mission and any(_is_complete_kit_shard(s) for s in verified_shards)
     min_required = 1 if (has_complete_kit and len(verified_shards) >= 1) else max(2, math.ceil(0.6 * n_sections))
     bot._log_run_step(
         f"Sections finished: {len(verified_shards)}/{n_sections} verified (min_req={min_required}; "

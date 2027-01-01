@@ -755,15 +755,24 @@ def _detect_invalid_pvalue_out_of_bounds(claim_blob: str, out: str) -> Optional[
 
 
 def _detect_confirmed_with_nonsignificant_p(code: str, insight: str, out: str) -> Optional[str]:
-    """Catch false `VERDICT=CONFIRMED` claims when printed p-value is clearly non-significant (>= 0.05)."""
+    """Catch false `VERDICT=CONFIRMED` or 'significantly different' claims when printed p-value is non-significant (>= 0.05)."""
     verdict_blob = f"{insight or ''}\n{out or ''}"
-    if not re.search(r"\bVERDICT\s*=\s*CONFIRMED\b", verdict_blob, re.I):
+    claims_confirmed = bool(re.search(r"\bVERDICT\s*=\s*CONFIRMED\b", verdict_blob, re.I))
+    claims_sig_prose = bool(
+        re.search(
+            r"\b(?:statistically\s+significant(?:ly)?|significantly\s+(?:different|higher|lower|greater|beats|outperforms|correlated|exceeds))\b",
+            insight or "",
+            re.I,
+        )
+        and not re.search(r"\b(?:not|no|never|fails?\s+to\s+be|insignificant)\s+(?:statistically\s+)?significant", insight or "", re.I)
+    )
+    if not (claims_confirmed or claims_sig_prose):
         return None
     if re.search(r"\bVERDICT\s*=\s*(?:HONEST_NULL|REFUTED)\b", verdict_blob, re.I):
         return None
-    # 1. Explicit printed p_val / p_disc / p_hold >= 0.05 (unless labeled perm_p / null_p)
+    # 1. Explicit printed p / p_val / p_disc / p_hold >= 0.05
     for m in re.finditer(
-        r"(?<![a-z_])(?:p_val(?:ue)?|p-value|pval|p_disc|p_hold)\s*(?:=|:)\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)",
+        r"(?<![a-z_])(?:p_val(?:ue)?|p-value|pval|p_disc|p_hold|p)\s*(?:=|:)\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)",
         verdict_blob,
         re.I,
     ):

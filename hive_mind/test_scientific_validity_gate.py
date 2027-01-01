@@ -799,6 +799,16 @@ print(f"SEC1_OUT={pri:.6g} | aux=-2.598e+03 | VERDICT=CONFIRMED")
     )
     assert err_aux is not None and "hardcoded_aux_literal" in err_aux
 
+    # Replays 92328333: claims "significantly different" in insight while printing p=0.490070
+    err_prose = check_scientific_validity(
+        code="print('PASS | p=0.364429')",
+        out="PASS | p=0.364429",
+        insight="The crush tensor is significantly different than chance alone (p=0.490070).",
+        data_first=False,
+    )
+    assert err_prose is not None and "confirmed_with_nonsignificant_p" in err_prose
+
+
 
 
 
