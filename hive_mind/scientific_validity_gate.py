@@ -797,6 +797,17 @@ def check_scientific_validity(
     if not code_s:
         return None
 
+    # 0. Placeholder / boilerplate comments ("replace with actual paper equations", "# placeholder", "# dummy data")
+    if re.search(
+        r"#[^\n]*(?:replace\s+with\s+actual|placeholder\s+(?:code|data|calc|equation)|dummy\s+data|fake\s+data|mock\s+data)",
+        code_s,
+        re.I,
+    ):
+        return (
+            "placeholder_boilerplate_code: script contains unimplemented placeholder comment "
+            "(e.g. `replace with actual ...` / `placeholder`) instead of a real calculation"
+        )
+
     # 1. Zero-null / constant-null statistical fabrication (incl. np.zeros_like!)
     if _ZERO_NULL_RE.search(code_s):
         return (
@@ -817,7 +828,24 @@ def check_scientific_validity(
         tree = ast.parse(code_s)
     except SyntaxError:
         tree = None
-    uses_real_loader = any(tok in code_s for tok in _REAL_LOADER_TOKENS)
+    non_import_exec = "\n".join(
+        ln for ln in code_s.splitlines()
+        if not re.match(r"^\s*(?:import\s+|from\s+\S+\s+import\s+|#)", ln)
+    )
+    uses_real_loader = any(
+        tok in non_import_exec
+        for tok in (
+            "load_catalog(",
+            "load_gwosc_strain(",
+            "load_gwtc_events(",
+            "OPEN_CATALOGS_MANIFEST",
+            "GWOSC_STRAIN_MANIFEST",
+            "read_csv(",
+            "loadtxt(",
+            "h5py.File(",
+            "bh_v100_platform",
+        )
+    )
     if tree is not None:
         zn_err = _detect_zero_null_ast(tree)
         if zn_err:

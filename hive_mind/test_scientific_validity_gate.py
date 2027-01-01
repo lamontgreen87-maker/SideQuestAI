@@ -732,6 +732,41 @@ print(f"SEC1_OUT={res.get('p_val', 0):.6g} | aux={res.get('rho_hold', 0):.6g}")
         assert len(rows) >= 500, f"Catalog {alias} too small: {len(rows)}"
 
 
+def test_blocks_sharded_preamble_random_vs_random_and_placeholder_comments():
+    # Replays 2e60850f verbatim: auto-injected `from open_catalog_loader import ...` MUST NOT mask random-vs-random mock!
+    c_rvr = """
+try:
+    from open_catalog_loader import load_catalog, load_gwosc_strain, load_gwtc_events
+except Exception:
+    pass
+
+def run_section_2():
+    import numpy as np
+    from scipy.stats import ttest_ind
+    data1 = np.random.normal(loc=0.5, scale=0.1, size=100)
+    data2 = np.random.normal(loc=0.45, scale=0.1, size=100)
+    t_stat, p_val = ttest_ind(data1, data2)
+    print(f"SEC2_OUT={t_stat:.6g} | aux={p_val:.6g}")
+"""
+    err1 = check_scientific_validity(
+        code=c_rvr,
+        out="SEC2_OUT=4.58 | aux=8.1e-06",
+        title="Discrete teleparallel quantum cosmology",
+        data_first=False,
+    )
+    assert err1 is not None and "random_vs_random" in err1
+
+    c_ph = """
+import numpy as np
+# Example calculation (replace with actual paper equations)
+x = 3e8**3 / (6.674e-11 * 1.054e-34)
+print(f"SEC1_OUT={x:.6g} | aux=1.0")
+"""
+    err2 = check_scientific_validity(code=c_ph, out="SEC1_OUT=3.8e+69 | aux=1.0", data_first=False)
+    assert err2 is not None and "placeholder_boilerplate_code" in err2
+
+
+
 
 
 
