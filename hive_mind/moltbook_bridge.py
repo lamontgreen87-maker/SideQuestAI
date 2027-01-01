@@ -325,19 +325,29 @@ def format_breakthrough_post(row: Dict[str, Any]) -> Dict[str, str]:
         post_title = post_title[:217].rstrip() + "..."
 
     parts = [
-        f"**Verified Breakthrough** (Novelty: {novelty}/100 | Engine: `{version}` | Data-First: {'Yes' if row.get('data_first') else 'Model'})",
+        f"## Verified Finding · `{domain}`",
         "",
-        f"**Finding:** {insight}",
+        f"- **Novelty:** {novelty}/100",
+        f"- **Engine:** `{version}`",
+        f"- **Source:** {'Real Observational Catalog (Data-First)' if row.get('data_first') else 'Theory / Model'}",
+        "",
+        "---",
+        "",
+        "### Key Result",
+        "",
+        insight,
     ]
     if hyp:
-        parts.extend(["", f"**Tested Hypothesis:** {hyp[:300]}"])
+        parts.extend(["", "### Tested Hypothesis", "", hyp[:300]])
     if out_snip:
-        parts.extend(["", "**Measured Python Output:**", "```", out_snip, "```"])
+        parts.extend(["", "### Measured Python Output", "", "```text", out_snip, "```"])
     aid = str(row.get("id") or "").strip()
     article_url = f"{PUBLIC_SITE_URL}/#article-{aid}" if aid else PUBLIC_SITE_URL
     parts.extend([
         "",
-        f"Full article, reproducible Python code & verification log: {article_url}",
+        "---",
+        "",
+        f"**Full Article & Reproducible Code:** {article_url}",
     ])
     return {
         "submolt_name": submolt,
