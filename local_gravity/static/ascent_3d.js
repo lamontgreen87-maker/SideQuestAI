@@ -23,6 +23,7 @@
     const primaryUrl = opts.apiUrl || "/api/ascent-graph";
     const fallbackUrl = opts.fallbackUrl || "";
     const defaultFocus = opts.defaultFocus || "all";
+    const defaultSelected = opts.defaultSelected || (defaultFocus !== "all" ? defaultFocus : "summit_riemann");
     const title = opts.title || "3D Millennium & Frontier Ascent Spire";
     const compact = !!opts.compact;
 
@@ -39,22 +40,24 @@
             <button type="button" class="a3d-btn a3d-refresh-btn" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(56,189,248,0.45);background:rgba(14,116,144,0.28);color:#7dd3fc;font-size:0.72rem;cursor:pointer;">↻ Live Sync</button>
           </div>
         </div>
-        <div class="a3d-leaderboard" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px;margin-bottom:8px;"></div>
+        <div class="a3d-overall-bar" style="padding:8px 10px;border-radius:9px;background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.26);margin-bottom:8px;"></div>
+        <div class="a3d-leaderboard" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px;margin-bottom:8px;"></div>
         <div class="a3d-avenues" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;"></div>
-        <div style="display:grid;grid-template-columns:${compact ? "1fr" : "minmax(290px,1.45fr) minmax(250px,1fr)"};gap:10px;align-items:stretch;">
-          <div style="position:relative;border-radius:10px;overflow:hidden;background:radial-gradient(circle at 50% 42%,rgba(30,58,138,0.35),rgba(2,6,23,0.96) 72%);border:1px solid rgba(56,189,248,0.22);min-height:${compact ? "320px" : "370px"};">
-            <canvas class="a3d-canvas" style="width:100%;height:${compact ? "320px" : "370px"};display:block;cursor:grab;touch-action:none;"></canvas>
-            <div style="position:absolute;left:8px;bottom:6px;font-size:0.68rem;color:#94a3b8;pointer-events:none;background:rgba(2,6,23,0.65);padding:2px 7px;border-radius:6px;">
-              Drag to orbit · Scroll to zoom · Click any glowing target for its Cover Dossier
+        <div style="display:grid;grid-template-columns:${compact ? "1fr" : "minmax(290px,1.45fr) minmax(265px,1fr)"};gap:10px;align-items:stretch;">
+          <div style="position:relative;border-radius:10px;overflow:hidden;background:radial-gradient(circle at 50% 42%,rgba(30,58,138,0.35),rgba(2,6,23,0.96) 72%);border:1px solid rgba(56,189,248,0.22);min-height:${compact ? "330px" : "385px"};">
+            <canvas class="a3d-canvas" style="width:100%;height:${compact ? "330px" : "385px"};display:block;cursor:grab;touch-action:none;"></canvas>
+            <div style="position:absolute;left:8px;bottom:6px;font-size:0.68rem;color:#94a3b8;pointer-events:none;background:rgba(2,6,23,0.68);padding:2px 7px;border-radius:6px;">
+              Bottom = Built (L0) · Middle = ★ Live Now (L2) · Top = 👑 Millennium Apex (L5) · Click any node
             </div>
-            <div style="position:absolute;right:8px;top:6px;display:flex;gap:6px;flex-wrap:wrap;font-size:0.66rem;pointer-events:none;background:rgba(2,6,23,0.65);padding:3px 7px;border-radius:6px;">
-              <span style="color:#34d399;">● Mastered</span>
+            <div style="position:absolute;right:8px;top:6px;display:flex;gap:6px;flex-wrap:wrap;font-size:0.66rem;pointer-events:none;background:rgba(2,6,23,0.68);padding:3px 7px;border-radius:6px;">
+              <span style="color:#ffffff;">★ Live Now</span>
+              <span style="color:#34d399;">● Done</span>
               <span style="color:#38bdf8;">● Climbing</span>
-              <span style="color:#fbbf24;">● Choke Point</span>
-              <span style="color:#c084fc;">● Millennium Apex</span>
+              <span style="color:#fbbf24;">● Next Gate</span>
+              <span style="color:#c084fc;">● Apex</span>
             </div>
           </div>
-          <div class="a3d-cover" style="border-radius:10px;background:rgba(15,23,42,0.88);border:1px solid rgba(148,163,184,0.24);padding:10px 12px;display:flex;flex-direction:column;justify-content:space-between;font-size:0.78rem;overflow-y:auto;max-height:${compact ? "340px" : "370px"};">
+          <div class="a3d-cover" style="border-radius:10px;background:rgba(15,23,42,0.88);border:1px solid rgba(148,163,184,0.24);padding:10px 12px;display:flex;flex-direction:column;justify-content:space-between;font-size:0.78rem;overflow-y:auto;max-height:${compact ? "360px" : "385px"};">
             <div style="color:#94a3b8;">Loading live 4-brain ascent telemetry…</div>
           </div>
         </div>
@@ -64,6 +67,7 @@
     const canvas = root.querySelector(".a3d-canvas");
     const ctx = canvas.getContext("2d");
     const hubBadge = root.querySelector(".a3d-hub-badge");
+    const overallEl = root.querySelector(".a3d-overall-bar");
     const lbEl = root.querySelector(".a3d-leaderboard");
     const avEl = root.querySelector(".a3d-avenues");
     const coverEl = root.querySelector(".a3d-cover");
@@ -79,14 +83,20 @@
     let dragging = false;
     let moved = false;
     let lastX = 0, lastY = 0;
-    let selectedId = defaultFocus !== "all" ? defaultFocus : "summit_riemann";
+    let selectedId = defaultSelected;
     let focusAvenue = defaultFocus;
+    let focusTier = null;
     let projected = [];
     let animTime = 0;
     let rafId = 0;
 
-    function getAncestorAndDescendantSet(targetId) {
-      if (!graph || !targetId || targetId === "all") return null;
+    function getHighlightSet() {
+      if (!graph) return null;
+      if (focusTier !== null) {
+        return new Set(graph.nodes.filter((n) => Number(n.tier) === focusTier).map((n) => n.id));
+      }
+      const targetId = focusAvenue;
+      if (!targetId || targetId === "all") return null;
       const keep = new Set([targetId]);
       // Walk prerequisites downward (ancestors)
       let changed = true;
@@ -142,40 +152,52 @@
         : `<span style="color:#c084fc;font-size:0.71rem;font-weight:700;">Summit Apex Target</span>`;
 
       const pct = Math.max(0, Math.min(100, Number(node.pct || 0)));
+      const relBadge = node.relation_badge || `${st.label} · L${node.tier}`;
+      const relNote = node.relation_note || "";
+      const cDone = Number(node.checklist_done ?? (cov.what_it_takes || []).filter((i) => i.done).length);
+      const cTot = Number(node.checklist_total ?? (cov.what_it_takes || []).length);
+      const relBg = node.is_current ? "rgba(56,189,248,0.16)" : (node.levels_above_current > 0 ? "rgba(192,132,252,0.14)" : "rgba(52,211,153,0.14)");
+      const relBdr = node.is_current ? "rgba(56,189,248,0.55)" : (node.levels_above_current > 0 ? "rgba(192,132,252,0.45)" : "rgba(52,211,153,0.45)");
+      const relCol = node.is_current ? "#e0f2fe" : (node.levels_above_current > 0 ? "#f3e8ff" : "#a7f3d0");
       coverEl.innerHTML = `
         <div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px;">
-            <span style="padding:2px 7px;border-radius:999px;font-size:0.67rem;font-weight:700;background:${st.glow};color:#fff;border:1px solid ${st.fill};">${st.label} · TIER ${node.tier}</span>
-            <span style="font-size:0.74rem;font-weight:700;color:${st.fill};">${pct.toFixed(1)}%</span>
+            <span style="padding:2px 8px;border-radius:999px;font-size:0.67rem;font-weight:800;background:${st.glow};color:#fff;border:1px solid ${st.fill};">${esc(relBadge)}</span>
+            <span style="font-size:0.78rem;font-weight:800;color:${st.fill};">${pct.toFixed(1)}%</span>
           </div>
           <div style="font-size:0.95rem;font-weight:800;color:#f8fafc;margin-bottom:3px;">${esc(node.label)}</div>
-          <div style="font-size:0.74rem;color:#94a3b8;margin-bottom:7px;">${esc(cov.tagline || "")}</div>
+          ${relNote ? `<div style="padding:5px 8px;border-radius:7px;background:${relBg};border:1px solid ${relBdr};font-size:0.71rem;color:${relCol};margin-bottom:6px;line-height:1.35;">${esc(relNote)}</div>` : ""}
+          <div style="font-size:0.73rem;color:#94a3b8;margin-bottom:7px;">${esc(cov.tagline || "")}</div>
           <div style="margin-bottom:8px;">
             <div style="display:flex;justify-content:space-between;font-size:0.72rem;margin-bottom:3px;">
-              <span style="color:#cbd5e1;">Current Progress</span>
+              <span style="color:#cbd5e1;">Target Progress</span>
               <strong style="color:${st.text};">${esc(node.progress_text || "")}</strong>
             </div>
             <div style="height:7px;background:#020617;border-radius:999px;overflow:hidden;border:1px solid rgba(255,255,255,0.08);">
               <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,${st.fill},#e2e8f0);transition:width 0.35s ease;"></div>
             </div>
           </div>
-          <div style="font-size:0.73rem;font-weight:700;color:#7dd3fc;margin-bottom:4px;">What It Takes to Hit This Target</div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;">
+            <span style="font-size:0.73rem;font-weight:700;color:#7dd3fc;">What It Takes to Hit This Target</span>
+            <span style="font-size:0.69rem;color:#94a3b8;">${cDone}/${cTot} steps done</span>
+          </div>
           <ul style="list-style:none;padding:0;margin:0 0 8px 0;font-size:0.74rem;line-height:1.4;">${checklistHtml}</ul>
           <div style="padding:6px 8px;border-radius:7px;background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.28);font-size:0.72rem;color:#fde68a;margin-bottom:7px;">
             <strong>Current Blocker / Status:</strong> ${esc(cov.blocker || "")}
           </div>
           <div style="margin-bottom:6px;">
-            <div style="font-size:0.69rem;color:#94a3b8;margin-bottom:3px;">Avenues Feeding This Target:</div>
+            <div style="font-size:0.69rem;color:#94a3b8;margin-bottom:3px;">Avenues Feeding From Below:</div>
             <div style="display:flex;gap:4px;flex-wrap:wrap;">${preHtml}</div>
           </div>
           <div>
-            <div style="font-size:0.69rem;color:#94a3b8;margin-bottom:3px;">Unlocks Above:</div>
+            <div style="font-size:0.69rem;color:#94a3b8;margin-bottom:3px;">Next Level Unlocked Above:</div>
             <div style="display:flex;gap:4px;flex-wrap:wrap;">${unlHtml}</div>
           </div>
         </div>
       `;
       coverEl.querySelectorAll(".a3d-jump").forEach((b) => {
         b.addEventListener("click", () => {
+          focusTier = null;
           selectedId = b.dataset.id;
           focusAvenue = selectedId;
           syncAvenuePills();
@@ -185,13 +207,22 @@
     }
 
     function syncAvenuePills() {
-      if (!avEl) return;
-      avEl.querySelectorAll(".a3d-av-pill").forEach((b) => {
-        const active = b.dataset.av === focusAvenue;
-        b.style.background = active ? "rgba(56,189,248,0.25)" : "rgba(15,23,42,0.85)";
-        b.style.borderColor = active ? "#38bdf8" : "rgba(148,163,184,0.28)";
-        b.style.color = active ? "#e0f2fe" : "#94a3b8";
-      });
+      if (avEl) {
+        avEl.querySelectorAll(".a3d-av-pill").forEach((b) => {
+          const active = focusTier === null && b.dataset.av === focusAvenue;
+          b.style.background = active ? "rgba(56,189,248,0.25)" : "rgba(15,23,42,0.85)";
+          b.style.borderColor = active ? "#38bdf8" : "rgba(148,163,184,0.28)";
+          b.style.color = active ? "#e0f2fe" : "#94a3b8";
+        });
+      }
+      if (overallEl) {
+        overallEl.querySelectorAll(".a3d-tier-pill").forEach((b) => {
+          const t = Number(b.dataset.tier);
+          const active = focusTier === t;
+          b.style.outline = active ? "2px solid #ffffff" : "none";
+          b.style.background = active ? "rgba(56,189,248,0.28)" : b.dataset.bg;
+        });
+      }
     }
 
     function renderMeta() {
@@ -199,17 +230,74 @@
       const hub = graph.hub || {};
       const sv = hub.services || {};
       const connCount = [sv.localgravity, sv.sciencebot, sv.mathwhiz, sv.horizonbot].filter(Boolean).length;
-      hubBadge.textContent = `🔌 ${hub.name || "LocalGravity"} · ${connCount}/4 Brains Live`;
+      hubBadge.textContent = hub.connected
+        ? `🔌 ${hub.name || "LocalGravity"} · ${connCount}/4 Brains Live`
+        : `⚠ ${hub.name || "Standalone"} · ${connCount}/4 Brains`;
+      hubBadge.style.color = hub.connected ? "#6ee7b7" : "#fde68a";
+
+      if (overallEl) {
+        const sum = graph.summary || {};
+        const ovPct = Number(sum.overall_pct ?? 0);
+        const tDone = Number(sum.targets_done ?? 0);
+        const tTot = Number(sum.targets_total ?? (graph.nodes || []).length);
+        const tDonePct = Number(sum.targets_done_pct ?? (tTot ? (100 * tDone / tTot) : 0));
+        const cDone = Number(sum.checklist_done ?? 0);
+        const cTot = Number(sum.checklist_total ?? 0);
+        const cPct = Number(sum.checklist_pct ?? 0);
+        const tiers = Array.isArray(sum.tiers) ? sum.tiers : [];
+        const tierPills = tiers.map((tr) => {
+          const bg = tr.done >= tr.total
+            ? "rgba(16,185,129,0.16)"
+            : (tr.is_current_band ? "rgba(56,189,248,0.18)" : (tr.tier === 5 ? "rgba(168,85,247,0.16)" : "rgba(30,41,59,0.75)"));
+          const bdr = tr.done >= tr.total
+            ? "rgba(52,211,153,0.45)"
+            : (tr.is_current_band ? "rgba(56,189,248,0.65)" : (tr.tier === 5 ? "rgba(192,132,252,0.45)" : "rgba(148,163,184,0.28)"));
+          const txt = tr.done >= tr.total ? "#6ee7b7" : (tr.is_current_band ? "#e0f2fe" : (tr.tier === 5 ? "#e9d5ff" : "#cbd5e1"));
+          const mark = tr.done >= tr.total ? "✓" : (tr.is_current_band ? "★" : "");
+          return `<button type="button" class="a3d-tier-pill" data-tier="${tr.tier}" data-bg="${bg}" title="Filter ${esc(tr.name)} (${tr.done}/${tr.total} done, ${tr.avg_pct}% progress)" style="flex:1;min-width:92px;padding:4px 6px;border-radius:7px;border:1px solid ${bdr};background:${bg};color:${txt};font-size:0.68rem;cursor:pointer;text-align:left;">
+            <div style="display:flex;justify-content:space-between;font-weight:700;"><span>${mark ? mark + " " : ""}${esc(tr.code)}</span><span>${tr.avg_pct.toFixed(0)}%</span></div>
+            <div style="font-size:0.64rem;opacity:0.86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(tr.name)} (${tr.done}/${tr.total})</div>
+          </button>`;
+        }).join("");
+        overallEl.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:5px;">
+            <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:0.84rem;color:#f8fafc;">🎯 Overall Ascent Progress: <span style="color:#38bdf8;">${ovPct.toFixed(1)}%</span></strong>
+              <span style="font-size:0.74rem;color:#6ee7b7;font-weight:700;">${tDone}/${tTot} Targets Completed (${tDonePct.toFixed(0)}%)</span>
+            </div>
+            <span style="font-size:0.72rem;color:#94a3b8;">Checklist Steps: <strong style="color:#e2e8f0;">${cDone}/${cTot} (${cPct.toFixed(0)}%)</strong> · Standing on <strong style="color:#7dd3fc;">L2 ★ Live Now</strong> (3 levels below Apex)</span>
+          </div>
+          <div style="height:8px;background:#020617;border-radius:999px;overflow:hidden;border:1px solid rgba(255,255,255,0.08);margin-bottom:7px;">
+            <div style="height:100%;width:${Math.max(2, Math.min(100, ovPct))}%;background:linear-gradient(90deg,#10b981,#38bdf8,#c084fc);transition:width 0.35s ease;"></div>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">${tierPills}</div>
+        `;
+        overallEl.querySelectorAll(".a3d-tier-pill").forEach((b) => {
+          b.addEventListener("click", () => {
+            const t = Number(b.dataset.tier);
+            focusTier = focusTier === t ? null : t;
+            if (focusTier !== null) {
+              const firstOnTier = graph.nodes.find((n) => Number(n.tier) === focusTier);
+              if (firstOnTier) selectedId = firstOnTier.id;
+              focusAvenue = "all";
+            }
+            syncAvenuePills();
+            renderCover(selectedId);
+          });
+        });
+      }
 
       if (lbEl && Array.isArray(graph.leaderboard)) {
         lbEl.innerHTML = graph.leaderboard.map((b, idx) => {
           const medal = idx === 0 ? "🥇" : (idx === 1 ? "🥈" : (idx === 2 ? "🥉" : "⚡"));
-          return `<div style="padding:5px 8px;border-radius:8px;background:rgba(15,23,42,0.85);border:1px solid ${b.color}55;font-size:0.72rem;">
-            <div style="display:flex;justify-content:space-between;align-items:baseline;">
+          const bpct = b.brain_pct != null ? `${Number(b.brain_pct).toFixed(0)}%` : `${b.score} pts`;
+          return `<div style="padding:5px 8px;border-radius:8px;background:rgba(15,23,42,0.85);border:1px solid ${b.color}55;font-size:0.71rem;">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:4px;">
               <strong style="color:${b.color};">${medal} ${esc(b.name)}</strong>
-              <span style="color:#f8fafc;font-weight:800;">${b.score} pts</span>
+              <span style="color:#f8fafc;font-weight:800;">${bpct}</span>
             </div>
-            <div style="color:#94a3b8;font-size:0.68rem;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(b.metric)}</div>
+            ${b.current_level ? `<div style="color:#e2e8f0;font-size:0.67rem;margin-top:2px;">Now: <strong>${esc(b.current_level)}</strong> → <span style="color:#fde68a;">${esc(b.next_target || "")}</span></div>` : ""}
+            <div style="color:#94a3b8;font-size:0.66rem;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(b.metric)}</div>
           </div>`;
         }).join("");
       }
@@ -220,6 +308,7 @@
         ).join("");
         avEl.querySelectorAll(".a3d-av-pill").forEach((b) => {
           b.addEventListener("click", () => {
+            focusTier = null;
             focusAvenue = b.dataset.av;
             if (focusAvenue !== "all") selectedId = focusAvenue;
             syncAvenuePills();
@@ -267,17 +356,18 @@
       animTime += 0.016;
       if (autoSpin && !dragging) rotY += 0.0042;
 
-      // Draw translucent 3D altitude rings (Tier 0 .. Tier 5)
+      // Draw translucent 3D altitude rings (Tier 0 .. Tier 5) + left-edge altimeter level tags
       const ringSpecs = [
-        { tier: 0, r: 1.05, col: "rgba(52,211,153,0.13)" },
-        { tier: 1, r: 0.96, col: "rgba(56,189,248,0.12)" },
-        { tier: 2, r: 0.85, col: "rgba(56,189,248,0.15)" },
-        { tier: 3, r: 0.72, col: "rgba(251,191,36,0.15)" },
-        { tier: 4, r: 0.56, col: "rgba(192,132,252,0.15)" },
-        { tier: 5, r: 0.34, col: "rgba(216,180,254,0.28)" },
+        { tier: 0, r: 1.05, col: "rgba(52,211,153,0.16)",  lbl: "L0 BASE",      lblCol: "#6ee7b7" },
+        { tier: 1, r: 0.96, col: "rgba(56,189,248,0.14)",  lbl: "L1 SKILLS",    lblCol: "#94a3b8" },
+        { tier: 2, r: 0.85, col: "rgba(56,189,248,0.34)",  lbl: "L2 ★ NOW",     lblCol: "#7dd3fc" },
+        { tier: 3, r: 0.72, col: "rgba(251,191,36,0.24)",  lbl: "L3 NEXT +1",   lblCol: "#fde68a" },
+        { tier: 4, r: 0.56, col: "rgba(192,132,252,0.18)", lbl: "L4 FRONTIER",  lblCol: "#d8b4fe" },
+        { tier: 5, r: 0.34, col: "rgba(216,180,254,0.36)", lbl: "L5 👑 APEX",   lblCol: "#f3e8ff" },
       ];
       for (const rs of ringSpecs) {
         const y = (rs.tier - 2.45) * 0.44;
+        const isFocusTier = focusTier === rs.tier;
         ctx.beginPath();
         for (let k = 0; k <= 48; k++) {
           const a = (k / 48) * Math.PI * 2;
@@ -285,12 +375,21 @@
           if (k === 0) ctx.moveTo(p.sx, p.sy);
           else ctx.lineTo(p.sx, p.sy);
         }
-        ctx.strokeStyle = rs.col;
-        ctx.lineWidth = rs.tier === 5 ? 1.5 : 1.0;
+        ctx.strokeStyle = isFocusTier ? "#ffffff" : rs.col;
+        ctx.lineWidth = isFocusTier ? 2.2 : (rs.tier === 2 || rs.tier === 5 ? 1.6 : 1.0);
         ctx.stroke();
-      }
 
-      const highlightSet = getAncestorAndDescendantSet(focusAvenue);
+        // Altimeter label on left edge aligned with ring's vertical center
+        const centerP = project3D(0, y, 0, cw, ch);
+        ctx.font = `${rs.tier === 2 || rs.tier === 5 || isFocusTier ? "800" : "600"} 9px system-ui, sans-serif`;
+        ctx.textAlign = "left";
+        ctx.fillStyle = isFocusTier ? "#ffffff" : rs.lblCol;
+        ctx.globalAlpha = focusTier !== null && !isFocusTier ? 0.35 : 0.9;
+        ctx.fillText(rs.lbl, 8, centerP.sy + 3);
+      }
+      ctx.globalAlpha = 1.0;
+
+      const highlightSet = getHighlightSet();
       const posMap = {};
       projected = [];
       for (const n of graph.nodes) {
@@ -368,6 +467,18 @@
         ctx.lineWidth = isSel ? 2.4 : 1.7;
         ctx.stroke();
 
+        // White dashed beacon ring for ★ Live Now nodes so "where we are" stands out immediately
+        if (n.is_current && onPath) {
+          ctx.save();
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.arc(item.sx, item.sy, baseR + 6.0, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(255,255,255,0.82)";
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+          ctx.restore();
+        }
+
         // Label (always visible on foreground, summit, selected, or focused avenue)
         if (isSel || n.status === "summit" || (onPath && (highlightSet || item.z > -0.25))) {
           ctx.font = `${isSel || n.status === "summit" ? "700 10.5px" : "600 9.5px"} system-ui, sans-serif`;
@@ -404,6 +515,7 @@
           const it = projected[i];
           const d = Math.hypot(mx - it.sx, my - it.sy);
           if (d <= (it.hitR || 14)) {
+            focusTier = null;
             selectedId = it.node.id;
             focusAvenue = selectedId;
             syncAvenuePills();
@@ -424,8 +536,9 @@
     });
     resetBtn.addEventListener("click", () => {
       rotY = 0.55; rotX = 0.34; zoom = 1.0;
-      focusAvenue = defaultFocus;
-      selectedId = defaultFocus !== "all" ? defaultFocus : "summit_riemann";
+      focusTier = null;
+      focusAvenue = "all";
+      selectedId = defaultSelected;
       syncAvenuePills();
       renderCover(selectedId);
     });

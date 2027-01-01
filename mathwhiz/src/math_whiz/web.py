@@ -5061,12 +5061,13 @@ async function pollLoop() {
 }
 setTimeout(pollLoop, 3000);
 </script>
-<script src="/static/ascent_3d.js?v=1"></script>
+<script src="/static/ascent_3d.js?v=2"></script>
 <script>
 if (window.mountAscent3D && document.getElementById('mathAscent3DMount')) {
   window.mountAscent3D('mathAscent3DMount', {
     apiUrl: '/api/ascent-graph?focus=math',
-    defaultFocus: 'math_minif2f',
+    defaultFocus: 'all',
+    defaultSelected: 'math_minif2f',
     title: 'MathWhiz 3D Millennium Prize Ascent Spire',
   });
 }

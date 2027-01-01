@@ -222,11 +222,11 @@ def build_ascent_graph(focus: str = "all", hub_name: str = "LocalGravity (:8420)
     cb_pct = round(100.0 * sc["codebot_repairs"] / max(1, sc["codebot_attempted"]), 1) if sc["codebot_attempted"] else 75.0
     resc_total = mw["rescued_429"] + mw["rescued_autoclose"] + mw["rescued_autotrim"]
 
-    # Summit composite altitude percentages (honest stepping-stone progress toward each apex!)
-    riemann_pct = round(0.35 * min(100.0, m2f_pct) + 0.45 * grad_pct + 0.20 * min(100.0, mw["zeta_proved"] * 35.0), 1)
-    ym_pct = round(0.30 * r81_pct + 0.35 * grad_pct + 0.20 * min(100.0, mw["spectral_proved"] * 25.0) + 0.15 * bh_pct, 1)
-    ns_pct = round(0.35 * grad_pct + 0.35 * min(100.0, sc["fluids_verified"] * 8.0 + 40.0) + 0.30 * min(100.0, sc["mk9_kit_pct"]), 1)
-    qg_pct = round(0.45 * bh_pct + 0.30 * min(100.0, sc["mk9_gate30_pct"]) + 0.25 * min(100.0, 100.0 * sc["catalogs"] / 22.0), 1)
+    # Honest stepping-stone progress for Tier 5 Apex summits (scaled to real open-problem distance, max 35% before L4 closes)
+    riemann_pct = round(min(30.0, 0.12 * min(100.0, m2f_pct) + 0.14 * grad_pct + 0.04 * min(100.0, mw["zeta_proved"] * 50.0)), 1)
+    ym_pct = round(min(30.0, 0.08 * r81_pct + 0.14 * grad_pct + 0.05 * min(100.0, mw["spectral_proved"] * 20.0) + 0.03 * bh_pct), 1)
+    ns_pct = round(min(30.0, 0.10 * grad_pct + 0.12 * min(100.0, sc["fluids_verified"] * 8.0 + 30.0) + 0.08 * min(100.0, sc["mk9_kit_pct"])), 1)
+    qg_pct = round(min(35.0, 0.16 * bh_pct + 0.10 * min(100.0, sc["mk9_gate30_pct"]) + 0.09 * min(100.0, 100.0 * sc["catalogs"] / 22.0)), 1)
 
     nodes: list[dict[str, Any]] = [
         # --- TIER 0: Base Flight-Stabilization Ring (y = 0) ---
@@ -329,8 +329,8 @@ def build_ascent_graph(focus: str = "all", hub_name: str = "LocalGravity (:8420)
             },
         },
         {
-            "id": "code_30", "label": "CodeBot 3.0 Repair", "short": "CodeBot 3.0",
-            "brain": "code", "tier": 1, "angle": 145, "radius": 0.96,
+            "id": "code_30", "label": "★ CodeBot 3.0 (Live Now)", "short": "★ CodeBot 3.0",
+            "brain": "code", "tier": 1, "angle": 145, "radius": 0.96, "is_current": True,
             "status": "mastered" if sc["codebot_tools"] >= 40 else "active", "pct": min(100.0, max(78.0, cb_pct)),
             "progress_text": f"8B Qwen3 · {sc['codebot_repairs']:,} rescues · {sc['codebot_tools']} tools",
             "cover": {
@@ -379,8 +379,8 @@ def build_ascent_graph(focus: str = "all", hub_name: str = "LocalGravity (:8420)
 
         # --- TIER 2: Live Production Brains (y = 2) ---
         {
-            "id": "math_minif2f", "label": "MiniF2F & Blind (8.2)", "short": f"MiniF2F {m2f_pct:.0f}%",
-            "brain": "math", "tier": 2, "angle": 25, "radius": 0.85,
+            "id": "math_minif2f", "label": "★ MiniF2F & Blind (Live Now · 8.2)", "short": f"★ MiniF2F {m2f_pct:.0f}%",
+            "brain": "math", "tier": 2, "angle": 25, "radius": 0.85, "is_current": True,
             "status": "mastered" if m2f_p >= m2f_goal else "active", "pct": m2f_pct,
             "progress_text": f"{m2f_p}/{m2f_t} ({m2f_pct}% · goal {m2f_goal})",
             "cover": {
@@ -395,8 +395,8 @@ def build_ascent_graph(focus: str = "all", hub_name: str = "LocalGravity (:8420)
             },
         },
         {
-            "id": "math_grad_v4", "label": "Grad Mathlib Prelims (8.3)", "short": f"Grad {grad_p}/{grad_t}",
-            "brain": "math", "tier": 2, "angle": 95, "radius": 0.85,
+            "id": "math_grad_v4", "label": "★ Grad Mathlib Prelims (Now · 8.3)", "short": f"★ Grad {grad_p}/{grad_t}",
+            "brain": "math", "tier": 2, "angle": 95, "radius": 0.85, "is_current": True,
             "status": "mastered" if grad_p >= grad_t else "bottleneck", "pct": grad_pct,
             "progress_text": f"{grad_p}/{grad_t} ({grad_pct}% · only {grad_t - grad_p} left!)",
             "cover": {
@@ -411,8 +411,8 @@ def build_ascent_graph(focus: str = "all", hub_name: str = "LocalGravity (:8420)
             },
         },
         {
-            "id": "sci_mk9", "label": "ScienceBot Mk9 Live", "short": "ScienceBot Mk9",
-            "brain": "science", "tier": 2, "angle": 190, "radius": 0.85,
+            "id": "sci_mk9", "label": "★ ScienceBot Mk9 (Live Now)", "short": "★ Mk9 NOW",
+            "brain": "science", "tier": 2, "angle": 190, "radius": 0.85, "is_current": True,
             "status": "active", "pct": max(mk9_climb_pct, round(100.0 * sc["mk9_val_clean"] / max(1, sc["mk9_val_total"]), 1)),
             "progress_text": f"{sc['mk9_verified']}/{sc['mk9_total']} live ({mk9_rate}%) · {sc['mk9_val_clean']}/{sc['mk9_val_total']} Val-Gate",
             "cover": {
@@ -443,8 +443,8 @@ def build_ascent_graph(focus: str = "all", hub_name: str = "LocalGravity (:8420)
             },
         },
         {
-            "id": "bh_bounds", "label": "Beyond-Kerr & LIGO Echoes", "short": "BH Bounds",
-            "brain": "horizon", "tier": 2, "angle": 325, "radius": 0.85,
+            "id": "bh_bounds", "label": "★ Beyond-Kerr & Echoes (Live Now)", "short": "★ BH Bounds",
+            "brain": "horizon", "tier": 2, "angle": 325, "radius": 0.85, "is_current": True,
             "status": "active", "pct": 82.0,
             "progress_text": "431 Beyond-Kerr + 73 Axion Regge exclusions",
             "cover": {
@@ -461,7 +461,7 @@ def build_ascent_graph(focus: str = "all", hub_name: str = "LocalGravity (:8420)
 
         # --- TIER 3: Next High-Leverage Model Upgrades (y = 3) ---
         {
-            "id": "math_goedel_v3", "label": "Goedel-Prover-8B v3", "short": "Goedel v3",
+            "id": "math_goedel_v3", "label": "🎯 Goedel-Prover-8B v3 (Next Level)", "short": "🎯 Goedel v3 (+1)",
             "brain": "math", "tier": 3, "angle": 55, "radius": 0.72,
             "status": "bottleneck", "pct": min(95.0, round(100.0 * (mw["minif2f_proved"] + mw["packs_proved"]) / 420.0, 1)),
             "progress_text": f"Harvesting ({mw['minif2f_proved'] + mw['packs_proved']}/420 real proofs ready)",
@@ -477,7 +477,7 @@ def build_ascent_graph(focus: str = "all", hub_name: str = "LocalGravity (:8420)
             },
         },
         {
-            "id": "sci_mk10", "label": "ScienceBot Mk10 (Fresh Base)", "short": "Mk10 Base",
+            "id": "sci_mk10", "label": "🎯 ScienceBot Mk10 (Next Level)", "short": "🎯 Mk10 (+1)",
             "brain": "science", "tier": 3, "angle": 215, "radius": 0.72,
             "status": "bottleneck", "pct": min(95.0, round(100.0 * sc["mk9_verified"] / 300.0, 1)),
             "progress_text": f"{sc['mk9_verified']}/300 verified Mk9 runs harvested",
@@ -513,7 +513,7 @@ def build_ascent_graph(focus: str = "all", hub_name: str = "LocalGravity (:8420)
         {
             "id": "math_zeta_bridge", "label": "Zeta & Zero-Free Avenue", "short": "Zeta Avenue",
             "brain": "math", "tier": 4, "angle": 105, "radius": 0.56,
-            "status": "active" if mw["zeta_proved"] > 0 else "bottleneck", "pct": min(100.0, round(20.0 + mw["zeta_proved"] * 30.0 + 0.35 * grad_pct, 1)),
+            "status": "active" if mw["zeta_proved"] > 0 else "bottleneck", "pct": min(65.0, round(10.0 + min(2, mw["zeta_proved"]) * 18.0 + 0.18 * grad_pct, 1)),
             "progress_text": f"Zeta prelims proved: {mw['zeta_proved']} · Grad v4 {grad_p}/{grad_t}",
             "cover": {
                 "tagline": "Analytic number theory path: Euler product -> Re(s) > 1 -> PNT boundary Re(s) >= 1 -> zero-free strips.",
@@ -529,7 +529,7 @@ def build_ascent_graph(focus: str = "all", hub_name: str = "LocalGravity (:8420)
         {
             "id": "math_spectral_bridge", "label": "Sobolev & Mass Gap Avenue", "short": "Spectral Gap",
             "brain": "math", "tier": 4, "angle": 195, "radius": 0.56,
-            "status": "active", "pct": min(100.0, round(25.0 + mw["spectral_proved"] * 12.0 + 0.30 * grad_pct, 1)),
+            "status": "active", "pct": min(65.0, round(15.0 + min(4, mw["spectral_proved"]) * 6.0 + 0.18 * grad_pct, 1)),
             "progress_text": f"{mw['spectral_proved']} Hilbert/Sobolev/Spectral proofs",
             "cover": {
                 "tagline": "Functional-analytic avenue: Hilbert norms -> Sobolev embeddings -> coercive spectral gaps.",
@@ -545,7 +545,7 @@ def build_ascent_graph(focus: str = "all", hub_name: str = "LocalGravity (:8420)
         {
             "id": "sci_unified_laws", "label": "Cross-Catalog Physical Laws", "short": "Unified Laws",
             "brain": "science", "tier": 4, "angle": 295, "radius": 0.56,
-            "status": "active", "pct": min(95.0, round(35.0 + 0.45 * bh_pct, 1)),
+            "status": "active", "pct": min(60.0, round(18.0 + 0.22 * bh_pct, 1)),
             "progress_text": f"41 clean publishable drafts · {sc['catalogs']} catalogs",
             "cover": {
                 "tagline": "Connecting empirical scaling laws across astrophysics, nuclear, condensed matter & GR.",
@@ -670,17 +670,129 @@ def build_ascent_graph(focus: str = "all", hub_name: str = "LocalGravity (:8420)
         {"from": "bh_bounds", "to": "summit_quantum_gravity"},
     ]
 
-    # Live 4-Brain Competition Leaderboard (altitude score 0-1000)
+    # Tier definitions + per-node level-distance metadata so users immediately see "where we are" vs "levels up"
+    tier_meta = {
+        0: {"code": "L0", "name": "Base Floor", "short": "L0 BASE"},
+        1: {"code": "L1", "name": "Skills & Tools", "short": "L1 SKILLS"},
+        2: {"code": "L2", "name": "Live Now ★", "short": "L2 ★ NOW"},
+        3: {"code": "L3", "name": "Next Upgrade (+1)", "short": "L3 NEXT +1"},
+        4: {"code": "L4", "name": "Open Frontier (+2)", "short": "L4 FRONTIER"},
+        5: {"code": "L5", "name": "Millennium Apex (+3)", "short": "L5 APEX"},
+    }
+    brain_current_tier = {"math": 2, "science": 2, "horizon": 2, "code": 1, "summit": 2}
+    brain_current_label = {
+        "math": "L2 (MiniF2F & Grad v4)",
+        "science": "L2 (ScienceBot Mk9 Live)",
+        "horizon": "L2 (Beyond-Kerr Bounds)",
+        "code": "L1 (CodeBot 3.0 Mastered)",
+        "summit": "L2 (Live 4-Brain Cluster)",
+    }
+
+    checklist_done_total = 0
+    checklist_all_total = 0
+    targets_done = 0
+    for n in nodes:
+        t = int(n.get("tier") or 0)
+        tm = tier_meta.get(t, tier_meta[0])
+        n["tier_code"] = tm["code"]
+        n["tier_name"] = tm["name"]
+        cov = n.get("cover") or {}
+        items = cov.get("what_it_takes") or []
+        c_done = sum(1 for it in items if it.get("done"))
+        c_tot = len(items)
+        n["checklist_done"] = c_done
+        n["checklist_total"] = c_tot
+        checklist_done_total += c_done
+        checklist_all_total += c_tot
+        is_done = (n.get("status") == "mastered" or float(n.get("pct") or 0.0) >= 99.9) and (c_tot == 0 or c_done >= c_tot)
+        n["is_done"] = is_done
+        if is_done:
+            targets_done += 1
+
+        cur_t = brain_current_tier.get(str(n.get("brain") or "summit"), 2)
+        delta = t - cur_t
+        n["levels_above_current"] = delta
+        if is_done and not n.get("is_current"):
+            n["relation_badge"] = f"✓ DONE ({tm['code']})"
+            n["relation_note"] = f"Already completed on {tm['code']} ({tm['name']}). Foundation unlocked for higher levels."
+        elif n.get("is_current") or delta == 0:
+            n["relation_badge"] = f"★ YOU ARE HERE ({tm['code']})"
+            n["relation_note"] = f"Active live level right now ({brain_current_label.get(n['brain'], tm['name'])}). Finish remaining steps to climb to L{min(5, t + 1)}."
+        elif delta == 1:
+            n["relation_badge"] = f"🎯 NEXT LEVEL (+1 ABOVE {brain_current_label.get(n['brain'], 'CURRENT').split(' ')[0]})"
+            n["relation_note"] = f"1 level above where we stand today ({brain_current_label.get(n['brain'], 'L2')}). Hitting this is the next major upgrade."
+        elif delta == 2:
+            n["relation_badge"] = f"🚀 +2 LEVELS UP ({tm['code']})"
+            n["relation_note"] = f"2 levels above current standing ({brain_current_label.get(n['brain'], 'L2')}). Unlocked after the L3 upgrade."
+        else:
+            n["relation_badge"] = f"👑 +{max(1, delta)} LEVELS TO APEX ({tm['code']})"
+            n["relation_note"] = f"{max(1, delta)} levels above current standing ({brain_current_label.get(n['brain'], 'L2')}). Grand Summit goal."
+
+    targets_total = len(nodes)
+    overall_pct = round(sum(float(n.get("pct") or 0.0) for n in nodes) / max(1, targets_total), 1)
+    targets_done_pct = round(100.0 * targets_done / max(1, targets_total), 1)
+    checklist_pct = round(100.0 * checklist_done_total / max(1, checklist_all_total), 1)
+
+    tier_summary = []
+    for t in range(6):
+        tn = [n for n in nodes if int(n.get("tier") or 0) == t]
+        td = sum(1 for n in tn if n.get("is_done"))
+        tavg = round(sum(float(n.get("pct") or 0.0) for n in tn) / max(1, len(tn)), 1)
+        tm = tier_meta[t]
+        tier_summary.append({
+            "tier": t,
+            "code": tm["code"],
+            "name": tm["name"],
+            "short": tm["short"],
+            "done": td,
+            "total": len(tn),
+            "avg_pct": tavg,
+            "is_current_band": t == 2,
+        })
+
+    def _brain_avg(brain_ids: tuple[str, ...]) -> float:
+        bn = [n for n in nodes if n.get("brain") in brain_ids]
+        return round(sum(float(n.get("pct") or 0.0) for n in bn) / max(1, len(bn)), 1)
+
+    # Live 4-Brain Competition Leaderboard (altitude score 0-1000 + clear current vs next level)
     math_score = int(round(3.5 * r81_pct + 4.2 * m2f_pct + 2.3 * grad_pct))
     sci_score = int(round(3.0 * 100.0 + 3.8 * sc["mk9_gate30_pct"] + 3.2 * (100.0 * sc["mk9_val_clean"] / max(1, sc["mk9_val_total"]))))
     bh_score = int(round(6.5 * bh_pct + 3.5 * qg_pct))
     cb_score = int(round(6.0 * min(100.0, max(78.0, cb_pct)) + 4.0 * 88.0))
     leaderboard = sorted(
         [
-            {"brain": "math", "name": "MathWhiz (Goedel v2)", "score": math_score, "metric": f"MiniF2F {mw['minif2f_proved']}/{mw['minif2f_total']} · Grad {grad_p}/{grad_t}", "color": "#38bdf8"},
-            {"brain": "science", "name": "ScienceBot Mk9", "score": sci_score, "metric": f"{sc['catalogs']} Cats · {sc['mk9_verified']}/{sc['mk9_total']} live ({mk9_rate}%)", "color": "#4ade80"},
-            {"brain": "horizon", "name": "HorizonBot FP64", "score": bh_score, "metric": f"{sc['bh_done']}/{sc['bh_total']} sweeps · {sc['bh_points']:,} pts", "color": "#c084fc"},
-            {"brain": "code", "name": "CodeBot 3.0", "score": cb_score, "metric": f"{sc['codebot_repairs']:,} rescues · {sc['codebot_tools']} tools", "color": "#fbbf24"},
+            {
+                "brain": "math", "name": "MathWhiz (Goedel v2)", "score": math_score,
+                "brain_pct": _brain_avg(("math",)),
+                "current_level": f"L2 · MiniF2F {m2f_pct:.0f}%",
+                "next_target": "L3 · Goedel v3 (+1 lvl)",
+                "metric": f"MiniF2F {mw['minif2f_proved']}/{mw['minif2f_total']} · Grad {grad_p}/{grad_t}",
+                "color": "#38bdf8",
+            },
+            {
+                "brain": "science", "name": "ScienceBot Mk9", "score": sci_score,
+                "brain_pct": _brain_avg(("science",)),
+                "current_level": "L2 · Mk9 Live ★",
+                "next_target": f"L3 · Mk10 (+1 lvl · {sc['mk9_verified']}/300)",
+                "metric": f"{sc['catalogs']} Cats · {sc['mk9_verified']}/{sc['mk9_total']} live ({mk9_rate}%)",
+                "color": "#4ade80",
+            },
+            {
+                "brain": "horizon", "name": "HorizonBot FP64", "score": bh_score,
+                "brain_pct": _brain_avg(("horizon",)),
+                "current_level": "L2 · BH Bounds (82%)",
+                "next_target": "L4 · Unified Laws (+2 lvls)",
+                "metric": f"{sc['bh_done']}/{sc['bh_total']} sweeps · {sc['bh_points']:,} pts",
+                "color": "#c084fc",
+            },
+            {
+                "brain": "code", "name": "CodeBot 3.0", "score": cb_score,
+                "brain_pct": _brain_avg(("code",)),
+                "current_level": "L1 · Mastered ✓",
+                "next_target": "Powers L2 Mk9 → L3 Mk10",
+                "metric": f"{sc['codebot_repairs']:,} rescues · {sc['codebot_tools']} tools",
+                "color": "#fbbf24",
+            },
         ],
         key=lambda x: -x["score"],
     )
@@ -688,6 +800,17 @@ def build_ascent_graph(focus: str = "all", hub_name: str = "LocalGravity (:8420)
     return {
         "updated_at": time.time(),
         "focus": focus,
+        "summary": {
+            "overall_pct": overall_pct,
+            "targets_done": targets_done,
+            "targets_total": targets_total,
+            "targets_done_pct": targets_done_pct,
+            "checklist_done": checklist_done_total,
+            "checklist_total": checklist_all_total,
+            "checklist_pct": checklist_pct,
+            "current_tier": 2,
+            "tiers": tier_summary,
+        },
         "hub": {
             "name": hub_name,
             "connected": True,
@@ -700,13 +823,13 @@ def build_ascent_graph(focus: str = "all", hub_name: str = "LocalGravity (:8420)
         },
         "leaderboard": leaderboard,
         "focus_avenues": [
-            {"id": "all", "label": "All Brains"},
+            {"id": "all", "label": "All Levels (Full Spire)"},
+            {"id": "sci_mk9", "label": "★ Mk9 (Now) → Mk10"},
+            {"id": "math_minif2f", "label": "★ MiniF2F → Goedel v3"},
             {"id": "summit_riemann", "label": "👑 Riemann"},
             {"id": "summit_yang_mills", "label": "👑 Yang–Mills"},
             {"id": "summit_navier_stokes", "label": "👑 Navier–Stokes"},
             {"id": "summit_quantum_gravity", "label": "👑 Beyond-Kerr"},
-            {"id": "math_minif2f", "label": "MiniF2F 85%"},
-            {"id": "sci_mk10", "label": "ScienceBot Mk10"},
         ],
         "nodes": nodes,
         "edges": edges,
