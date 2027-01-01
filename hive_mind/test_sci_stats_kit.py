@@ -170,5 +170,17 @@ def test_autocorrelation_adjusted_test_bretherton_and_circular_shift():
     assert res_buoy["verdict"] == "CONFIRMED"
     assert res_buoy["n_eff_disc"] < res_buoy["n_disc"]
 
+    # 4. 3-array positional shorthand (x_arr, y_arr, ctrl_arr) + n_perm= alias
+    wx = np.array([r["wind_ms"] for r in buoys], dtype=float)
+    wy = np.array([r["wave_steepness"] for r in buoys], dtype=float)
+    wc = np.array([r["pressure_hpa"] for r in buoys], dtype=float)
+    res_3 = autocorrelation_adjusted_test(wx, wy, wc, n_perm=200)
+    assert res_3["ok"] is True and res_3["verdict"] == "CONFIRMED"
+    res_p3 = partial_ols_test(wx, wy, wc, n_perm=100)
+    assert res_p3["ok"] is True and res_p3["verdict"] == "CONFIRMED"
+    res_s3 = spearman_holdout_test(wx, wy, wc, n_perm=100)
+    assert res_s3["ok"] is True and res_s3["verdict"] == "CONFIRMED"
+
+
 
 

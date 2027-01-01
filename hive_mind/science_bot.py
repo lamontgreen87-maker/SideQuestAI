@@ -2352,12 +2352,12 @@ def _run_experiment_code(code: str, timeout_s: int = 25) -> Dict[str, Any]:
             ])
         needs_stats_kit = any(
             tok in clean_code
-            for tok in ("sci_stats_kit", "partial_ols_test", "power_law_test", "spearman_holdout_test", "sign_asymmetry_test", "group_comparison_test", "finite_arrays")
+            for tok in ("sci_stats_kit", "partial_ols_test", "power_law_test", "spearman_holdout_test", "sign_asymmetry_test", "group_comparison_test", "autocorrelation_adjusted_test", "finite_arrays")
         )
         if needs_stats_kit:
             preamble.extend([
                 "try:",
-                "    from sci_stats_kit import partial_ols_test, power_law_test, spearman_holdout_test, sign_asymmetry_test, group_comparison_test, finite_arrays",
+                "    from sci_stats_kit import partial_ols_test, power_law_test, spearman_holdout_test, sign_asymmetry_test, group_comparison_test, autocorrelation_adjusted_test, finite_arrays",
                 "except Exception:",
                 "    pass",
             ])

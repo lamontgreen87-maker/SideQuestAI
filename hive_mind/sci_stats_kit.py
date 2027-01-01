@@ -26,6 +26,7 @@ __all__ = [
     "spearman_rank_correlation",
     "sign_asymmetry_test",
     "group_comparison_test",
+    "autocorrelation_adjusted_test",
     "extract_splits",
 ]
 
@@ -43,8 +44,16 @@ _STATS_KEY_ALIASES: Dict[str, Tuple[str, ...]] = {
     "r_disc": ("partial_r_disc", "rho_disc"),
     "r_hold": ("partial_r_hold", "rho_hold"),
     "rho": ("rho_disc", "partial_r_disc"),
+    "rho_disc": ("rho_disc", "partial_r_disc", "beta_disc"),
+    "rho_hold": ("rho_hold", "partial_r_hold", "beta_hold"),
     "rho_discovery": ("rho_disc", "partial_r_disc"),
     "rho_holdout": ("rho_hold", "partial_r_hold"),
+    "disc_val": ("rho_disc", "partial_r_disc", "beta_disc", "diff_median_disc"),
+    "hold_val": ("rho_hold", "partial_r_hold", "beta_hold", "diff_median_hold"),
+    "beta_disc": ("beta_disc", "rho_disc", "partial_r_disc"),
+    "beta_hold": ("beta_hold", "rho_hold", "partial_r_hold"),
+    "discovery": ("rho_disc", "beta_disc", "partial_r_disc", "diff_median_disc"),
+    "holdout": ("rho_hold", "beta_hold", "partial_r_hold", "diff_median_hold"),
     "r2": ("r2_disc", "r2_hold_oos"),
     "r_squared": ("r2_disc", "r2_hold_oos"),
     "p": ("p_disc", "p_binom", "p_mwu_disc"),
@@ -56,9 +65,11 @@ _STATS_KEY_ALIASES: Dict[str, Tuple[str, ...]] = {
     "p_val_holdout": ("p_hold", "p_mwu_hold"),
     "holdout_p_value": ("p_hold", "p_mwu_hold"),
     "p_holdout": ("p_hold", "p_mwu_hold"),
-    "p_perm": ("p_perm_disc", "p_sign_flip"),
-    "p_perm_discovery": ("p_perm_disc", "p_sign_flip"),
-    "p_perm_holdout": ("p_perm_hold", "p_sign_flip"),
+    "p_perm": ("p_perm_disc", "p_circ_disc", "p_sign_flip"),
+    "p_perm_disc": ("p_perm_disc", "p_circ_disc", "p_sign_flip"),
+    "p_perm_hold": ("p_perm_hold", "p_circ_hold", "p_sign_flip"),
+    "p_perm_discovery": ("p_perm_disc", "p_circ_disc", "p_sign_flip"),
+    "p_perm_holdout": ("p_perm_hold", "p_circ_hold", "p_sign_flip"),
     "z": ("z_score",),
     "n": ("n_disc", "n_total"),
     "count": ("n_disc", "n_total"),
@@ -334,9 +345,9 @@ def _freedman_lane_perm_p(
 def partial_ols_test(
     cat: Any,
     y_col: Any,
-    x_col: Optional[str] = None,
-    *,
+    x_col: Optional[Any] = None,
     controls: Sequence[Any] = (),
+    *,
     x_transform: Optional[Union[str, Callable[[np.ndarray], np.ndarray]]] = None,
     y_transform: Optional[Union[str, Callable[[np.ndarray], np.ndarray]]] = None,
     control_transforms: Optional[Dict[str, Union[str, Callable[[np.ndarray], np.ndarray]]]] = None,
@@ -347,12 +358,24 @@ def partial_ols_test(
 ) -> Dict[str, Any]:
     """Run paired discovery/holdout multivariate OLS with covariate controls & Freedman-Lane permutation null.
 
-    Supports both `(cat, y_col, x_col, controls=['c1'])` AND 2-array `(x_arr, y_arr, controls=[c1_arr])`.
+    Supports both `(cat, y_col, x_col, controls=['c1'])` AND 2/3-array `(x_arr, y_arr[, ctrl_arr])`.
     """
-    if x_col is None and _is_numeric_1d(cat) and _is_numeric_1d(y_col):
-        cat, y_col, x_col, controls = _coerce_two_array_call(cat, y_col, controls)
+    if isinstance(controls, str):
+        controls = [controls]
+    if _is_numeric_1d(cat) and _is_numeric_1d(y_col):
+        extra_ctrls = list(controls or ())
+        if x_col is not None and _is_numeric_1d(x_col):
+            extra_ctrls = [x_col, *extra_ctrls]
+        elif isinstance(x_col, (list, tuple)) and x_col and _is_numeric_1d(x_col[0]):
+            extra_ctrls = [*x_col, *extra_ctrls]
+        cat, y_col, x_col, controls = _coerce_two_array_call(cat, y_col, extra_ctrls)
     elif x_col is None:
-        raise TypeError("partial_ols_test() requires `(cat, y_col, x_col)` or two 1D numeric arrays `(x_arr, y_arr)`")
+        raise TypeError("partial_ols_test() requires `(cat, y_col, x_col)` or numeric arrays `(x_arr, y_arr[, ctrl_arr])`")
+    else:
+        if isinstance(y_col, (list, tuple)) and len(y_col) == 1:
+            y_col = str(y_col[0])
+        if isinstance(x_col, (list, tuple)) and len(x_col) == 1:
+            x_col = str(x_col[0])
     disc_s, hold_s = extract_splits(cat)
     ctrl_list = [str(c) for c in controls if str(c) and str(c) not in (y_col, x_col)]
     ctrl_tf = dict(control_transforms or {})
@@ -463,9 +486,9 @@ def power_law_test(
 def spearman_holdout_test(
     cat: Any,
     y_col: Any,
-    x_col: Optional[str] = None,
-    *,
+    x_col: Optional[Any] = None,
     controls: Sequence[Any] = (),
+    *,
     n_perm: int = 400,
     alpha: float = 0.01,
     min_samples: int = 20,
@@ -473,12 +496,24 @@ def spearman_holdout_test(
 ) -> Dict[str, Any]:
     """Discovery + holdout Spearman rank correlation (or partial Spearman when controls given) + permutation null.
 
-    Supports both `(cat, y_col, x_col)` AND 2-array `(x_arr, y_arr)` calls.
+    Supports both `(cat, y_col, x_col[, controls])` AND 2/3-array `(x_arr, y_arr[, ctrl_arr])` calls.
     """
-    if x_col is None and _is_numeric_1d(cat) and _is_numeric_1d(y_col):
-        cat, y_col, x_col, controls = _coerce_two_array_call(cat, y_col, controls)
+    if isinstance(controls, str):
+        controls = [controls]
+    if _is_numeric_1d(cat) and _is_numeric_1d(y_col):
+        extra_ctrls = list(controls or ())
+        if x_col is not None and _is_numeric_1d(x_col):
+            extra_ctrls = [x_col, *extra_ctrls]
+        elif isinstance(x_col, (list, tuple)) and x_col and _is_numeric_1d(x_col[0]):
+            extra_ctrls = [*x_col, *extra_ctrls]
+        cat, y_col, x_col, controls = _coerce_two_array_call(cat, y_col, extra_ctrls)
     elif x_col is None:
-        raise TypeError("spearman_holdout_test() requires `(cat, y_col, x_col)` or two 1D numeric arrays `(x_arr, y_arr)`")
+        raise TypeError("spearman_holdout_test() requires `(cat, y_col, x_col)` or numeric arrays `(x_arr, y_arr[, ctrl_arr])`")
+    else:
+        if isinstance(y_col, (list, tuple)) and len(y_col) == 1:
+            y_col = str(y_col[0])
+        if isinstance(x_col, (list, tuple)) and len(x_col) == 1:
+            x_col = str(x_col[0])
     disc_s, hold_s = extract_splits(cat)
     ctrl_list = [str(c) for c in controls if str(c) and str(c) not in (y_col, x_col)]
 
@@ -708,10 +743,11 @@ def _lag1_autocorr(arr: np.ndarray) -> float:
 def autocorrelation_adjusted_test(
     cat: Any,
     y_col: Any,
-    x_col: Optional[str] = None,
-    *,
+    x_col: Optional[Any] = None,
     controls: Sequence[Any] = (),
+    *,
     n_shift: int = 1000,
+    n_perm: Optional[int] = None,
     alpha: float = 0.01,
     min_samples: int = 30,
     seed: int = 42,
@@ -722,12 +758,26 @@ def autocorrelation_adjusted_test(
     Use this instead of naive even/odd splits on serially correlated time series
     (e.g., `ocean_buoys`, `noaa_solar`, `climate_co2_enso`) so adjacent timestamps
     never leak across splits and serial autocorrelation is rigorously controlled.
-    Supports both `(cat, y_col, x_col, controls=[...])` AND 2-array `(x_arr, y_arr)` calls.
+    Supports `(cat, y_col, x_col[, controls])` AND numeric array `(x_arr, y_arr[, ctrl_arr])` calls.
     """
-    if x_col is None and _is_numeric_1d(cat) and _is_numeric_1d(y_col):
-        cat, y_col, x_col, controls = _coerce_two_array_call(cat, y_col, controls)
+    if isinstance(controls, str):
+        controls = [controls]
+    if n_perm is not None:
+        n_shift = int(n_perm)
+    if _is_numeric_1d(cat) and _is_numeric_1d(y_col):
+        extra_ctrls = list(controls or ())
+        if x_col is not None and _is_numeric_1d(x_col):
+            extra_ctrls = [x_col, *extra_ctrls]
+        elif isinstance(x_col, (list, tuple)) and x_col and _is_numeric_1d(x_col[0]):
+            extra_ctrls = [*x_col, *extra_ctrls]
+        cat, y_col, x_col, controls = _coerce_two_array_call(cat, y_col, extra_ctrls)
     elif x_col is None:
-        raise TypeError("autocorrelation_adjusted_test() requires `(cat, y_col, x_col)` or two 1D numeric arrays `(x_arr, y_arr)`")
+        raise TypeError("autocorrelation_adjusted_test() requires `(cat, y_col, x_col)` or numeric arrays `(x_arr, y_arr[, ctrl_arr])`")
+    else:
+        if isinstance(y_col, (list, tuple)) and len(y_col) == 1:
+            y_col = str(y_col[0])
+        if isinstance(x_col, (list, tuple)) and len(x_col) == 1:
+            x_col = str(x_col[0])
 
     # Gather full ordered series (preserve temporal order — do NOT interleave even/odd!)
     if isinstance(cat, dict) and "rows" in cat and isinstance(cat["rows"], list):

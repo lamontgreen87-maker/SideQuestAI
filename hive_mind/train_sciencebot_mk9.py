@@ -83,10 +83,10 @@ def _write_mk9_modelfile(gguf_path: Path, out_dir: Path) -> Path:
     mk8_mf = Path(r"C:\dt\models\Modelfile.sciencebot-mk8-8b")
     mf = out_dir / f"Modelfile.{MODEL_NAME}"
     if mk8_mf.is_file():
-        raw = mk8_mf.read_text(encoding="utf-8")
-        lines = raw.splitlines()
-        body = "\n".join(lines[1:]) if lines and lines[0].strip().upper().startswith("FROM ") else raw
-        mf.write_text(f"FROM ./{gguf_path.name}\n{body}\n", encoding="utf-8")
+        raw = mk8_mf.read_text(encoding="utf-8-sig")
+        lines = [ln for ln in raw.splitlines() if not ln.lstrip("\ufeff").strip().upper().startswith("FROM ")]
+        body = "\n".join(lines).lstrip("\n")
+        mf.write_text(f"FROM ./{gguf_path.name}\n\n{body}\n", encoding="utf-8")
         return mf
     mf.write_text(
         f"FROM ./{gguf_path.name}\n\n"
