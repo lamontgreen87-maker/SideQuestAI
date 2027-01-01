@@ -253,15 +253,47 @@ def _detect_broken_holdout_split(code: str, out: str) -> Optional[str]:
 
 
 def _detect_hardcoded_aux_literal(code: str) -> Optional[str]:
-    """Catch printing a hardcoded numeric literal in `aux=` (e.g., `| aux=-0.874`) instead of a computed variable."""
-    # Matches `aux=-0.874` or `aux=0.5` literally inside a string/f-string (NOT `aux={var}` and NOT `aux=PASS`)
-    m = re.search(r"\|\s*aux\s*=\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)\s*(?:[\"'\\]|$)", code)
+    """Catch printing a hardcoded numeric literal in `aux=` (e.g., `| aux=-0.874` or `| aux=-2.598e+03 | VERDICT=...`)."""
+    m = re.search(r"\|\s*aux\s*=\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)\s*(?:[\"'\\|\n]|$)", code)
     if m:
         val = m.group(1)
         return (
             f"hardcoded_aux_literal: script hardcodes numeric literal `aux={val}` in print output "
             "instead of computing and formatting a real variable (`aux={val:.6g}`)"
         )
+    return None
+
+
+def _detect_silent_dict_get_fallback(code: str, out: str) -> Optional[str]:
+    """Catch `res.get('rho_disc', 0.5)` silently printing its hardcoded fallback constant when stats failed (`ok=False`)."""
+    if not code or not out:
+        return None
+    for lbl in ("SEC1_OUT", "SEC2_OUT", "aux"):
+        m_code = re.search(
+            rf"{lbl}\s*=\s*\{{[^}}]*\.get\s*\(\s*['\"][^'\"]+['\"]\s*,\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)\s*\)",
+            code,
+        )
+        if not m_code:
+            continue
+        fb_str = m_code.group(1)
+        try:
+            fb_val = float(fb_str)
+        except ValueError:
+            continue
+        if fb_val == 0.0:
+            continue
+        m_out = re.search(rf"\b{lbl}\s*=\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)", out)
+        if not m_out:
+            continue
+        try:
+            obs_val = float(m_out.group(1))
+        except ValueError:
+            continue
+        if abs(obs_val - fb_val) <= 1e-9:
+            return (
+                f"silent_dict_get_fallback: `{lbl}={obs_val}` equals hardcoded `.get(..., {fb_str})` fallback "
+                "(stats call likely returned `ok=False`); assert `res['ok']` and read keys directly without numeric defaults"
+            )
     return None
 
 
@@ -744,9 +776,9 @@ def _detect_confirmed_with_nonsignificant_p(code: str, insight: str, out: str) -
                 f"confirmed_with_nonsignificant_p: claimed VERDICT=CONFIRMED despite non-significant "
                 f"`{m.group(0)}` (>= 0.05); should be VERDICT=HONEST_NULL"
             )
-    # 2. Code explicitly prints a p_val variable as SEC1_OUT / SEC2_OUT (replays f97f933c: SEC1_OUT=0.594898)
-    for sec_lbl in ("SEC1_OUT", "SEC2_OUT"):
-        if re.search(rf"{sec_lbl}\s*=\s*\{{[^}}]*(?:p_?val|pval|p_disc|p_hold)", code or "", re.I):
+    # 2. Code explicitly prints a p_val variable as SEC1_OUT / SEC2_OUT / aux (replays f97f933c & c5d1209d)
+    for sec_lbl in ("SEC1_OUT", "SEC2_OUT", "aux"):
+        if re.search(rf"{sec_lbl}\s*=\s*\{{[^}}]*(?:p_?val|pval|p_disc|p_hold|p_perm|p_circ)", code or "", re.I):
             m_sec = re.search(rf"\b{sec_lbl}\s*=\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)", verdict_blob)
             if m_sec:
                 try:
@@ -822,6 +854,9 @@ def check_scientific_validity(
     aux_err = _detect_hardcoded_aux_literal(code_s)
     if aux_err:
         return aux_err
+    fb_err = _detect_silent_dict_get_fallback(code_s, out_s)
+    if fb_err:
+        return fb_err
 
     # 3. Parse AST for zero-null fabrication, circular subgroup tautology, and duplicate sections
     try:

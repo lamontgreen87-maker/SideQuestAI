@@ -766,6 +766,41 @@ print(f"SEC1_OUT={x:.6g} | aux=1.0")
     assert err2 is not None and "placeholder_boilerplate_code" in err2
 
 
+def test_blocks_silent_get_fallback_and_scinotation_hardcoded_aux():
+    # Replays c5d1209d: res.get('rho_disc', 0.5) silently prints 0.5 when ok=False
+    c_fb = """
+from open_catalog_loader import load_catalog
+from sci_stats_kit import spearman_holdout_test
+cat = load_catalog('pantheon_sne', ['zhd', 'mu_sh0es', 'm_b_corr'])
+res = spearman_holdout_test(cat, 'mu_sh0es', 'zhd', controls=['m_b_corr'], n_perm=400)
+print(f"SEC1_OUT={float(res.get('rho_disc', 0.5)):6g} | aux={float(res.get('p_hold', 0.5)):6g}")
+"""
+    err_fb = check_scientific_validity(
+        code=c_fb,
+        out="SEC1_OUT=   0.5 | aux=   0.5",
+        insight="VERDICT=CONFIRMED",
+        data_first=True,
+    )
+    assert err_fb is not None and "silent_dict_get_fallback" in err_fb
+
+    # Replays ea33000c: hardcoded scientific-notation `aux=-2.598e+03 | VERDICT=CONFIRMED`
+    c_aux = """
+from open_catalog_loader import load_catalog
+from sci_stats_kit import spearman_holdout_test
+cat = load_catalog('gaia_stars', ['teff_gspphot', 'logg_gspphot', 'mh_gspphot'])
+res = spearman_holdout_test(cat, 'logg_gspphot', 'teff_gspphot', controls=['mh_gspphot'], n_perm=400)
+pri = float(res['rho_disc'])
+print(f"SEC1_OUT={pri:.6g} | aux=-2.598e+03 | VERDICT=CONFIRMED")
+"""
+    err_aux = check_scientific_validity(
+        code=c_aux,
+        out="SEC1_OUT=-0.487746 | aux=-2.598e+03 | VERDICT=CONFIRMED",
+        data_first=True,
+    )
+    assert err_aux is not None and "hardcoded_aux_literal" in err_aux
+
+
+
 
 
 
