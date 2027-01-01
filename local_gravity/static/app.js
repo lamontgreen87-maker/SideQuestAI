@@ -3455,11 +3455,11 @@
       const isTouch = window.matchMedia("(pointer: coarse)").matches || minS <= 600;
 
       // 1. Landscape side-by-side split on phone (e.g. Moto Stylus 5G: ~440x380) or compact floating window
-      if (w <= 560 && h <= 540) return true;
-      // 2. Portrait top/bottom split on phone (viewport height shrunk to <= 62% of full phone height)
-      if (isTouch && w <= 640 && h <= 590 && h < maxS * 0.62) return true;
-      // 3. Landscape side-by-side on large phone / foldable (width shrunk to <= 62% of screen long edge)
-      if (isTouch && w < maxS * 0.62 && h <= 520) return true;
+      if (w <= 600 && h <= 600) return true;
+      // 2. Portrait top/bottom split on phone (viewport height shrunk to <= 68% of full phone height)
+      if (isTouch && w <= 660 && h <= 640 && h < maxS * 0.68) return true;
+      // 3. Landscape side-by-side on large phone / foldable (width shrunk to <= 66% of screen long edge)
+      if (isTouch && w < maxS * 0.66 && h <= 560) return true;
       return false;
     }
 
