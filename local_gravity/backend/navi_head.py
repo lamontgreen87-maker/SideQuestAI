@@ -88,8 +88,11 @@ def resolve_specialist_model(route: str, available_models: list[str] | None = No
     if r == "mathbot":
         return avail_low.get("mathwhiz-distill:1.5b", "mathwhiz-distill:1.5b")
     if r == "navi":
-        return detect_navi_model(avail) or "sciencebot-mk8-8b:latest"
-    return avail_low.get("sciencebot-mk8-8b:latest", "sciencebot-mk8-8b:latest")
+        return detect_navi_model(avail) or avail_low.get("sciencebot-mk9-8b:latest", "sciencebot-mk8-8b:latest")
+    for cand in ("sciencebot-mk9-8b:latest", "sciencebot-mk9-8b", "sciencebot-mk8-8b:latest", "sciencebot-mk8-8b"):
+        if cand in avail_low:
+            return avail_low[cand]
+    return "sciencebot-mk9-8b:latest"
 
 
 def parse_navi_plan_json(raw_text: str) -> dict[str, Any] | None:

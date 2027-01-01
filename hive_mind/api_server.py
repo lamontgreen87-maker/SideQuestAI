@@ -2269,14 +2269,19 @@ def _compute_science_dual_progress():
     live_model = str(st_live.get("model") or os.getenv("SCIENCEBOT_VERSION_NAME") or "sciencebot-mk7-8b")
     live_prov = str(st_live.get("provider") or "ollama")
     lm_low = live_model.lower()
-    is_mk8_active = "mk8" in lm_low
-    is_mk7_active = "mk7" in lm_low and not is_mk8_active
-    is_mk6_active = "mk6" in lm_low and not is_mk7_active and not is_mk8_active
+    is_mk9_active = "mk9" in lm_low
+    is_mk8_active = "mk8" in lm_low and not is_mk9_active
+    is_mk7_active = "mk7" in lm_low and not is_mk8_active and not is_mk9_active
+    is_mk6_active = "mk6" in lm_low and not is_mk7_active and not is_mk8_active and not is_mk9_active
     mk5_mission = _query_mk5_mission_stats(db_path, _open_db)
     mk6_mission = _query_version_mission_stats(db_path, _open_db, ("sciencebot-mk6%",))
     mk7_mission = _query_version_mission_stats(db_path, _open_db, ("sciencebot-mk7%",))
-    if is_mk8_active:
-        mk8_mission = _query_version_mission_stats(db_path, _open_db, ("sciencebot-mk8%",))
+    mk8_mission = _query_version_mission_stats(db_path, _open_db, ("sciencebot-mk8%",))
+    mk9_mission = _query_version_mission_stats(db_path, _open_db, ("sciencebot-mk9%",)) if is_mk9_active else {}
+    if is_mk9_active:
+        active_mission = mk9_mission
+        active_gen_tag = "Mk9 (8B)"
+    elif is_mk8_active:
         active_mission = mk8_mission
         active_gen_tag = "Mk8 (8B)"
     elif is_mk7_active:
@@ -2386,7 +2391,9 @@ def _compute_science_dual_progress():
         or 0
     )
     cb_phase_suffix = "CodeBot 3.0 Learning Phase" if codebot_3_data.get("is_training") else "CodeBot 3.0"
-    if is_mk8_active:
+    if is_mk9_active:
+        lesson_str = f"ScienceBot Mk9 (8B) -> 22-Catalog Validity Frontier · {cb_phase_suffix}"
+    elif is_mk8_active:
         lesson_str = f"ScienceBot Mk8 (8B) -> Mk9 Frontier · {cb_phase_suffix}"
     elif is_mk7_active:
         lesson_str = f"ScienceBot Mk7 (8B) -> Climb to Mk8 · {cb_phase_suffix}"
@@ -2394,7 +2401,10 @@ def _compute_science_dual_progress():
         lesson_str = f"ScienceBot Mk6 (8B) -> Mk7 Frontier Data · {cb_phase_suffix}"
     else:
         lesson_str = f"ScienceBot {active_gen_tag} -> Mk6 Data · {cb_phase_suffix}"
-    if is_mk8_active:
+    if is_mk9_active:
+        v9_sft_examples = int(mk6_corpus.get("mk9_sft") or 0)
+        v9_dpo_pairs = int(mk6_corpus.get("mk9_dpo") or 0)
+    elif is_mk8_active:
         v9_sft_examples = int(mk6_corpus.get("mk8_frontier_sft") or mk6_corpus.get("mk7_frontier_sft") or 0)
         v9_dpo_pairs = int(mk6_corpus.get("mk8_frontier_dpo") or mk6_corpus.get("mk7_frontier_dpo") or 0)
     elif is_mk7_active:
@@ -2425,7 +2435,8 @@ def _compute_science_dual_progress():
         "mk5_mission": mk5_mission,
         "mk6_mission": mk6_mission,
         "mk7_mission": mk7_mission,
-        "mk8_mission": active_mission if is_mk8_active else {},
+        "mk8_mission": mk8_mission,
+        "mk9_mission": mk9_mission,
         "mk9_progress": mk9_progress,
         "mk_history": mk_history,
         "active_mission": active_mission,

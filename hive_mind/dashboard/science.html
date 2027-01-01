@@ -1094,12 +1094,16 @@
           if (mk2All) {
             const parts = [];
             const genShortLbl = escapeHtml((d.active_generation || "Mk7").split(" ")[0]);
+            const mk8m = d.mk8_mission || {};
+            const mk7m = d.mk7_mission || {};
             const mk6m = d.mk6_mission || {};
             const mk5m = d.mk5_mission || {};
             const mk4m = d.mk4_mission || {};
             const novStr = Number(m2.avg_novelty || 0) > 0 ? ` · Avg Novelty <strong style="color:#fde047;">${m2.avg_novelty}</strong>` : "";
             const uniqStr = Number(m2.unique_findings || 0) > 0 ? ` · Unique <strong style="color:#c084fc;">${m2.unique_findings}</strong>` : "";
             const baseList = [];
+            if (genShortLbl !== "Mk8" && mk8m.total_cycles > 0) baseList.push(`Mk8 <strong>${mk8m.pass_pct || 0}%</strong> (${mk8m.successful_sciences || 0}/${mk8m.total_cycles})`);
+            if (genShortLbl !== "Mk7" && mk7m.total_cycles > 0) baseList.push(`Mk7 <strong>${mk7m.pass_pct || 0}%</strong> (${mk7m.successful_sciences || 0}/${mk7m.total_cycles})`);
             if (genShortLbl !== "Mk6" && mk6m.total_cycles > 0) baseList.push(`Mk6 <strong>${mk6m.pass_pct || 0}%</strong> (${mk6m.successful_sciences || 0}/${mk6m.total_cycles})`);
             if (genShortLbl !== "Mk5" && mk5m.total_cycles > 0) baseList.push(`Mk5 <strong>${mk5m.pass_pct || 0}%</strong> (${mk5m.successful_sciences || 0}/${mk5m.total_cycles})`);
             if (genShortLbl !== "Mk4" && mk4m.total_cycles > 0) baseList.push(`Mk4 <strong>${mk4m.pass_pct || 0}%</strong> (${mk4m.successful_sciences || 0}/${mk4m.total_cycles})`);
@@ -1142,14 +1146,15 @@
           const evalStr = mk4e.total > 0
             ? `<strong style="color:#4ade80;">${mk4e.verified}/${mk4e.total} (${mk4e.hit_rate_pct}%)</strong> (${escapeHtml(mk4e.version_name || "mk4-8b-v2")})`
             : `<span style="color:#94a3b8;">Pending</span>`;
-          const genShortCard = escapeHtml((d.active_generation || "Mk8").split(" ")[0]);
+          const genShortCard = escapeHtml((d.active_generation || "Mk9").split(" ")[0]);
           const mk6c = d.mk6_corpus || {};
+          const useMk9Bank = genShortCard === "Mk9" && Number(mk6c.mk9_sft || 0) > 0;
           const useMk8Bank = genShortCard === "Mk8" && Number(mk6c.mk8_frontier_sft || 0) > 0;
           const useMk7Bank = genShortCard === "Mk7" && Number(mk6c.mk7_frontier_sft || 0) > 0;
           const useMk6Bank = genShortCard === "Mk6" && Number(mk6c.mk6_combined_sft || 0) > 0;
-          const dpoPairsTotal = useMk8Bank ? Number(mk6c.mk8_frontier_dpo || 0) : (useMk7Bank ? Number(mk6c.mk7_frontier_dpo || 0) : (useMk6Bank ? Number(mk6c.mk6_combined_dpo || 0) : (Number(mk4c.thinking_dpo_pairs || 0) + Number(mk4c.method_dpo_pairs || 0))));
-          const rlvrBankTotal = useMk8Bank ? Number(mk6c.mk8_frontier_rlvr || 0) : (useMk7Bank ? Number(mk6c.mk7_frontier_rlvr || 0) : (useMk6Bank ? Number(mk6c.mk6_combined_rlvr || 0) : Number(mk4c.grpo_rlvr_prompts || 0)));
-          const sftBankTotal = useMk8Bank ? Number(mk6c.mk8_frontier_sft || 0) : (useMk7Bank ? Number(mk6c.mk7_frontier_sft || 0) : (useMk6Bank ? Number(mk6c.mk6_combined_sft || 0) : Number(mk4c.sft_rows || 0)));
+          const dpoPairsTotal = useMk9Bank ? Number(mk6c.mk9_dpo || 0) : (useMk8Bank ? Number(mk6c.mk8_frontier_dpo || 0) : (useMk7Bank ? Number(mk6c.mk7_frontier_dpo || 0) : (useMk6Bank ? Number(mk6c.mk6_combined_dpo || 0) : (Number(mk4c.thinking_dpo_pairs || 0) + Number(mk4c.method_dpo_pairs || 0)))));
+          const rlvrBankTotal = useMk9Bank ? 0 : (useMk8Bank ? Number(mk6c.mk8_frontier_rlvr || 0) : (useMk7Bank ? Number(mk6c.mk7_frontier_rlvr || 0) : (useMk6Bank ? Number(mk6c.mk6_combined_rlvr || 0) : Number(mk4c.grpo_rlvr_prompts || 0))));
+          const sftBankTotal = useMk9Bank ? Number(mk6c.mk9_sft || 0) : (useMk8Bank ? Number(mk6c.mk8_frontier_sft || 0) : (useMk7Bank ? Number(mk6c.mk7_frontier_sft || 0) : (useMk6Bank ? Number(mk6c.mk6_combined_sft || 0) : Number(mk4c.sft_rows || 0))));
           const mwf = d.mathwhiz_foundation || {};
           const mwfBrain = mwf.active_brain_loaded ? `<strong style="color:#38bdf8;">FourMindBrain Online</strong>` : `<span style="color:#94a3b8;">SymPy + mpmath Gate</span>`;
           const mwfLine =

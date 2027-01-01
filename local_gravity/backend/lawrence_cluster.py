@@ -156,12 +156,12 @@ def route_lawrence_agent_model(
     if is_code and not is_sci:
         return "codebot-3.0-8b:latest", "Code → CodeBot 3.0 (8B)"
 
-    # 4. Science / research / general conversation -> ScienceBot Mk8 (co-resident in VRAM)
+    # 4. Science / research / general conversation -> ScienceBot Mk9 (co-resident in VRAM)
     if is_sci:
-        return "sciencebot-mk8-8b:latest", "Science → ScienceBot Mk8"
+        return "sciencebot-mk9-8b:latest", "Science → ScienceBot Mk9"
     if is_math:
         return "mathwhiz-distill:1.5b", "Math → MathBot (1.5B)"
-    return "sciencebot-mk8-8b:latest", "Conversation → ScienceBot Mk8"
+    return "sciencebot-mk9-8b:latest", "Conversation → ScienceBot Mk9"
 
 
 def _search_science_db(query: str, limit: int = 5) -> list[dict[str, Any]]:
