@@ -1026,6 +1026,12 @@ _INDEX_HTML = r"""<!DOCTYPE html>
   <!-- Live Game Scoreboard -->
   <div class="scoreboard" id="statsGrid"></div>
 
+  <!-- 3D Spinning Millennium & Frontier Ascent Spire (Plugged into LocalGravity Hub) -->
+  <details id="mathAscentDetails" open style="margin:0 0 14px;padding:9px 12px;border-radius:12px;background:rgba(7,12,26,0.82);border:1px solid rgba(168,85,247,0.42);">
+    <summary style="cursor:pointer;font-weight:700;color:#c084fc;font-size:0.86rem;user-select:none;">🌌 3D Millennium Prize &amp; 4-Brain Ascent Spire (Spin · Click Any Target for Cover Dossier)</summary>
+    <div id="mathAscent3DMount" style="margin-top:8px;"></div>
+  </details>
+
   <!-- Auto-Pilot & Parallel Processing Controls -->
   <div class="engine-deck">
     <div class="engine-top">
@@ -5055,6 +5061,16 @@ async function pollLoop() {
 }
 setTimeout(pollLoop, 3000);
 </script>
+<script src="/static/ascent_3d.js?v=1"></script>
+<script>
+if (window.mountAscent3D && document.getElementById('mathAscent3DMount')) {
+  window.mountAscent3D('mathAscent3DMount', {
+    apiUrl: '/api/ascent-graph?focus=math',
+    defaultFocus: 'math_minif2f',
+    title: 'MathWhiz 3D Millennium Prize Ascent Spire',
+  });
+}
+</script>
 </body>
 </html>
 """
@@ -5249,6 +5265,49 @@ def create_app(
             "engine_running": bool(engine._thread is not None and engine._thread.is_alive()),
             "ts": round(time.time(), 2),
         }
+
+    @app.get("/static/ascent_3d.js")
+    def api_ascent_3d_js() -> Response:
+        for cand in (
+            Path(r"C:\AG clone\static\ascent_3d.js"),
+            Path(r"C:\dt\hive_mind\dashboard\ascent_3d.js"),
+        ):
+            if cand.is_file():
+                return Response(
+                    content=cand.read_text(encoding="utf-8"),
+                    media_type="application/javascript",
+                    headers={"Cache-Control": "no-cache"},
+                )
+        raise HTTPException(status_code=404, detail="ascent_3d.js not found")
+
+    @app.get("/api/ascent-graph")
+    def api_ascent_graph(focus: str = Query(default="math")) -> Response:
+        """Live 3D Ascent Spire telemetry — plugs into LocalGravity (:8420) hub first with local fallback."""
+        hub_base = os.getenv("LOCALGRAVITY_HUB_URL", "http://127.0.0.1:8420").rstrip("/")
+        try:
+            req = urllib.request.Request(f"{hub_base}/api/ascent-graph?focus={focus}")
+            with urllib.request.urlopen(req, timeout=3.5) as resp:
+                if 200 <= int(resp.status) < 300:
+                    payload = resp.read().decode("utf-8")
+                    return Response(content=payload, media_type="application/json", headers={"Cache-Control": "no-cache"})
+        except Exception:
+            pass
+        try:
+            import sys as _sys
+            ag_root = r"C:\AG clone"
+            if ag_root not in _sys.path:
+                _sys.path.insert(0, ag_root)
+            from backend.ascent_graph import build_ascent_graph
+            data = build_ascent_graph(focus=focus, hub_name="LocalGravity (:8420 offline)")
+            if isinstance(data.get("hub"), dict):
+                data["hub"]["connected"] = False
+            return Response(
+                content=json.dumps(data),
+                media_type="application/json",
+                headers={"Cache-Control": "no-cache"},
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail=f"Ascent graph unavailable: {exc}") from exc
 
     @app.get("/api/status")
     def api_status() -> dict[str, Any]:

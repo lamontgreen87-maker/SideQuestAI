@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from . import pc_control
 from .agent import AgentRunner, ApprovalManager
+from .ascent_graph import build_ascent_graph
 from .auth import COOKIE_NAME, SESSION_TTL_SECONDS, AuthManager
 from .gamepad import GamepadBridge
 from .lawrence_cluster import LAWRENCE_AGENT_ID, get_cluster_status
@@ -279,8 +280,13 @@ def create_app(
             or path in {"/sciencebot", "/classroom", "/textbook", "/blackholes", "/bh-lab", "/mathbot"}
         )
         if needs_auth:
+            is_local_ascent = (
+                path == "/api/ascent-graph"
+                and request.client is not None
+                and request.client.host in {"127.0.0.1", "::1"}
+            )
             settings = store.get_settings()
-            if settings.get("auth_enabled", True):
+            if settings.get("auth_enabled", True) and not is_local_ascent:
                 token = _extract_token(request)
                 if not auth.verify_session_token(token):
                     return JSONResponse(
@@ -418,6 +424,14 @@ def create_app(
         settings = store.get_settings()
         host = str(settings.get("ollama_host") or "http://127.0.0.1:11434")
         return await get_cluster_status(ollama_host=host)
+
+    @app.get("/api/ascent-graph")
+    async def ascent_graph(focus: str = Query(default="all")) -> JSONResponse:
+        data = await asyncio.to_thread(build_ascent_graph, focus=focus, hub_name="LocalGravity (:8420)")
+        return JSONResponse(
+            content=data,
+            headers={"Cache-Control": "no-cache", "Access-Control-Allow-Origin": "*"},
+        )
 
     # ---- Conversations ----
 
@@ -1201,6 +1215,7 @@ def create_app(
         if "text/html" in ctype.lower():
             html = up.text
             html = html.replace('href="/api/', 'href="/mathbot-proxy/api/').replace("href='/api/", "href='/mathbot-proxy/api/")
+            html = html.replace('src="/static/', 'src="/mathbot-proxy/static/').replace("src='/static/", "src='/mathbot-proxy/static/")
             if "<head>" in html:
                 html = html.replace("<head>", "<head>" + _MATHBOT_PROXY_SHIM, 1)
             elif "<HEAD>" in html:
@@ -1343,6 +1358,7 @@ def create_app(
             for route in ("/science", "/classroom", "/textbook", "/chat", "/bh-lab"):
                 html = html.replace(f'href="{route}"', f'href="/science-proxy{route}"')
                 html = html.replace(f"href='{route}'", f"href='/science-proxy{route}'")
+            html = html.replace('src="/dashboard/', 'src="/science-proxy/dashboard/').replace("src='/dashboard/", "src='/science-proxy/dashboard/")
             if "<head>" in html:
                 html = html.replace("<head>", "<head>" + _SCIENCE_PROXY_SHIM, 1)
             elif "<HEAD>" in html:

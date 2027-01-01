@@ -3950,6 +3950,34 @@ async def ingest_classroom_lecture(request: Request):
     return res
 
 
+@app.get("/api/science/ascent-graph")
+async def get_science_ascent_graph(focus: str = "science"):
+    """Live 3D Ascent Spire telemetry — plugs into LocalGravity (:8420) hub first with local fallback."""
+    def _fetch() -> Dict[str, Any]:
+        import urllib.request
+        hub_base = os.getenv("LOCALGRAVITY_HUB_URL", "http://127.0.0.1:8420").rstrip("/")
+        try:
+            req = urllib.request.Request(f"{hub_base}/api/ascent-graph?focus={focus}")
+            with urllib.request.urlopen(req, timeout=3.5) as resp:
+                if 200 <= int(resp.status) < 300:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    if isinstance(data, dict) and data.get("nodes"):
+                        return data
+        except Exception:
+            pass
+        ag_root = r"C:\AG clone"
+        if ag_root not in sys.path:
+            sys.path.insert(0, ag_root)
+        from backend.ascent_graph import build_ascent_graph
+        data = build_ascent_graph(focus=focus, hub_name="LocalGravity (:8420 offline)")
+        if isinstance(data.get("hub"), dict):
+            data["hub"]["connected"] = False
+        return data
+
+    data = await asyncio.to_thread(_fetch)
+    return JSONResponse(content=data, headers={"Cache-Control": "no-cache"})
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)

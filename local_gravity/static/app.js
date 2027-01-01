@@ -1692,10 +1692,26 @@
     renderArtifacts();
   }
 
+  let _lgAscentCtrl = null;
+  function ensureLocalGravityAscent(forceRefresh) {
+    if (!window.mountAscent3D || !$("lgAscentMount")) return;
+    if (!_lgAscentCtrl) {
+      _lgAscentCtrl = window.mountAscent3D("lgAscentMount", {
+        apiUrl: "/api/ascent-graph?focus=all",
+        defaultFocus: "all",
+        title: "4-Brain Millennium & Frontier 3D Ascent",
+        compact: true,
+      });
+    } else if (forceRefresh && typeof _lgAscentCtrl.reload === "function") {
+      _lgAscentCtrl.reload();
+    }
+  }
+
   function switchInspectorTab(tab) {
     document.querySelectorAll(".ins-tab").forEach((b) => b.classList.toggle("active", b.dataset.insTab === tab));
     $("insArtifactsPane").classList.toggle("hidden", tab !== "artifacts");
     $("insRemotePane").classList.toggle("hidden", tab !== "remote");
+    if ($("insAscentPane")) $("insAscentPane").classList.toggle("hidden", tab !== "ascent");
     if ($("insSciencePane")) $("insSciencePane").classList.toggle("hidden", tab !== "science");
     if ($("insMathbotPane")) $("insMathbotPane").classList.toggle("hidden", tab !== "mathbot");
     if ($("insBlackholesPane")) $("insBlackholesPane").classList.toggle("hidden", tab !== "blackholes");
@@ -1704,6 +1720,7 @@
     $("insFilePane").classList.toggle("hidden", tab !== "file");
     $("insDiffsPane").classList.toggle("hidden", tab !== "diffs");
     if (tab === "remote") loadPCRemoteData();
+    if (tab === "ascent") ensureLocalGravityAscent(false);
     if (tab === "tasks") loadTasksPanel();
     if (tab === "blackholes") loadBlackHoleNews();
     if (tab === "science") {
@@ -3268,6 +3285,9 @@
       } else if (view === "remote") {
         switchInspectorTab("remote");
         $("inspector").classList.add("open");
+      } else if (view === "ascent") {
+        switchInspectorTab("ascent");
+        $("inspector").classList.add("open");
       } else if (view === "science") {
         switchInspectorTab("science");
         $("inspector").classList.add("open");
@@ -3346,6 +3366,9 @@
     document.querySelectorAll(".ins-tab").forEach((btn) => {
       btn.addEventListener("click", () => switchInspectorTab(btn.dataset.insTab));
     });
+    if ($("reloadAscentBtn")) {
+      $("reloadAscentBtn").addEventListener("click", () => ensureLocalGravityAscent(true));
+    }
     if ($("reloadScienceBtn")) {
       $("reloadScienceBtn").addEventListener("click", () => {
         const frame = $("scienceBotFrame");
