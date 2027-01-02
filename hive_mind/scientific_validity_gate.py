@@ -358,6 +358,10 @@ _DEFINITIONAL_TAUTOLOGY_PAIRS: Tuple[Tuple[str, str, str], ...] = (
     ("dm_exc_ne2001", "dm_exc_ymw16", "CHIME/FRB `dm_exc_ne2001` and `dm_exc_ymw16` are two Galactic subtractions of the same `dm_fitb`"),
     ("zhd", "zhel", "Pantheon+ `zhd` and `zhel` are Hubble-diagram vs heliocentric redshifts of the exact same supernova"),
     ("energy_1e10j", "impact_e_kt", "NASA CNEOS Fireball `impact_e_kt` is definitionally computed from `energy_1e10j` via Brown et al.'s power-law formula"),
+    ("mass_1_source", "final_mass_source", "GWTC `final_mass_source` is definitionally `mass_1_source + mass_2_source - E_rad` (mass conservation)"),
+    ("mass_2_source", "final_mass_source", "GWTC `final_mass_source` is definitionally `mass_1_source + mass_2_source - E_rad` (mass conservation)"),
+    ("chirp_mass_source", "final_mass_source", "GWTC `final_mass_source` and `chirp_mass_source` are algebraic functions of the same binary masses `m1, m2`"),
+    ("total_mass_source", "final_mass_source", "GWTC `final_mass_source` is definitionally `total_mass_source - E_rad` (~95% of total mass)"),
 )
 
 

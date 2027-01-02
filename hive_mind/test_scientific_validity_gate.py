@@ -809,6 +809,29 @@ print(f"SEC1_OUT={pri:.6g} | aux=-2.598e+03 | VERDICT=CONFIRMED")
     assert err_prose is not None and "confirmed_with_nonsignificant_p" in err_prose
 
 
+def test_rejects_gwtc_mass_vs_final_mass_tautology():
+    # Replays e9cf59d5: correlating mass_1_source with final_mass_source (mass conservation r~0.99)
+    code = """
+import numpy as np
+from scipy.stats import spearmanr
+from open_catalog_loader import load_gwtc_events
+g = load_gwtc_events(['mass_1_source', 'final_mass_source'])['events']
+m1 = np.array([float(r['mass_1_source']) for r in g])
+mf = np.array([float(r['final_mass_source']) for r in g])
+rho, p = spearmanr(m1, mf)
+print(f"SEC1_OUT={rho:.6g} | aux={p:.6g}")
+"""
+    err = check_scientific_validity(
+        code=code,
+        out="SEC1_OUT=0.987853 | aux=5.12536e-226",
+        title="GWTC Slice #1: Chirp Mass & SNR Correlation",
+        hypothesis="Chirp mass correlates with effective spin.",
+        data_first=True,
+    )
+    assert err is not None and "definitional_catalog_tautology" in err
+
+
+
 
 
 
